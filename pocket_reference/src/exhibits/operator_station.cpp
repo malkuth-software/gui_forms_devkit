@@ -814,7 +814,12 @@ class OperatorStation final : public gf::Panel, public PlantViewListener {
             for (std::size_t index = 0U; index < model.alarms().size(); ++index) {
                 const Alarm &alarm = model.alarms()[index];
                 gf::ListViewItem row{};
-                row.stable_id = "alarm." + alarm.tag;
+                // A StableId segment is lowercase (tags read "TT-102"), and a tag can
+                // be raised again while its earlier alarm is still listed.
+                std::string tag_id = alarm.tag;
+                for (char &character : tag_id)
+                    if (character >= 'A' && character <= 'Z') character = static_cast<char>(character - 'A' + 'a');
+                row.stable_id = "alarm." + std::to_string(index) + "." + tag_id;
                 row.text = clock_text(alarm.raised);
                 const std::string state = std::string(alarm.active ? "Active" : "Cleared") +
                                           (alarm.acknowledged ? ", acknowledged" : "");
