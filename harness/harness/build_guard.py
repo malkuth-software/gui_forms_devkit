@@ -53,7 +53,16 @@ check (exit 0: go on; 3: stopped)
                  missing from the build directory (--dry-run objects, the
                  CMake pre-build step, which cannot run ninja inside ninja).
                  Objects the record does not know (the consumer's own code)
-                 are not counted.
+                 are not counted. An object whose inputs differ only in
+                 files changed since the devkit commit that filled the
+                 cache (cache-manifest.json `revision`; `git diff` of the
+                 workspace against it, so a pull request's own edits, the
+                 commits merged since, and local edits) is an expected miss
+                 and leaves the denominator: its inputs, with those files
+                 as they were at that commit, hash to the recorded digest.
+                 Any other difference still counts (the SDK, the runtime, a
+                 file nobody changed), and both rates are reported. Without
+                 that commit in the checkout (fetch it) nothing is excused.
 
 environment
     Prints NAME=VALUE lines: the ccache settings and locale the compile must
@@ -83,6 +92,9 @@ from typing import Any, BinaryIO
 
 HARNESS: Path = Path(__file__).resolve().parent
 OVERRIDE_VARIABLE: str = 'GUI_FORMS_DEVKIT_ALLOW_FULL_BUILD'
+# Set by the lockstep (build.yml with a revision) to the GUI.Forms commit it
+# advances to: the build that fills that revision's cache. lockstep_advance().
+ADVANCE_VARIABLE: str = 'GUI_FORMS_DEVKIT_LOCKSTEP_ADVANCE'
 STOP_EXIT: int = 3
 HEADLINE: str = 'devkit build guard: likely misconfiguration preventing efficient incremental building.'
 SDK_DIRECTORY: str = '.sdk/gui-forms-sdk'
@@ -384,6 +396,95 @@ def input_digest(workspace: Path, inputs: list[str]) -> str:
     return digest.hexdigest()
 
 
+@dataclass(frozen=True)
+class SourceChanges:
+    """The workspace files changed since the commit that filled the cache, with their contents there."""
+    revision: str
+    # Workspace-relative path -> SHA-256 at `revision`, or 'missing' when the file did not exist there.
+    then: dict[str, str]
+
+
+def git_output(workspace: Path, arguments: list[str]) -> bytes | None:
+    try:
+        completed: subprocess.CompletedProcess[bytes] = subprocess.run(
+            ['git', '-C', str(workspace)] + arguments, capture_output=True, check=False)
+    except OSError:
+        return None
+    return completed.stdout if completed.returncode == 0 else None
+
+
+def source_changes(workspace: Path, revision: str) -> SourceChanges | None:
+    """What changed in the workspace's tracked files since revision; None when git or the commit is missing."""
+    if not re.fullmatch(r'[0-9a-f]{7,40}', revision):
+        return None
+    if git_output(workspace, ['cat-file', '-e', revision + '^{commit}']) is None:
+        return None
+    listed: bytes | None = git_output(workspace, ['diff', '--name-only', '--relative', '-z', revision, '--'])
+    if listed is None:
+        return None
+    then: dict[str, str] = {}
+    name: str
+    for name in listed.decode('utf-8', errors='surrogateescape').split('\0'):
+        if not name:
+            continue
+        blob: bytes | None = git_output(workspace, ['show', revision + ':./' + name])
+        then[name] = hashlib.sha256(blob).hexdigest() if blob is not None else 'missing'
+    return SourceChanges(revision, then)
+
+
+def digest_at_source(workspace: Path, inputs: list[str], changes: SourceChanges) -> str:
+    """input_digest with each changed input as it was at changes.revision."""
+    digest = hashlib.sha256()
+    name: str
+    for name in inputs:
+        digest.update(name.encode('utf-8') + b'\0')
+        if name in changes.then:
+            digest.update(changes.then[name].encode('ascii') + b'\n')
+            continue
+        path: Path = Path(name) if Path(name).is_absolute() else workspace / name
+        digest.update((file_digest(path) if path.is_file() else 'missing').encode('ascii') + b'\n')
+    return digest.hexdigest()
+
+
+@dataclass(frozen=True)
+class Projection:
+    hits: int
+    # Objects the record knows.
+    counted: int
+    # Misses explained only by files changed since the cache's commit.
+    own: int
+    misses: list[str]
+    own_misses: list[str]
+
+
+def project(workspace: Path, record: dict[str, Any], objects: list[str],
+            changes: SourceChanges | None) -> Projection:
+    """Which objects must hit, and which miss only by changed sources (with changes), among objects."""
+    known: dict[str, Any] = record.get('objects', {})
+    hits: int = 0
+    counted: int = 0
+    own: int = 0
+    misses: list[str] = []
+    own_misses: list[str] = []
+    name: str
+    for name in objects:
+        entry: Any = known.get(name)
+        if not isinstance(entry, dict):
+            continue
+        counted += 1
+        inputs: list[str] = list(entry.get('inputs', []))
+        if input_digest(workspace, inputs) == entry.get('digest'):
+            hits += 1
+        elif (changes is not None and any(path in changes.then for path in inputs)
+              and digest_at_source(workspace, inputs, changes) == entry.get('digest')):
+            own += 1
+            if len(own_misses) < EXAMPLES:
+                own_misses.append(name)
+        elif len(misses) < EXAMPLES:
+            misses.append(name)
+    return Projection(hits, counted, own, misses, own_misses)
+
+
 def projected_hits(workspace: Path, record: dict[str, Any], objects: list[str]) -> tuple[int, int, list[str]]:
     """(objects that must hit, objects the record knows, examples that will miss) among objects."""
     known: dict[str, Any] = record.get('objects', {})
@@ -417,24 +518,66 @@ def objects_to_compile(inputs: Inputs, record: dict[str, Any]) -> tuple[list[str
     return missing, []
 
 
+def lockstep_advance(inputs: Inputs) -> bool:
+    """Whether this is the lockstep's build of a GUI.Forms revision newer than the restored cache's.
+
+    The lockstep fills gf-<revision>, so no cache of that revision exists yet
+    and it restores the previous one: every object that includes a changed
+    GUI.Forms header must compile. Only when ADVANCE_VARIABLE names the
+    resolved revision and the restored cache's manifest names another one;
+    a consumer never sets it.
+    """
+    advance: str = inputs.compile_environment.get(ADVANCE_VARIABLE, '').strip()
+    if not advance:
+        return False
+    resolved: Any = read_json(inputs.workspace / RESOLVED_RECORD).get('revision')
+    cached: Any = read_json(inputs.workspace / CACHE_MANIFEST).get('gui_forms', {}).get('revision')
+    return advance == resolved and isinstance(cached, str) and bool(cached) and cached != resolved
+
+
 def check_hit_rate(inputs: Inputs, objects: list[str], record: dict[str, Any]) -> list[Finding]:
+    """The projected hit rate against the restored cache's record.
+
+    In a lockstep advance (lockstep_advance) a low rate is expected and is
+    reported as a warning; every other check still stops the build.
+    """
     if not record or not objects:
         return []
-    hits: int
-    counted: int
-    misses: list[str]
-    hits, counted, misses = projected_hits(inputs.workspace, record, objects)
-    if counted == 0:
+    revision: Any = read_json(inputs.workspace / CACHE_MANIFEST).get('revision')
+    changes: SourceChanges | None = (source_changes(inputs.workspace, revision)
+                                     if isinstance(revision, str) and revision else None)
+    projection: Projection = project(inputs.workspace, record, objects, changes)
+    if projection.counted == 0:
         return []
-    rate: float = hits / counted
+    raw: float = projection.hits / projection.counted
+    considered: int = projection.counted - projection.own
+    rate: float = projection.hits / considered if considered else 1.0
+    own_text: str = ''
+    if projection.own:
+        own_text = ('; ' + str(projection.own) + ' miss only by files changed since the cache\'s devkit commit '
+                    + str(revision)[:12] + ' (expected, not counted; e.g. ' + ', '.join(projection.own_misses)
+                    + '), so ' + str(projection.hits) + ' of ' + str(considered) + ' ('
+                    + format(rate * 100.0, '.0f') + '%) of the rest hit')
     if rate >= inputs.threshold:
+        if projection.own:
+            print('devkit build guard: ' + str(projection.hits) + ' of ' + str(projection.counted)
+                  + ' cached objects to compile (' + format(raw * 100.0, '.0f') + '%) have the inputs the cache '
+                  'recorded' + own_text, flush=True)
         return []
-    finding: Finding = Finding('hit-rate', 'only ' + str(hits) + ' of ' + str(counted) + ' cached objects to compile '
-                               '(' + format(rate * 100.0, '.0f') + '%, below ' + format(inputs.threshold * 100.0, '.0f')
-                               + '%) have the inputs the cache recorded; e.g. ' + ', '.join(misses),
+    unchecked: str = ''
+    if isinstance(revision, str) and revision and changes is None:
+        unchecked = ('; the cache\'s devkit commit ' + revision[:12] + ' is not in this checkout, so misses from '
+                     'files changed since were not told apart (fetch it)')
+    finding: Finding = Finding('hit-rate', 'only ' + str(projection.hits) + ' of ' + str(projection.counted)
+                               + ' cached objects to compile (' + format(raw * 100.0, '.0f') + '%) have the inputs '
+                               'the cache recorded' + own_text + ', below ' + format(inputs.threshold * 100.0, '.0f')
+                               + '%; e.g. ' + ', '.join(projection.misses) + unchecked,
                                'their headers differ from the cache\'s build: fetch the SDK revision the cache was '
                                'built on (' + DEPS_RECORD + ' and ' + CACHE_MANIFEST + ' name it), or restore the '
                                'cache of this SDK revision; a moved workspace or SDK path also shows here')
+    if lockstep_advance(inputs):
+        finding = Finding('hit-rate', finding.what + ' (a lockstep advance from the restored cache\'s GUI.Forms '
+                          'revision: expected)', 'none: this build fills the cache of the new revision', stops=False)
     return [finding]
 
 
