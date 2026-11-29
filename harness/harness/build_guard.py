@@ -80,13 +80,15 @@ record
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
+import itertools
 import json
 import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from typing import Any, BinaryIO
@@ -401,14 +403,47 @@ def input_digest(workspace: Path, inputs: list[str]) -> str:
 class SourceChanges:
     """The workspace files changed since the commit that filled the cache, with their contents there."""
     revision: str
-    # change_key(path) -> SHA-256 at `revision`, or 'missing' when the file did not exist there.
+    # change_key(path) -> SHA-256 at `revision` as git's filters check it out, or 'missing' when the file did
+    # not exist there.
     then: dict[str, str]
     # The workspace as change_key strips it, and whether names compare as on Windows (case-folded).
     workspace: str = ''
     windows: bool = False
+    # change_key(path) -> {form: SHA-256} for each form a checkout can give the old content (OLD_FORMS);
+    # without an entry, `then` is the only form.
+    forms: dict[str, dict[str, str]] = field(default_factory=dict)
+    # change_key(path) -> the path git was asked for.
+    queried: dict[str, str] = field(default_factory=dict)
 
     def key(self, name: str) -> str:
         return change_key(self.workspace, name, self.windows)
+
+    def digests(self, key: str) -> tuple[str, ...]:
+        """The distinct digests the old content of key can have in a checkout, the filtered form first."""
+        found: list[str] = [self.then[key]] if key in self.then else []
+        digest: str
+        for digest in self.forms.get(key, {}).values():
+            if digest not in found:
+                found.append(digest)
+        return tuple(found)
+
+
+# The forms a checkout can give a file's old content: git's filtered output
+# (`cat-file --filters`: the eol conversion of whichever git runs, with its
+# core.autocrlf and .gitattributes), the stored blob (LF), and the stored
+# blob with CRLF line endings (a checkout under core.autocrlf=true by
+# another git: MSYS2's and Git for Windows' system settings differ).
+OLD_FORMS: tuple[str, ...] = ('filtered', 'stored', 'crlf')
+# Most combinations of old-content forms tried for one object's changed inputs; beyond it each form is tried for all
+# of them at once.
+MAX_FORM_COMBINATIONS: int = 512
+
+
+def crlf(blob: bytes) -> bytes:
+    """blob with every line ending CRLF, as core.autocrlf=true checks text out; binary (a NUL byte) as it is."""
+    if b'\0' in blob:
+        return blob
+    return blob.replace(b'\r\n', b'\n').replace(b'\n', b'\r\n')
 
 
 MSYS_DRIVE: re.Pattern[str] = re.compile(r'^/([A-Za-z])/')
@@ -478,33 +513,72 @@ def source_changes(workspace: Path, revision: str,
         return None, why
     root: str = workspace.resolve().as_posix()
     then: dict[str, str] = {}
+    forms: dict[str, dict[str, str]] = {}
+    queried: dict[str, str] = {}
     name: str
     for name in listed.decode('utf-8', errors='surrogateescape').split('\0'):
         if not name:
             continue
-        blob: bytes | None
-        # As checked out, not as stored: cat-file --filters applies the eol
-        # conversion (core.autocrlf, .gitattributes) a checkout applies, so on
-        # Windows a CRLF working file is compared with CRLF bytes. `git show`
-        # gave the stored LF blob, and only pocket_reference/ (eol=lf) matched.
-        blob, _ = git_output(workspace, ['cat-file', '--filters', revision + ':./' + name])
-        then[change_key(root, name, windows)] = hashlib.sha256(blob).hexdigest() if blob is not None else 'missing'
-    return SourceChanges(revision, then, root, windows), ''
+        key: str = change_key(root, name, windows)
+        queried[key] = name
+        filtered: bytes | None
+        filtered, _ = git_output(workspace, ['cat-file', '--filters', revision + ':./' + name])
+        stored: bytes | None
+        stored, _ = git_output(workspace, ['cat-file', 'blob', revision + ':./' + name])
+        then[key] = hashlib.sha256(filtered).hexdigest() if filtered is not None else 'missing'
+        variants: dict[str, str] = {'filtered': then[key]}
+        if stored is not None:
+            variants['stored'] = hashlib.sha256(stored).hexdigest()
+            variants['crlf'] = hashlib.sha256(crlf(stored)).hexdigest()
+        forms[key] = variants
+    return SourceChanges(revision, then, root, windows, forms, queried), ''
 
 
-def digest_at_source(workspace: Path, inputs: list[str], changes: SourceChanges) -> str:
-    """input_digest with each changed input as it was at changes.revision."""
+def digest_at_source(workspace: Path, inputs: list[str], changes: SourceChanges,
+                     chosen: dict[str, str] | None = None) -> str:
+    """input_digest with each changed input as it was at changes.revision: the digest `chosen` gives its key, else
+    the filtered form."""
     digest = hashlib.sha256()
     name: str
     for name in inputs:
         digest.update(name.encode('utf-8') + b'\0')
         key: str = changes.key(name)
         if key in changes.then:
-            digest.update(changes.then[key].encode('ascii') + b'\n')
+            value: str = (chosen or {}).get(key, changes.then[key])
+            digest.update(value.encode('ascii') + b'\n')
             continue
         path: Path = Path(name) if Path(name).is_absolute() else workspace / name
         digest.update((file_digest(path) if path.is_file() else 'missing').encode('ascii') + b'\n')
     return digest.hexdigest()
+
+
+def form_choices(keys: list[str], changes: SourceChanges) -> list[dict[str, str]]:
+    """Each assignment of an old-content digest to the changed keys: every combination while there are at most
+    MAX_FORM_COMBINATIONS, else one form for all keys at a time."""
+    options: list[tuple[str, ...]] = [changes.digests(key) for key in keys]
+    total: int = 1
+    option: tuple[str, ...]
+    for option in options:
+        total *= max(len(option), 1)
+    if total <= MAX_FORM_COMBINATIONS:
+        return [dict(zip(keys, combination)) for combination in itertools.product(*options)]
+    choices: list[dict[str, str]] = []
+    form: str
+    for form in OLD_FORMS:
+        choices.append({key: changes.forms.get(key, {}).get(form, changes.then[key]) for key in keys})
+    return choices
+
+
+def explained_by_changes(workspace: Path, inputs: list[str], digest: Any, changes: SourceChanges) -> bool:
+    """Whether the inputs, with their changed files in some form a checkout gives the old content, hash to digest."""
+    keys: list[str] = list(dict.fromkeys(key for key in (changes.key(path) for path in inputs) if key in changes.then))
+    if not keys:
+        return False
+    choice: dict[str, str]
+    for choice in form_choices(keys, changes):
+        if digest_at_source(workspace, inputs, changes, choice) == digest:
+            return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -516,6 +590,8 @@ class Projection:
     own: int
     misses: list[str]
     own_misses: list[str]
+    # The first object that missed and was not excused ('' for none), for explain_miss.
+    first_miss: str = ''
 
 
 def project(workspace: Path, record: dict[str, Any], objects: list[str],
@@ -527,6 +603,7 @@ def project(workspace: Path, record: dict[str, Any], objects: list[str],
     own: int = 0
     misses: list[str] = []
     own_misses: list[str] = []
+    first_miss: str = ''
     name: str
     for name in objects:
         entry: Any = known.get(name)
@@ -536,14 +613,54 @@ def project(workspace: Path, record: dict[str, Any], objects: list[str],
         inputs: list[str] = list(entry.get('inputs', []))
         if input_digest(workspace, inputs) == entry.get('digest'):
             hits += 1
-        elif (changes is not None and any(changes.key(path) in changes.then for path in inputs)
-              and digest_at_source(workspace, inputs, changes) == entry.get('digest')):
+        elif changes is not None and explained_by_changes(workspace, inputs, entry.get('digest'), changes):
             own += 1
             if len(own_misses) < EXAMPLES:
                 own_misses.append(name)
-        elif len(misses) < EXAMPLES:
-            misses.append(name)
-    return Projection(hits, counted, own, misses, own_misses)
+        else:
+            first_miss = first_miss or name
+            if len(misses) < EXAMPLES:
+                misses.append(name)
+    return Projection(hits, counted, own, misses, own_misses, first_miss)
+
+
+def git_description(workspace: Path) -> str:
+    """Which git the guard runs and the core.autocrlf it sees."""
+    version: bytes | None
+    version, _ = git_output(workspace, ['--version'])
+    autocrlf: bytes | None
+    autocrlf, _ = git_output(workspace, ['config', '--get', 'core.autocrlf'])
+    return ((shutil.which('git') or 'git (not on PATH)') + ', '
+            + (version.decode('utf-8', errors='replace').strip() if version is not None else 'version unknown')
+            + ', core.autocrlf=' + (autocrlf.decode('utf-8', errors='replace').strip() if autocrlf else '(unset)'))
+
+
+def explain_miss(workspace: Path, record: dict[str, Any], name: str, changes: SourceChanges) -> list[str]:
+    """Lines naming why one unexcused object was not explained by the changed files: each changed input as
+    recorded, the path git was asked for, the digest of each old-content form and of the current file, the
+    object's recorded digest, and the git that ran."""
+    entry: Any = record.get('objects', {}).get(name, {})
+    inputs: list[str] = list(entry.get('inputs', [])) if isinstance(entry, dict) else []
+    lines: list[str] = ['devkit build guard: why ' + name + ' is not excused (recorded digest '
+                        + str(entry.get('digest', '') if isinstance(entry, dict) else '') + ', '
+                        + str(len(inputs)) + ' inputs; ' + str(len(changes.then)) + ' files changed since '
+                        + changes.revision[:12] + '):']
+    changed: list[str] = [path for path in inputs if changes.key(path) in changes.then]
+    if not changed:
+        lines.append('  none of its inputs is among the changed files; its workspace inputs, as recorded -> as '
+                     'compared:')
+        path: str
+        for path in [path for path in inputs if not Path(path).is_absolute() and not path.startswith('.')][:EXAMPLES]:
+            lines.append('    ' + path + ' -> ' + changes.key(path))
+    for path in changed:
+        key: str = changes.key(path)
+        current: Path = Path(path) if Path(path).is_absolute() else workspace / path
+        forms: dict[str, str] = changes.forms.get(key, {'filtered': changes.then[key]})
+        lines.append('  ' + path + ' (git: ' + changes.queried.get(key, key) + '): '
+                     + ', '.join(form + ' ' + digest[:16] for form, digest in forms.items())
+                     + '; now ' + (file_digest(current)[:16] if current.is_file() else 'missing'))
+    lines.append('  git: ' + git_description(workspace))
+    return lines
 
 
 def projected_hits(workspace: Path, record: dict[str, Any], objects: list[str]) -> tuple[int, int, list[str]]:
@@ -627,6 +744,8 @@ def check_hit_rate(inputs: Inputs, objects: list[str], record: dict[str, Any]) -
                   + ' cached objects to compile (' + format(raw * 100.0, '.0f') + '%) have the inputs the cache '
                   'recorded' + own_text, flush=True)
         return []
+    if changes is not None and projection.first_miss:
+        print('\n'.join(explain_miss(inputs.workspace, record, projection.first_miss, changes)), flush=True)
     unchecked: str = ''
     if isinstance(revision, str) and revision and changes is None:
         unchecked = ('; the files changed since the cache\'s devkit commit ' + revision[:12] + ' could not be '

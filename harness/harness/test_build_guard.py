@@ -302,6 +302,94 @@ class GuardTests(unittest.TestCase):
         projection: guard.Projection = guard.project(root, record, ['obj/0.obj'], changes)
         self.assertEqual((projection.hits, projection.own), (0, 1))
 
+    def eol_workspace(self, autocrlf: str, files: dict[str, bytes]) -> str:
+        """A repository with core.autocrlf as given, whose commit holds files (LF); returns the commit."""
+        root: Path = self.workspace.root
+        name: str
+        content: bytes
+        for name, content in files.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_bytes(content)
+        self.git('init', '-q')
+        self.git('config', 'core.autocrlf', autocrlf)
+        self.git('add', *files)
+        self.git('commit', '-q', '-m', 'the cache\'s commit')
+        return self.git('rev-parse', 'HEAD')
+
+    def excused(self, revision: str, recorded: dict[str, bytes], now: dict[str, bytes]) -> guard.Projection:
+        """One object reading the files: recorded with the bytes the producer had, compared with the bytes now."""
+        root: Path = self.workspace.root
+        name: str
+        content: bytes
+        for name, content in recorded.items():
+            (root / name).write_bytes(content)
+        inputs: list[str] = list(recorded)
+        record: dict[str, Any] = {'objects': {'obj/0.obj': {'inputs': inputs,
+                                                            'digest': guard.input_digest(root, inputs)}}}
+        for name, content in now.items():
+            (root / name).write_bytes(content)
+        changes: guard.SourceChanges | None
+        changes, why = guard.source_changes(root, revision, windows=True)
+        self.assertIsNotNone(changes, why)
+        return guard.project(root, record, ['obj/0.obj'], changes)
+
+    def test_a_crlf_producer_is_excused_whatever_git_filters_give(self) -> None:
+        # Run 46231635287: the producer's checkout was CRLF, the guard's git filters gave LF (another git, or
+        # core.autocrlf unset for it). The CRLF form of the stored blob matches.
+        revision: str = self.eol_workspace('false', {'views/a.hpp': b'one\ntwo\n'})
+        projection: guard.Projection = self.excused(revision, {'views/a.hpp': b'one\r\ntwo\r\n'},
+                                                    {'views/a.hpp': b'one\r\ntwo, edited\r\n'})
+        self.assertEqual((projection.hits, projection.own), (0, 1))
+
+    def test_an_lf_producer_is_excused_when_git_filters_give_crlf(self) -> None:
+        # pocket_reference/ is eol=lf; a git whose filters miss that would give CRLF. The stored form matches.
+        revision: str = self.eol_workspace('true', {'views/a.hpp': b'one\ntwo\n'})
+        projection: guard.Projection = self.excused(revision, {'views/a.hpp': b'one\ntwo\n'},
+                                                    {'views/a.hpp': b'one\ntwo, edited\n'})
+        self.assertEqual(projection.own, 1)
+
+    def test_each_changed_file_may_have_its_own_form(self) -> None:
+        # An object reading an eol=lf file and a CRLF one, both changed.
+        revision: str = self.eol_workspace('false', {'pocket/a.hpp': b'a\n', 'views/b.hpp': b'b\n'})
+        projection: guard.Projection = self.excused(revision, {'pocket/a.hpp': b'a\n', 'views/b.hpp': b'b\r\n'},
+                                                    {'pocket/a.hpp': b'a2\n', 'views/b.hpp': b'b2\r\n'})
+        self.assertEqual(projection.own, 1)
+
+    def test_other_content_is_still_not_excused(self) -> None:
+        revision: str = self.eol_workspace('false', {'views/a.hpp': b'one\ntwo\n'})
+        projection: guard.Projection = self.excused(revision, {'views/a.hpp': b'something else\r\n'},
+                                                    {'views/a.hpp': b'edited\r\n'})
+        self.assertEqual((projection.own, projection.first_miss), (0, 'obj/0.obj'))
+
+    def test_many_changed_files_try_each_form_for_all(self) -> None:
+        keys: list[str] = ['f' + str(number) for number in range(7)]
+        changes: guard.SourceChanges = guard.SourceChanges(
+            'ab' * 20, {key: 'a' for key in keys}, '/w', False,
+            {key: {'filtered': 'a', 'stored': 'b', 'crlf': 'c'} for key in keys})
+        self.assertEqual(len(guard.form_choices(keys[:5], changes)), 3 ** 5)
+        self.assertEqual(guard.form_choices(keys, changes),
+                         [{key: form for key in keys} for form in ('a', 'b', 'c')])
+
+    def test_an_unexcused_miss_explains_itself(self) -> None:
+        revision: str = self.eol_workspace('false', {'views/a.hpp': b'one\n'})
+        root: Path = self.workspace.root
+        (root / 'views' / 'a.hpp').write_bytes(b'other\n')
+        inputs: list[str] = ['views/a.hpp']
+        record: dict[str, Any] = {'objects': {'obj/0.obj': {'inputs': inputs,
+                                                            'digest': guard.input_digest(root, inputs)}}}
+        (root / 'views' / 'a.hpp').write_bytes(b'edited\n')
+        changes: guard.SourceChanges | None
+        changes, _ = guard.source_changes(root, revision, windows=True)
+        self.assertIsNotNone(changes)
+        text: str = '\n'.join(guard.explain_miss(root, record, 'obj/0.obj', changes))
+        self.assertIn('obj/0.obj', text)
+        self.assertIn(record['objects']['obj/0.obj']['digest'], text)
+        self.assertIn('views/a.hpp (git: views/a.hpp)', text)
+        self.assertIn('stored ' + hashlib.sha256(b'one\n').hexdigest()[:16], text)
+        self.assertIn('crlf ' + hashlib.sha256(b'one\r\n').hexdigest()[:16], text)
+        self.assertIn('now ' + hashlib.sha256(b'edited\n').hexdigest()[:16], text)
+        self.assertIn('core.autocrlf=false', text)
+
     def test_a_committed_change_since_the_cache_is_excused_too(self) -> None:
         self.own_change_workspace()
         (self.workspace.root / 'views' / 'view.hpp').write_text('merged since', encoding='utf-8')
