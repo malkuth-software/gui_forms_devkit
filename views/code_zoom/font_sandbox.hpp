@@ -10,11 +10,17 @@
 //   font pack compiled into every program), never a list of our own;
 // - Face: the family's faces, by weight and slant;
 // - Size: the face's size at zoom 1;
+// - Sample: text of one's own to read in the face; while it is empty the
+//   sheet shows the embedded source (owner's "optionally, sample text that
+//   can be edited", 2026-11-28);
 // - the face's file, its licence and its copyright line, from the SDK's
 //   font notices (OFL-<name>.txt, LICENSE-<name>.txt in share/GUIForms/fonts,
 //   embedded at build time by embed_font_notices.cmake).
 // A choice sets the sheet's typeface once (CodeSheet::set_typeface): the
-// text is laid out again on that change only, and the zoom stays.
+// text is laid out again on that change only, and the zoom stays. An edit of
+// the sample loads it into the sheet once (CodeSheet::load_source lexes it
+// and gives the model the new extent); emptying the box loads the source
+// again. Nothing is laid out or measured per paint or per pointer event.
 //
 // Demo code over public GUI.Forms vocabulary: no host, renderer or platform
 // type appears here.
@@ -25,6 +31,7 @@
 #include "gui_forms/controls/label.hpp"
 #include "gui_forms/controls/numeric_up_down.hpp"
 #include "gui_forms/controls/panel.hpp"
+#include "gui_forms/controls/text_box.hpp"
 #include "gui_forms/events/key_events/key_events.hpp"
 #include "gui_forms/typography/font_families/font_families.hpp"
 #include "gui_forms/window/window.hpp"
@@ -39,7 +46,11 @@
 namespace gui_forms::code_zoom {
 
 inline constexpr std::string_view sandbox_id = "code-zoom.sandbox";
-inline constexpr double sandbox_bar_height = 44.0;
+// Two rows: the pickers and the sample, then the face's notice.
+inline constexpr double sandbox_bar_height = 72.0;
+// The name the sample loads under (C++ highlighting, as the sheet gives a
+// name that selects no language).
+inline constexpr std::string_view sample_source_name = "Sample";
 inline constexpr double minimum_sandbox_size = 6.0;
 inline constexpr double maximum_sandbox_size = 48.0;
 
@@ -82,6 +93,10 @@ public:
     const std::shared_ptr<ComboBox>& face_picker() const&& = delete;
     [[nodiscard]] const std::shared_ptr<NumericUpDown>& size_picker() const& noexcept { return size_; }
     const std::shared_ptr<NumericUpDown>& size_picker() const&& = delete;
+    [[nodiscard]] const std::shared_ptr<TextBox>& sample_box() const& noexcept { return sample_; }
+    const std::shared_ptr<TextBox>& sample_box() const&& = delete;
+    // Whether the sheet shows the sample (else the embedded source).
+    [[nodiscard]] bool showing_sample() const noexcept { return showing_sample_; }
     // The face's file, licence and copyright as shown.
     [[nodiscard]] std::string notice_text() const;
 
@@ -99,6 +114,7 @@ private:
     void on_family_changed(stxlib::Optional<std::size_t> index);
     void on_face_changed(stxlib::Optional<std::size_t> index);
     void on_size_changed(double size);
+    void on_sample_changed(const std::string& text);
     void fill_faces();
     void apply();
 
@@ -107,10 +123,12 @@ private:
     std::shared_ptr<ComboBox> family_{};
     std::shared_ptr<ComboBox> face_{};
     std::shared_ptr<NumericUpDown> size_{};
+    std::shared_ptr<TextBox> sample_{};
     std::shared_ptr<Label> notice_{};
     std::vector<FontNotice> notices_{};
     std::size_t family_index_{};
     std::size_t face_index_{};
+    bool showing_sample_{};
     // Set while the pickers are filled by the program, so their change
     // events do not apply a half-made choice.
     bool filling_{};
