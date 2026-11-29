@@ -4,6 +4,7 @@
 #include "gui_forms_lab/correspondence_view.hpp"
 #include "gui_forms_lab/instrument_rack.hpp"
 #include "file_manager_demoboard/src/smoke_test.hpp"
+#include "gui_forms/types/string/string.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -898,7 +899,7 @@ int main() {
     require((*product).dispatch_text({"Facade Final.png"}) &&
                 (*product).dispatch_key({gui_forms::KeyAction::down,
                                        gui_forms::PhysicalKey::enter}) &&
-                (*property_list).value("fm.property.name") == "Facade Final.png" &&
+                (*property_list).value("fm.property.name") == stxlib::Optional<gui_forms::String>::of("Facade Final.png") &&
                 (*property_name).accessible_description.read().find("Error:") ==
                     std::string::npos &&
                 std::find_if((*objects).items().begin(), (*objects).items().end(),
@@ -909,7 +910,7 @@ int main() {
                     "Facade Final.png",
             "valid session rename must update one coherent object/property projection");
     (*property_handler).selected_index = stxlib::Optional<std::size_t>::of(1U);
-    require((*property_list).value("fm.property.handler") == "Image Laboratory" &&
+    require((*property_list).value("fm.property.handler") == stxlib::Optional<gui_forms::String>::of("Image Laboratory") &&
                 (*std::dynamic_pointer_cast<gui_forms::Label>(
                     (*product).find("fm.status.authority"))).text.read().find(
                     "handler committed") != std::string::npos,
