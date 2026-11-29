@@ -5,7 +5,12 @@
 #
 # GUI.Forms: `revision` takes that commit's green build exactly (the
 # lockstep), `floor` the newest build of devkit.toml's minimum (a pull
-# request's second row), neither the newest green build in the major.
+# request's second row), neither the newest green build in the major that
+# the devkit's lockstep has published its cache for (resolve --cached): a
+# pull request, a main push or a release is not an advance, so it compiles
+# against the GUI.Forms its restored cache was filled on and the build guard
+# holds; testing a newer GUI.Forms is the lockstep's job. The cache restored
+# is the one of the resolved revision when it is published, else the newest.
 #
 # Each platform uploads the artifact devkit-<platform>[-floor]: the packages
 # and their receipts (with `package`), the devkit cache archive
@@ -67,7 +72,7 @@ jobs:
           elif [ "${{ inputs.floor }}" = "true" ]; then
             python -B harness/harness/resolve_gui_forms.py resolve --floor
           else
-            python -B harness/harness/resolve_gui_forms.py resolve
+            python -B harness/harness/resolve_gui_forms.py resolve --cached
           fi
       # The SDK at the fixed .sdk/gui-forms-sdk, and the build's runtime asset
       # when it has one; then the runtime is verified, and built only when
@@ -104,8 +109,10 @@ jobs:
             /CMakeLists.txt
             /docs/api/
             /manifests/controls.json
-      - name: Restore the devkit's newest cache
-        run: python -B harness/harness/devkit_cache.py restore --workspace . --platform ${{ matrix.platform }}
+      - name: Restore the devkit's cache of the resolved revision, or its newest
+        run: |
+          python -B harness/harness/devkit_cache.py restore --workspace . --platform ${{ matrix.platform }} \
+            --revision ${{ steps.resolved.outputs.revision }}
       # The build guard runs at the end of the configure and before the first
       # compile (harness/harness/cmake/DevkitBuildGuard.cmake): a build that
       # would rebuild GUI.Forms or miss the cache stops here, saying why.
