@@ -8,7 +8,6 @@
 #include <gui_forms/control/control/control.hpp>
 #include <gui_forms/control/stable_id/stable_id.hpp>
 #include <gui_forms/controls/label.hpp>
-#include <gui_forms/drawing/color/color.hpp>
 #include <gui_forms/types/geometry/geometry.hpp>
 #include <gui_forms/types/paint_types/paint_types.hpp>
 
