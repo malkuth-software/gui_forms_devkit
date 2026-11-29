@@ -72,7 +72,7 @@ void add_at(Control& parent, const std::shared_ptr<Child>& child, Rect bounds) {
 
 [[nodiscard]] std::shared_ptr<Label> bar_label(std::string id, std::string text) {
     std::shared_ptr<Label> made = make_control<Label>(StableId(std::move(id)), std::move(text));
-    (*made).fore_color = bar_ink;
+    (*made).fore_color = stxlib::Optional<Color>::of(bar_ink);
     return made;
 }
 
@@ -133,7 +133,7 @@ void FontSandbox::build() {
     (*sheet_).dock = DockStyle::fill;
     bar_ = make_control<Panel>(StableId("code-zoom.fonts"));
     (*bar_).dock = DockStyle::top;
-    (*bar_).back_color = bar_background;
+    (*bar_).back_color = stxlib::Optional<Color>::of(bar_background);
     (*bar_).set_requested_bounds(Rect{0.0, 0.0, window_size.width, sandbox_bar_height});
     const double row = (sandbox_bar_height - 26.0) / 2.0;
     add_at(*bar_, bar_label("code-zoom.fonts.family.caption", "Font"), Rect{bar_padding, row + 4.0, 40.0, 20.0});
