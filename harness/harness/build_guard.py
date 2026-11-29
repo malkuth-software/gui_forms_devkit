@@ -92,6 +92,7 @@ SDK_DIRECTORY: str = '.sdk/gui-forms-sdk'
 SDK_RECORD: str = 'devkit-sdk.json'
 RESOLVED_RECORD: str = '.ci/gui_forms-resolved.json'
 CACHE_MANIFEST: str = 'cache-manifest.json'
+DEVKIT_PRODUCT: str = 'gui_forms_devkit'
 DEPS_RECORD: str = '.ci/devkit-deps.json'
 # Where restore_local.py keeps the C++ runtime (build_environment.RUNTIME_DIRECTORY).
 RUNTIME_DIRECTORY: str = '.build/toolchain'
@@ -178,11 +179,23 @@ def inside(path: Path, directory: Path) -> bool:
 
 def expected_record(workspace: Path) -> tuple[dict[str, Any], str]:
     """The record the compile must match and where it came from: the restored cache's manifest, else the SDK's
-    producer record, else empty."""
+    producer record, else empty.
+
+    A devkit cache manifest of schema 1 recorded the packing job's
+    environment, not its compiles': those ran with the SDK producer's
+    settings (the first lockstep had no cache to restore), so its
+    environment is the producer's. devkit_cache.py writes schema 2, whose
+    environment is the launcher's.
+    """
     manifest: dict[str, Any] = read_json(workspace / CACHE_MANIFEST)
-    if manifest:
-        return manifest, 'the restored cache (' + CACHE_MANIFEST + ')'
     producer: Any = read_json(workspace / SDK_DIRECTORY / SDK_RECORD).get('producer')
+    if manifest:
+        if (manifest.get('product') == DEVKIT_PRODUCT and manifest.get('schema') == 1 and isinstance(producer, dict)
+                and isinstance(producer.get('environment'), dict)):
+            corrected: dict[str, Any] = dict(manifest, environment=producer['environment'])
+            return corrected, ('the restored cache (' + CACHE_MANIFEST + ', schema 1) with the SDK producer\'s '
+                               'environment, which its compiles ran with')
+        return manifest, 'the restored cache (' + CACHE_MANIFEST + ')'
     if isinstance(producer, dict) and producer:
         return producer, 'the SDK\'s producer (' + SDK_DIRECTORY + '/' + SDK_RECORD + ')'
     return {}, ''

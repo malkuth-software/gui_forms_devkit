@@ -3,7 +3,8 @@
 
     python3 -B harness/harness/devkit_cache.py pack --workspace W --platform P --build-dir B
             --revision SHA --compiler PATH
-    python3 -B harness/harness/devkit_cache.py restore --workspace W --platform P [--repository R] [--tag TAG]
+    python3 -B harness/harness/devkit_cache.py restore --workspace W --platform P [--repository R]
+            [--tag TAG | --revision SHA]
     python3 -B harness/harness/devkit_cache.py expect --workspace W --row ROW
     python3 -B harness/harness/devkit_cache.py prove --workspace W --platform P --row ROW --stats FILE
             [--gui-forms LABEL]
@@ -11,17 +12,29 @@
 pack
     After a lockstep build: records each object's inputs (build_guard.py
     record, .ci/devkit-deps.json), writes cache-manifest.json (the compiler's
-    SHA-256, the ccache settings and locale of the compile, and the GUI.Forms
+    SHA-256, the ccache settings and locale the compiles ran with, and the GUI.Forms
     build it was made against, from .ci/gui_forms-resolved.json), and packs
     .ccache/, the dependency record and the manifest into
     gui-forms-devkit-cache-<platform>.tar.gz at the workspace root, the name
     projects/gui_forms_devkit.toml gives publish_cache.py. It also writes the
     identity publish_cache.py checks (.ci/inputs.json: platform, revision).
+    The settings are the build's launcher environment
+    (GUI_FORMS_DEVKIT_COMPILE_ENVIRONMENT in the build directory's
+    CMakeCache.txt, DevkitBuildGuard.cmake), not the job's: the launcher
+    sets them from the restored cache or the SDK's producer, and a
+    consumer compiles with what this manifest records, so any other value
+    (CCACHE_SLOPPINESS without `locale` hashes LANG) makes every key
+    differ. Without a launcher the compiles saw the job's environment.
 
 restore
     Extracts the newest devkit cache into the workspace: the newest
     `gf-<GUI.Forms sha>` pre-release of the repository carrying this
     platform's asset (or --tag's), checked against the digest GitHub lists.
+    --revision SHA prefers `gf-<SHA>`, the cache filled on that GUI.Forms
+    build (build.yml passes the resolved revision, so every row restores
+    the cache of the SDK it compiles against when one is published), and
+    takes the newest when there is none. The cache proof keeps the newest:
+    its rows prove the previous lockstep's cache against R and R-1.
     No published cache yet is not an error: the first lockstep run fills it.
 
 expect
@@ -60,14 +73,16 @@ from typing import Any, Callable
 import build_guard
 import resolve_gui_forms as resolver
 
-CACHE_ASSET: str = 'gui-forms-devkit-cache-{platform}.tar.gz'
+CACHE_ASSET: str = resolver.DEVKIT_CACHE_ASSET
 DEVKIT_TAG_PREFIX: str = 'gf-'
-DEVKIT_REPOSITORY: str = 'malkuth-software/gui_forms_devkit'
+DEVKIT_REPOSITORY: str = resolver.DEVKIT_REPOSITORY
 INPUTS_RECORD: str = '.ci/inputs.json'
 RESTORED_RECORD: str = '.ci/devkit-cache-restored.json'
 EXPECTED_RECORD: str = '.ci/cache-proof-expected-{row}.json'
 PROOF_RECORD: str = '.ci/cache-proof-{platform}.json'
 CACHE_DIRECTORY: str = '.ccache'
+# DevkitBuildGuard.cmake's record of the launcher's assignments (name=value; empty: unset).
+COMPILE_ENVIRONMENT_ENTRY: str = 'GUI_FORMS_DEVKIT_COMPILE_ENVIRONMENT:INTERNAL='
 
 
 @dataclass(frozen=True)
@@ -99,12 +114,33 @@ def recorded_environment(environment: dict[str, str]) -> dict[str, str | None]:
     return values
 
 
+def compile_environment(build_dir: Path, environment: dict[str, str]) -> dict[str, str]:
+    """The environment the build's compiles ran with: the launcher's assignments over `environment`."""
+    values: dict[str, str] = dict(environment)
+    cache: Path = build_dir / 'CMakeCache.txt'
+    if not cache.is_file():
+        return values
+    line: str
+    for line in cache.read_text(encoding='utf-8', errors='replace').splitlines():
+        if not line.startswith(COMPILE_ENVIRONMENT_ENTRY):
+            continue
+        assignment: str
+        for assignment in line[len(COMPILE_ENVIRONMENT_ENTRY):].split(';'):
+            name: str
+            value: str
+            name, _, value = assignment.partition('=')
+            if name:
+                values[name] = value
+    return values
+
+
 def cache_manifest(workspace: Path, platform: str, revision: str, compiler: Path,
                    environment: dict[str, str]) -> dict[str, Any]:
     resolved: dict[str, Any] = build_guard.read_json(workspace / resolver.RESOLVED_RECORD)
     producer: Any = resolved.get('manifest', {}).get('platforms', {}).get(platform, {})
     manifest: dict[str, Any] = {
-        'schema': 1, 'product': 'gui_forms_devkit', 'platform': platform, 'revision': revision,
+        # Schema 2: the environment is the launcher's (build_guard.expected_record corrects schema 1).
+        'schema': 2, 'product': build_guard.DEVKIT_PRODUCT, 'platform': platform, 'revision': revision,
         'compiler_sha256': build_guard.file_digest(compiler.resolve()),
         'compiler_version': str(producer.get('compiler_version', '')) if isinstance(producer, dict) else '',
         'environment': recorded_environment(environment),
@@ -119,7 +155,8 @@ def pack(workspace: Path, platform: str, build_dir: Path, revision: str, compile
     deps: Path = workspace / build_guard.DEPS_RECORD
     deps.parent.mkdir(parents=True, exist_ok=True)
     deps.write_text(json.dumps(record, indent=1, sort_keys=True) + '\n', encoding='utf-8')
-    manifest: dict[str, Any] = cache_manifest(workspace, platform, revision, compiler, environment)
+    manifest: dict[str, Any] = cache_manifest(workspace, platform, revision, compiler,
+                                              compile_environment(build_dir, environment))
     (workspace / build_guard.CACHE_MANIFEST).write_text(json.dumps(manifest, indent=2, sort_keys=True) + '\n',
                                                          encoding='utf-8')
     (workspace / INPUTS_RECORD).write_text(json.dumps({'platform': platform, 'revision': revision}) + '\n',
@@ -136,8 +173,10 @@ def pack(workspace: Path, platform: str, build_dir: Path, revision: str, compile
     return archive
 
 
-def newest_cache(releases: list[dict[str, Any]], platform: str, tag: str) -> tuple[str, dict[str, Any]] | None:
-    """(tag, asset) of the newest devkit pre-release carrying the platform's cache, or of `tag` when named."""
+def newest_cache(releases: list[dict[str, Any]], platform: str, tag: str,
+                 revision: str = '') -> tuple[str, dict[str, Any]] | None:
+    """(tag, asset) of the newest devkit pre-release carrying the platform's cache, or of `tag` when named;
+    with `revision`, of `gf-<revision>` when it carries one."""
     wanted: str = CACHE_ASSET.format(platform=platform)
     found: list[tuple[str, str, dict[str, Any]]] = []
     release: dict[str, Any]
@@ -153,15 +192,23 @@ def newest_cache(releases: list[dict[str, Any]], platform: str, tag: str) -> tup
                 found.append((str(release.get('published_at', '')), name, asset))
     if not found:
         return None
+    if revision:
+        matching: list[tuple[str, str, dict[str, Any]]] = [entry for entry in found
+                                                           if entry[1] == DEVKIT_TAG_PREFIX + revision.lower()]
+        if matching:
+            return matching[0][1], matching[0][2]
+        print('No devkit cache of GUI.Forms ' + revision[:12] + ' for ' + platform + '; restoring the newest',
+              flush=True)
     found.sort(key=lambda entry: entry[0], reverse=True)
     return found[0][1], found[0][2]
 
 
 def restore(workspace: Path, platform: str, repository: str, tag: str,
             releases: Callable[[str], list[dict[str, Any]]] = resolver.list_releases,
-            downloader: Callable[[str, str, str, Path], Path] = resolver.download_asset) -> bool:
-    """Extracts the newest devkit cache; False when none is published."""
-    chosen: tuple[str, dict[str, Any]] | None = newest_cache(releases(repository), platform, tag)
+            downloader: Callable[[str, str, str, Path], Path] = resolver.download_asset,
+            revision: str = '') -> bool:
+    """Extracts the devkit cache of `revision` or the newest; False when none is published."""
+    chosen: tuple[str, dict[str, Any]] | None = newest_cache(releases(repository), platform, tag, revision)
     if chosen is None:
         print('No published devkit cache for ' + platform + (' in ' + tag if tag else '') + '; the build fills one',
               flush=True)
@@ -275,7 +322,9 @@ def main(argv: list[str] | None = None) -> int:
     restoring.add_argument('--workspace', type=Path, required=True)
     restoring.add_argument('--platform', choices=resolver.PLATFORMS, required=True)
     restoring.add_argument('--repository', default=os.environ.get('GITHUB_REPOSITORY', DEVKIT_REPOSITORY))
-    restoring.add_argument('--tag', default='')
+    which: argparse._MutuallyExclusiveGroup = restoring.add_mutually_exclusive_group()
+    which.add_argument('--tag', default='')
+    which.add_argument('--revision', default='')
     expecting: argparse.ArgumentParser = commands.add_parser('expect')
     expecting.add_argument('--workspace', type=Path, required=True)
     expecting.add_argument('--row', choices=sorted(RULES), required=True)
@@ -301,7 +350,7 @@ def main(argv: list[str] | None = None) -> int:
             pack(workspace, arguments.platform, arguments.build_dir, arguments.revision, compiler,
                  completed.stdout, dict(os.environ))
         elif arguments.command == 'restore':
-            restore(workspace, arguments.platform, arguments.repository, arguments.tag)
+            restore(workspace, arguments.platform, arguments.repository, arguments.tag, revision=arguments.revision)
         elif arguments.command == 'expect':
             expect(workspace, arguments.row)
         else:
