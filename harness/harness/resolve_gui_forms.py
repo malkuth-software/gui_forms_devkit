@@ -5,7 +5,8 @@ devkit.toml pins GUI.Forms by major with a floor ([gui_forms] major,
 minimum, channel, platforms). This turns that into one revision:
 
     python3 -B harness/harness/resolve_gui_forms.py resolve [--devkit FILE] [--workspace DIR]
-            [--channel main|stable] [--revision SHA | --before SHA | --floor] [--dry-run]
+            [--channel main|stable] [--revision SHA | --before SHA | --floor | --cached]
+            [--devkit-repository R] [--dry-run]
     python3 -B harness/harness/resolve_gui_forms.py fetch --platform P [--workspace DIR] [--dry-run]
 
 resolve
@@ -27,7 +28,16 @@ resolve
     cache proof); --floor takes the newest build whose version is exactly
     `minimum` (the pull-request floor row); --before SHA takes the newest
     candidate older than that commit's build (the cache proof's previous
-    row, R-1). The result is written to
+    row, R-1); --cached prefers the newest candidate the devkit's lockstep
+    has published its own cache for (a `gf-<sha>` pre-release of
+    --devkit-repository carrying gui-forms-devkit-cache-<platform>.tar.gz
+    for every platform), so a pull request or main build compiles against
+    the GUI.Forms its restored cache was filled on and the build guard's
+    hit rate holds. Taking the newest green build there instead would
+    test a GUI.Forms advance, which is the lockstep's job, against a cache
+    of the previous one. Without such a candidate --cached falls back to
+    the newest green build (the first lockstep run, or a cached build since
+    pruned or refused) and says so. The result is written to
     <workspace>/.ci/gui_forms-resolved.json: the repository, tag, commit,
     version, the SDK manifest, and each platform's asset names and SHA-256.
     Every devkit artifact copies it into its own manifest, so a devkit build
@@ -101,6 +111,10 @@ RELEASE_PAGES: int = 3
 GITHUB_API: str = 'https://api.github.com/'
 GITHUB_DOWNLOADS: str = 'https://github.com/'
 BUILD_TAG: re.Pattern[str] = re.compile(r'build-([0-9a-f]{40})')
+# The devkit's own lockstep publications (devkit_cache.py, lockstep.yml).
+DEVKIT_REPOSITORY: str = 'malkuth-software/gui_forms_devkit'
+DEVKIT_TAG: re.Pattern[str] = re.compile(r'gf-([0-9a-f]{40})')
+DEVKIT_CACHE_ASSET: str = 'gui-forms-devkit-cache-{platform}.tar.gz'
 VERSION_TEXT: re.Pattern[str] = re.compile(r'v?([0-9]+)\.([0-9]+)\.([0-9]+)')
 
 Version = tuple[int, int, int]
@@ -274,6 +288,21 @@ def candidates(releases: list[dict[str, Any]], pin: Pin, channel: str) -> list[C
     return found
 
 
+def cached_revisions(releases: list[dict[str, Any]], platforms: tuple[str, ...]) -> frozenset[str]:
+    """The GUI.Forms commits whose devkit `gf-<sha>` pre-release carries every platform's devkit cache."""
+    wanted: list[str] = [DEVKIT_CACHE_ASSET.format(platform=platform) for platform in platforms]
+    revisions: set[str] = set()
+    release: dict[str, Any]
+    for release in releases:
+        tagged: re.Match[str] | None = DEVKIT_TAG.fullmatch(str(release.get('tag_name', '')))
+        if tagged is None or not release.get('prerelease'):
+            continue
+        names: set[str] = {str(asset.get('name', '')) for asset in release.get('assets', [])}
+        if all(name in names for name in wanted):
+            revisions.add(tagged.group(1))
+    return frozenset(revisions)
+
+
 def refusal(manifest: dict[str, Any], pin: Pin, llvm: str, exact: Version | None) -> str:
     """Why this SDK manifest does not satisfy the pin; empty when it does."""
     version: Version | None = parse_version(str(manifest.get('version', '')))
@@ -326,11 +355,22 @@ def resolved_record(pin: Pin, channel: str, candidate: Candidate, manifest: dict
 
 def resolve(pin: Pin, workspace: Path, channel: str, revision: str = '', floor: bool = False, before: str = '',
             releases: Callable[[str], list[dict[str, Any]]] = list_releases,
-            manifest_reader: Callable[[str, str, str, Path], dict[str, Any]] = read_json_asset) -> dict[str, Any]:
-    """The record of the first candidate satisfying the pin; raises ResolveError naming why each was refused."""
+            manifest_reader: Callable[[str, str, str, Path], dict[str, Any]] = read_json_asset,
+            cached: frozenset[str] | None = None) -> dict[str, Any]:
+    """The record of the first candidate satisfying the pin; raises ResolveError naming why each was refused.
+
+    With `cached` (cached_revisions), candidates whose commit is in it are
+    tried first, newest first, and the rest after them.
+    """
     llvm: str = harness_llvm()
     exact: Version | None = pin.minimum if floor else None
     listed: list[Candidate] = candidates(releases(pin.repository), pin, channel)
+    if cached is not None:
+        preferred: list[Candidate] = [candidate for candidate in listed if candidate.revision in cached]
+        if not preferred:
+            print('No green GUI.Forms build has a published devkit cache; taking the newest green build, whose '
+                  'compiles the restored cache may not hold', flush=True)
+        listed = preferred + [candidate for candidate in listed if candidate.revision not in cached]
     if revision:
         listed = [candidate for candidate in listed if candidate.revision.startswith(revision.lower())]
     if before:
@@ -507,6 +547,8 @@ def main(argv: list[str] | None = None) -> int:
     exact.add_argument('--revision', default='')
     exact.add_argument('--floor', action='store_true')
     exact.add_argument('--before', default='')
+    exact.add_argument('--cached', action='store_true')
+    resolving.add_argument('--devkit-repository', default=os.environ.get('GITHUB_REPOSITORY', DEVKIT_REPOSITORY))
     resolving.add_argument('--dry-run', action='store_true')
     fetching: argparse.ArgumentParser = commands.add_parser('fetch')
     fetching.add_argument('--workspace', type=Path, default=DEVKIT_ROOT)
@@ -517,8 +559,11 @@ def main(argv: list[str] | None = None) -> int:
         if arguments.command == 'resolve':
             pin: Pin = load_pin(arguments.devkit)
             channel: str = arguments.channel or pin.channel
+            cached: frozenset[str] | None = None
+            if arguments.cached:
+                cached = cached_revisions(list_releases(arguments.devkit_repository), pin.platforms)
             record: dict[str, Any] = resolve(pin, arguments.workspace.resolve(), channel, arguments.revision,
-                                             arguments.floor, arguments.before)
+                                             arguments.floor, arguments.before, cached=cached)
             print('GUI.Forms ' + record['version'] + ' at ' + record['revision'][:12] + ' (' + record['tag'] + ')',
                   flush=True)
             if not arguments.dry_run:

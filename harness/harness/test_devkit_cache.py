@@ -174,6 +174,21 @@ class RestoreTests(unittest.TestCase):
         self.assertTrue((self.target / '.ccache/entry').is_file())
         self.assertTrue((self.target / build_guard.DEPS_RECORD).is_file())
 
+    def test_the_cache_of_the_resolved_revision_is_preferred(self) -> None:
+        releases: list[dict[str, Any]] = [self.release('gf-' + '1' * 40, '2026-11-20T00:00:00Z'),
+                                          self.release('gf-' + '2' * 40, '2026-11-22T00:00:00Z')]
+        taken: list[str] = []
+
+        def download(repository: str, tag: str, name: str, directory: Path) -> Path:
+            taken.append(tag)
+            return self.archive
+        self.assertTrue(cache.restore(self.target, 'linux-x64', 'owner/devkit', '', lambda _: releases, download,
+                                      revision='1' * 40))
+        # No cache of this revision (a lockstep advance): the newest.
+        self.assertTrue(cache.restore(self.target, 'linux-x64', 'owner/devkit', '', lambda _: releases, download,
+                                      revision='3' * 40))
+        self.assertEqual(taken, ['gf-' + '1' * 40, 'gf-' + '2' * 40])
+
     def test_no_published_cache_is_not_an_error(self) -> None:
         self.assertFalse(cache.restore(self.target, 'linux-x64', 'owner/devkit', '', lambda _: [],
                                        lambda *_: self.archive))
