@@ -56,6 +56,15 @@ foreach(_gf_view IN ITEMS code_zoom data_workbench touch_start)
     endif()
 endforeach()
 
+# The code-zoom font sandbox: every shipped face listed, its licence found,
+# and a family change measured by the text engine (an off-screen raster, so
+# GUIForms::Application).
+if(TARGET gui_forms_devkit_view_code_zoom)
+    gui_forms_devkit_suite(gui_forms_code_zoom_font_tests code_zoom_font_tests.cpp gui_forms_devkit_view_code_zoom
+        GUIForms::Application)
+    gui_forms_use_library_allocator(gui_forms_code_zoom_font_tests)
+endif()
+
 if(TARGET gui_forms_devkit_view_correspondence)
     gui_forms_devkit_suite(gui_forms_correspondence_tests correspondence_tests.cpp gui_forms_devkit_view_correspondence)
     gui_forms_devkit_suite(gui_forms_correspondence_interaction_tests correspondence_interaction_tests.cpp

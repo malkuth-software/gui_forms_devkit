@@ -4,6 +4,7 @@
 #include "gui_forms/dirty.hpp"
 #include "gui_forms/events/input_events/input_events.hpp"
 #include "gui_forms/metrics/types/metrics_types.hpp"
+#include "gui_forms/typography/types/typography_types.hpp"
 #include "gui_forms/window/window.hpp"
 
 #include <algorithm>
@@ -11,6 +12,7 @@
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <string_view>
 #include <utility>
 
 namespace gui_forms::code_zoom {
@@ -256,7 +258,7 @@ void CodeSheet::set_readout_shown(const bool shown) {
 
 Size CodeSheet::content_size() const noexcept {
     const Size size{static_cast<double>(widest_columns_ + 1U) * base_advance_,
-                    static_cast<double>(lines_.size() + 1U) * base_line_height};
+                    static_cast<double>(lines_.size() + 1U) * line_height()};
     return size;
 }
 
@@ -268,8 +270,42 @@ Point CodeSheet::centre() const noexcept {
 
 Point CodeSheet::content_point(const std::size_t line, const std::uint32_t column) const noexcept {
     const Point point{static_cast<double>(gutter_columns + column) * base_advance_,
-                      static_cast<double>(line) * base_line_height};
+                      static_cast<double>(line) * line_height()};
     return point;
+}
+
+bool CodeSheet::set_typeface(const SheetTypeface& typeface) {
+    if (!std::isfinite(typeface.size) || typeface.size <= 0.0) return false;
+    typeface_ = typeface;
+    // Measured again at the next paint, once: the content's width follows
+    // the new advance, and the model keeps its zoom.
+    base_advance_ = typeface_.size * 0.6;
+    base_measured_ = false;
+    measured_size_ = 0.0;
+    sync_extent();
+    invalidate(Dirty::paint);
+    return true;
+}
+
+FontSpec CodeSheet::font_at(const double zoom) const noexcept {
+    FontSpec font{};
+    font.role = FontRole::monospace;
+    font.family = typeface_.family;
+    font.weight = typeface_.weight;
+    font.italic = typeface_.italic;
+    font.size = typeface_.size * zoom;
+    return font;
+}
+
+double CodeSheet::line_height() const noexcept {
+    const double height = base_line_height * typeface_.size / base_font_size;
+    return height;
+}
+
+double CodeSheet::measure_sample_width() const {
+    constexpr std::string_view sample = "0000000000";
+    const TextExtent extent = measure_text_extent_utf8(sample, font_at(1.0));
+    return extent.logical_size.width;
 }
 
 void CodeSheet::sync_extent() {
@@ -349,7 +385,7 @@ void CodeSheet::window_key_down(KeyEventArgs& arguments) {
     if (arguments.handled || arguments.released_by_deactivation) return;
     const std::uint32_t key = arguments.physical_key;
     const Rect client = client_rectangle();
-    const double line_step = base_line_height * model_.zoom() * 3.0;
+    const double line_step = line_height() * model_.zoom() * 3.0;
     if (key == PhysicalKey::equal || key == PhysicalKey::keypad_plus) {
         glide_by(zoom_step, centre());
     } else if (key == PhysicalKey::minus || key == PhysicalKey::keypad_minus) {
@@ -422,7 +458,7 @@ double CodeSheet::advance_at(Painter& painter, const FontSpec font) {
     constexpr std::string_view sample = "0000000000";
     if (!base_measured_) {
         FontSpec base = font;
-        base.size = base_font_size;
+        base.size = typeface_.size;
         const Size measured = painter.measure_text_utf8(sample, base);
         if (measured.width > 0.0) base_advance_ = measured.width / 10.0;
         base_measured_ = true;
@@ -431,7 +467,7 @@ double CodeSheet::advance_at(Painter& painter, const FontSpec font) {
     if (measured_size_ != font.size) {
         const Size measured = painter.measure_text_utf8(sample, font);
         measured_size_ = font.size;
-        measured_advance_ = measured.width > 0.0 ? measured.width / 10.0 : base_advance_ * font.size / base_font_size;
+        measured_advance_ = measured.width > 0.0 ? measured.width / 10.0 : base_advance_ * font.size / typeface_.size;
     }
     return measured_advance_;
 }
@@ -441,23 +477,21 @@ void CodeSheet::on_paint(Painter& painter, const Rect) {
     note_paint(FrameClock::now());
     const Rect client = client_rectangle();
     painter.fill_rect(client, sheet_background);
-    FontSpec font{};
-    font.role = FontRole::monospace;
-    font.size = base_font_size * model_.zoom();
+    const FontSpec font = font_at(model_.zoom());
     const double advance = advance_at(painter, font);
     sync_extent();
     const double zoom = model_.zoom();
-    const double line_height = base_line_height * zoom;
+    const double zoomed_line_height = line_height() * zoom;
     const Point origin = model_.origin();
     // The view in columns and lines: the first visible column and line may
     // be fractional or negative (content smaller than the sheet).
     const double left_column = origin.x / base_advance_;
-    const double top_line = origin.y / base_line_height;
+    const double top_line = origin.y / line_height();
     const double right_column = left_column + client.width / advance + 1.0;
     const double line_total = static_cast<double>(lines_.size());
     const std::size_t first_line = static_cast<std::size_t>(std::clamp(std::floor(top_line), 0.0, line_total));
     const std::size_t end_line =
-        static_cast<std::size_t>(std::clamp(std::ceil(top_line + client.height / line_height) + 1.0, 0.0, line_total));
+        static_cast<std::size_t>(std::clamp(std::ceil(top_line + client.height / zoomed_line_height) + 1.0, 0.0, line_total));
     text_runs_.clear();
     std::uint64_t glyphs = 0U;
     for (std::size_t line = first_line; line < end_line; ++line) {
@@ -468,7 +502,7 @@ void CodeSheet::on_paint(Painter& painter, const Rect) {
             std::partition_point(line_begin, line_end, RunEndsBefore{left_column});
         const std::vector<SheetRun>::const_iterator shown_end =
             std::partition_point(shown_begin, line_end, RunStartsBefore{right_column});
-        const double baseline = (static_cast<double>(line) - top_line + baseline_share) * line_height;
+        const double baseline = (static_cast<double>(line) - top_line + baseline_share) * zoomed_line_height;
         for (std::vector<SheetRun>::const_iterator run = shown_begin; run != shown_end; ++run) {
             const double x = (static_cast<double>((*run).column) - left_column) * advance;
             text_runs_.push_back(

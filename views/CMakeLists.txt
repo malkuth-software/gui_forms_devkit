@@ -61,8 +61,21 @@ add_custom_command(
             "${CMAKE_CURRENT_SOURCE_DIR}/code_zoom/embed_text_file.cmake"
     COMMENT "Embedding the code-zoom view's source"
     VERBATIM)
+# The font sandbox (code_zoom/font_sandbox.hpp) shows each bundled face's
+# licence from the SDK's font notices (GUIForms_FONT_DIR, the OFL-*.txt and
+# LICENSE-*.txt the programs also ship), embedded at build time.
+set(_devkit_code_zoom_notices "${_devkit_code_zoom_generated}/font_notices.inc")
+file(GLOB _devkit_font_notice_files CONFIGURE_DEPENDS "${GUIForms_FONT_DIR}/OFL-*.txt" "${GUIForms_FONT_DIR}/LICENSE-*.txt")
+add_custom_command(
+    OUTPUT "${_devkit_code_zoom_notices}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${_devkit_code_zoom_generated}"
+    COMMAND "${CMAKE_COMMAND}" "-DDIRECTORY=${GUIForms_FONT_DIR}" "-DOUTPUT=${_devkit_code_zoom_notices}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/code_zoom/embed_font_notices.cmake"
+    DEPENDS ${_devkit_font_notice_files} "${CMAKE_CURRENT_SOURCE_DIR}/code_zoom/embed_font_notices.cmake"
+    COMMENT "Embedding the font sandbox's licence notices"
+    VERBATIM)
 gui_forms_devkit_view(code_zoom
     SOURCES code_zoom/zoom_model.cpp code_zoom/code_bench.cpp code_zoom/code_sheet.cpp code_zoom/code_zoom.cpp
-            "${_devkit_code_zoom_embedded}"
+            code_zoom/font_sandbox.cpp "${_devkit_code_zoom_embedded}" "${_devkit_code_zoom_notices}"
     LINKS stxlib::algorithms)
 target_include_directories(gui_forms_devkit_view_code_zoom PRIVATE "${_devkit_code_zoom_generated}")
