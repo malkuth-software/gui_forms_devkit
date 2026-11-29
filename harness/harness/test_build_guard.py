@@ -232,7 +232,50 @@ class GuardTests(unittest.TestCase):
         findings: list[guard.Finding] = guard.check(self.workspace.inputs())
         self.assertEqual([finding.kind for finding in findings], ['hit-rate'])
         self.assertIn('only 2 of 5', findings[0].what)
-        self.assertIn('not in this checkout', findings[0].what)
+        self.assertIn('could not be listed', findings[0].what)
+
+    def test_windows_spellings_of_an_input_meet_git_names(self) -> None:
+        workspace: str = 'D:/a/gui_forms_devkit/gui_forms_devkit'
+        spellings: list[str] = ['views/mockup_factory/Mockup_Factory.hpp', 'views\\mockup_factory\\mockup_factory.hpp',
+                                'd:/A/gui_forms_devkit/gui_forms_devkit/views/mockup_factory/mockup_factory.hpp',
+                                'D:\\a\\gui_forms_devkit\\gui_forms_devkit\\views\\mockup_factory\\mockup_factory.hpp',
+                                '/d/a/gui_forms_devkit/gui_forms_devkit/views/mockup_factory/mockup_factory.hpp',
+                                './views/mockup_factory/mockup_factory.hpp']
+        spelling: str
+        for spelling in spellings:
+            self.assertEqual(guard.change_key(workspace, spelling, True), 'views/mockup_factory/mockup_factory.hpp',
+                             spelling)
+        # Elsewhere names keep their case, and a path outside the workspace stays absolute.
+        self.assertEqual(guard.change_key('/w', 'Views/A.hpp', False), 'Views/A.hpp')
+        self.assertEqual(guard.change_key(workspace, 'C:/sdk/include/h.hpp', True), 'c:/sdk/include/h.hpp')
+
+    def test_git_trusts_only_the_workspace(self) -> None:
+        completed: subprocess.CompletedProcess[bytes] = subprocess.CompletedProcess([], 0, b'commit\n', b'')
+        with mock.patch.object(guard.subprocess, 'run', return_value=completed) as run:
+            guard.git_output(self.workspace.root, ['cat-file', '-t', 'ab' * 20])
+        command: list[str] = run.call_args.args[0]
+        self.assertIn('safe.directory=' + self.workspace.root.resolve().as_posix(), command)
+        self.assertNotIn('safe.directory=*', command)
+
+    def test_a_windows_record_is_excused_by_git_names(self) -> None:
+        # Run 46228925223: the Windows rows matched none of git's names against the record's inputs.
+        old: str = hashlib.sha256(b'recorded').hexdigest()
+        names: list[str] = ['D:\\a\\ws\\Views\\View.hpp', 'd:/a/ws/views/view.hpp', 'views\\view.hpp']
+        objects: dict[str, Any] = {}
+        number: int
+        name: str
+        for number, name in enumerate(names):
+            digest = hashlib.sha256()
+            digest.update(name.encode('utf-8') + b'\0')
+            digest.update(old.encode('ascii') + b'\n')
+            objects['obj/' + str(number) + '.obj'] = {'inputs': [name], 'digest': digest.hexdigest()}
+        changes: guard.SourceChanges = guard.SourceChanges('ab' * 20, {'views/view.hpp': old}, 'D:/a/ws', True)
+        projection: guard.Projection = guard.project(self.workspace.root, {'objects': objects}, list(objects),
+                                                     changes)
+        self.assertEqual((projection.hits, projection.own, projection.counted), (0, 3, 3))
+        # Compared as elsewhere (case kept, no drive folding), only the backslash spelling is excused.
+        posix: guard.SourceChanges = guard.SourceChanges('ab' * 20, {'views/view.hpp': old}, 'D:/a/ws', False)
+        self.assertEqual(guard.project(self.workspace.root, {'objects': objects}, list(objects), posix).own, 1)
 
     def test_a_committed_change_since_the_cache_is_excused_too(self) -> None:
         self.own_change_workspace()
