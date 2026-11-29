@@ -81,6 +81,7 @@ jobs:
       revision: ${{ needs.pin.outputs.revision }}
       package: true
       version: ${{ needs.pin.outputs.devkit_version }}
+      advance: true
 
   cache-proof:
     needs: pin
