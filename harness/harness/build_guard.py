@@ -400,36 +400,91 @@ def input_digest(workspace: Path, inputs: list[str]) -> str:
 class SourceChanges:
     """The workspace files changed since the commit that filled the cache, with their contents there."""
     revision: str
-    # Workspace-relative path -> SHA-256 at `revision`, or 'missing' when the file did not exist there.
+    # change_key(path) -> SHA-256 at `revision`, or 'missing' when the file did not exist there.
     then: dict[str, str]
+    # The workspace as change_key strips it, and whether names compare as on Windows (case-folded).
+    workspace: str = ''
+    windows: bool = False
+
+    def key(self, name: str) -> str:
+        return change_key(self.workspace, name, self.windows)
 
 
-def git_output(workspace: Path, arguments: list[str]) -> bytes | None:
+MSYS_DRIVE: re.Pattern[str] = re.compile(r'^/([A-Za-z])/')
+
+
+def change_key(workspace: str, name: str, windows: bool) -> str:
+    """One spelling for a dependency record's input and a `git diff` name: forward slashes, relative to the
+    workspace when inside it, and on Windows an MSYS /d/ drive as D:/ and case-folded.
+
+    A Windows record names inputs D:/a/..., d:\\a\\..., /d/a/... or relative; git names them relative with
+    forward slashes.
+    """
+    text: str = name.replace('\\', '/')
+    root: str = workspace.replace('\\', '/').rstrip('/')
+    if windows:
+        text = MSYS_DRIVE.sub(lambda match: match.group(1) + ':/', text)
+        root = MSYS_DRIVE.sub(lambda match: match.group(1) + ':/', root)
+    prefix: str = root + '/'
+    if root and (text.casefold().startswith(prefix.casefold()) if windows else text.startswith(prefix)):
+        text = text[len(prefix):]
+    while text.startswith('./'):
+        text = text[2:]
+    return text.casefold() if windows else text
+
+
+def safe_directory(workspace: Path) -> str:
+    """The workspace as git's safe.directory spells it: absolute, resolved, forward slashes (D:/a/... on
+    Windows)."""
+    return workspace.resolve().as_posix()
+
+
+def git_output(workspace: Path, arguments: list[str]) -> tuple[bytes | None, str]:
+    """(stdout, '') of a git command in the workspace, or (None, why it failed).
+
+    safe.directory names this workspace on the command line, and only it:
+    Git for Windows refuses a checkout another account owns (the runner's
+    workspace, once actions/checkout has removed its own safe.directory),
+    where MSYS2's git in the workflow's shell does not. Git compares it with
+    the repository's top level, which the workspace is.
+    """
+    command: list[str] = ['git', '-c', 'safe.directory=' + safe_directory(workspace), '-C', str(workspace)] + arguments
     try:
-        completed: subprocess.CompletedProcess[bytes] = subprocess.run(
-            ['git', '-C', str(workspace)] + arguments, capture_output=True, check=False)
-    except OSError:
-        return None
-    return completed.stdout if completed.returncode == 0 else None
+        completed: subprocess.CompletedProcess[bytes] = subprocess.run(command, capture_output=True, check=False)
+    except OSError as error:
+        return None, 'git could not run: ' + str(error)
+    if completed.returncode != 0:
+        detail: list[str] = completed.stderr.decode('utf-8', errors='replace').strip().splitlines()
+        reason: str = detail[-1] if detail else 'exit ' + str(completed.returncode)
+        return None, 'git ' + arguments[0] + ' failed: ' + reason
+    return completed.stdout, ''
 
 
-def source_changes(workspace: Path, revision: str) -> SourceChanges | None:
-    """What changed in the workspace's tracked files since revision; None when git or the commit is missing."""
+def source_changes(workspace: Path, revision: str,
+                   windows: bool = os.name == 'nt') -> tuple[SourceChanges | None, str]:
+    """What changed in the workspace's tracked files since revision, or (None, why not)."""
     if not re.fullmatch(r'[0-9a-f]{7,40}', revision):
-        return None
-    if git_output(workspace, ['cat-file', '-e', revision + '^{commit}']) is None:
-        return None
-    listed: bytes | None = git_output(workspace, ['diff', '--name-only', '--relative', '-z', revision, '--'])
+        return None, 'its revision is not a commit'
+    kind: bytes | None
+    why: str
+    # cat-file -t, not -e REV^{commit}: no caret for a Windows shim to eat.
+    kind, why = git_output(workspace, ['cat-file', '-t', revision])
+    if kind is None or kind.strip() != b'commit':
+        return None, why or revision + ' is not a commit here'
+    listed: bytes | None
+    listed, why = git_output(workspace, ['diff', '--name-only', '--relative', '-z', revision, '--'])
     if listed is None:
-        return None
+        return None, why
+    root: str = workspace.resolve().as_posix()
     then: dict[str, str] = {}
     name: str
     for name in listed.decode('utf-8', errors='surrogateescape').split('\0'):
         if not name:
             continue
-        blob: bytes | None = git_output(workspace, ['show', revision + ':./' + name])
-        then[name] = hashlib.sha256(blob).hexdigest() if blob is not None else 'missing'
-    return SourceChanges(revision, then)
+        blob: bytes | None
+        blob, _ = git_output(workspace, ['show', revision + ':./' + name])
+        then[change_key(root, name, windows)] = hashlib.sha256(blob).hexdigest() if blob is not None else 'missing'
+    return SourceChanges(revision, then, root, windows), ''
 
 
 def digest_at_source(workspace: Path, inputs: list[str], changes: SourceChanges) -> str:
@@ -438,8 +493,9 @@ def digest_at_source(workspace: Path, inputs: list[str], changes: SourceChanges)
     name: str
     for name in inputs:
         digest.update(name.encode('utf-8') + b'\0')
-        if name in changes.then:
-            digest.update(changes.then[name].encode('ascii') + b'\n')
+        key: str = changes.key(name)
+        if key in changes.then:
+            digest.update(changes.then[key].encode('ascii') + b'\n')
             continue
         path: Path = Path(name) if Path(name).is_absolute() else workspace / name
         digest.update((file_digest(path) if path.is_file() else 'missing').encode('ascii') + b'\n')
@@ -475,7 +531,7 @@ def project(workspace: Path, record: dict[str, Any], objects: list[str],
         inputs: list[str] = list(entry.get('inputs', []))
         if input_digest(workspace, inputs) == entry.get('digest'):
             hits += 1
-        elif (changes is not None and any(path in changes.then for path in inputs)
+        elif (changes is not None and any(changes.key(path) in changes.then for path in inputs)
               and digest_at_source(workspace, inputs, changes) == entry.get('digest')):
             own += 1
             if len(own_misses) < EXAMPLES:
@@ -544,8 +600,10 @@ def check_hit_rate(inputs: Inputs, objects: list[str], record: dict[str, Any]) -
     if not record or not objects:
         return []
     revision: Any = read_json(inputs.workspace / CACHE_MANIFEST).get('revision')
-    changes: SourceChanges | None = (source_changes(inputs.workspace, revision)
-                                     if isinstance(revision, str) and revision else None)
+    changes: SourceChanges | None = None
+    unavailable: str = ''
+    if isinstance(revision, str) and revision:
+        changes, unavailable = source_changes(inputs.workspace, revision)
     projection: Projection = project(inputs.workspace, record, objects, changes)
     if projection.counted == 0:
         return []
@@ -566,8 +624,8 @@ def check_hit_rate(inputs: Inputs, objects: list[str], record: dict[str, Any]) -
         return []
     unchecked: str = ''
     if isinstance(revision, str) and revision and changes is None:
-        unchecked = ('; the cache\'s devkit commit ' + revision[:12] + ' is not in this checkout, so misses from '
-                     'files changed since were not told apart (fetch it)')
+        unchecked = ('; the files changed since the cache\'s devkit commit ' + revision[:12] + ' could not be '
+                     'listed (' + unavailable + '), so misses from them were not told apart (fetch that commit)')
     finding: Finding = Finding('hit-rate', 'only ' + str(projection.hits) + ' of ' + str(projection.counted)
                                + ' cached objects to compile (' + format(raw * 100.0, '.0f') + '%) have the inputs '
                                'the cache recorded' + own_text + ', below ' + format(inputs.threshold * 100.0, '.0f')
