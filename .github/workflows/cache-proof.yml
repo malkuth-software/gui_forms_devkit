@@ -146,6 +146,9 @@ jobs:
       - name: Compute the expected hits
         run: python -B harness/harness/devkit_cache.py expect --workspace . --row ${{ matrix.row.row }}
       - name: Build
+        env:
+          CCACHE_DEBUG: '1'
+          CCACHE_DEBUGDIR: ${{ github.workspace }}/.ci/ccache-debug
         run: |
           cmake -S . -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_TOOLCHAIN_FILE="${{ steps.own-runtime.outputs.toolchain || 'harness/harness/cmake/llvm22.cmake' }}" \
@@ -167,6 +170,9 @@ jobs:
             .ci/cache-proof-${{ matrix.target.platform }}.json
             .ci/cache-proof-expected-${{ matrix.row.row }}.json
             .ci/ccache-stats-${{ matrix.row.row }}.txt
+            .ci/ccache-debug/
+            .ci/devkit-deps.json
+            cache-manifest.json
 
   # GUI.Forms at R from its own published cache (R's, then R-1's), through
   # the harness's restore_local.py and build environment as a developer's
