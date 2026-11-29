@@ -59,7 +59,8 @@ check (exit 0: go on; 3: stopped)
                  workspace against it, so a pull request's own edits, the
                  commits merged since, and local edits) is an expected miss
                  and leaves the denominator: its inputs, with those files
-                 as they were at that commit, hash to the recorded digest.
+                 as that commit checks them out here (line endings included),
+                 hash to the recorded digest.
                  Any other difference still counts (the SDK, the runtime, a
                  file nobody changed), and both rates are reported. Without
                  that commit in the checkout (fetch it) nothing is excused.
@@ -482,7 +483,11 @@ def source_changes(workspace: Path, revision: str,
         if not name:
             continue
         blob: bytes | None
-        blob, _ = git_output(workspace, ['show', revision + ':./' + name])
+        # As checked out, not as stored: cat-file --filters applies the eol
+        # conversion (core.autocrlf, .gitattributes) a checkout applies, so on
+        # Windows a CRLF working file is compared with CRLF bytes. `git show`
+        # gave the stored LF blob, and only pocket_reference/ (eol=lf) matched.
+        blob, _ = git_output(workspace, ['cat-file', '--filters', revision + ':./' + name])
         then[change_key(root, name, windows)] = hashlib.sha256(blob).hexdigest() if blob is not None else 'missing'
     return SourceChanges(revision, then, root, windows), ''
 
