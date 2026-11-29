@@ -14,6 +14,34 @@ own (`src/reference_page.cpp`).
 
 ![Pocket Reference showing the Button page](docs/capture.png)
 
+## Exhibits, mockups and views
+
+The reference is the window Pocket Reference opens. Its **Mockups** menu
+opens the other interfaces, each in its own window:
+
+- **Exhibits**, light programs with real behaviour: `operator-station` (a
+  simulated batch-blending line: plant mimic, a tripped pump, valves, trend
+  and alarms), `signal-analyser` (a four-channel oscilloscope over synthetic
+  signals with trigger, time cursors, spectrum and measurements),
+  `claim-form` (a motor claim's intake with masked input, date pickers, an
+  item grid and validation) and `node-graph` (a procedural dataflow on
+  NodeCanvas, in the macOS style).
+- **Mockups**: `chat-stress` (a 10,000,000-message timeline on
+  VirtualRowsView) and, in the devkit, `mockup-factory`.
+- **Showcase Views**, in the devkit: `process-control`, `data-workbench`,
+  `touch-start`, `correspondence` and `code-zoom` (with its font sandbox).
+
+From the command line:
+
+```sh
+PocketReference --list-interfaces              # the catalogue as JSON
+PocketReference --interface=operator-station   # open one as the main window
+PocketReference --screenshots shots            # shots/<id>.png for each
+```
+
+The program's MCP (`--mcp`) lists and opens them too: `interface_list` and
+`interface_open {"id": "node-graph"}`.
+
 ## Download
 
 Builds for macOS, Windows and Linux are attached to each

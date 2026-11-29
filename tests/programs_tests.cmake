@@ -56,6 +56,15 @@ foreach(_gf_view IN ITEMS code_zoom data_workbench touch_start)
     endif()
 endforeach()
 
+# The code-zoom font sandbox: every shipped face listed, its licence found,
+# and a family change measured by the text engine (an off-screen raster, so
+# GUIForms::Application).
+if(TARGET gui_forms_devkit_view_code_zoom)
+    gui_forms_devkit_suite(gui_forms_code_zoom_font_tests code_zoom_font_tests.cpp gui_forms_devkit_view_code_zoom
+        GUIForms::Application)
+    gui_forms_use_library_allocator(gui_forms_code_zoom_font_tests)
+endif()
+
 if(TARGET gui_forms_devkit_view_correspondence)
     gui_forms_devkit_suite(gui_forms_correspondence_tests correspondence_tests.cpp gui_forms_devkit_view_correspondence)
     gui_forms_devkit_suite(gui_forms_correspondence_interaction_tests correspondence_interaction_tests.cpp
@@ -88,6 +97,15 @@ endif()
 # builds the suite).
 if(TARGET pocket-reference-page-tests)
     add_test(NAME pocket_reference_page_tests COMMAND pocket-reference-page-tests)
+endif()
+# Its interfaces: --list-interfaces names every one, each lays out and
+# draws at its default size, and the exhibits' models behave.
+if(TARGET pocket-reference-interface-tests)
+    add_test(NAME pocket_reference_interface_tests COMMAND pocket-reference-interface-tests)
+endif()
+# Its round Back and Forward buttons: one continuous ring in every state.
+if(TARGET pocket-reference-nav-button-tests)
+    add_test(NAME pocket_reference_nav_button_tests COMMAND pocket-reference-nav-button-tests)
 endif()
 
 # Each program bundle or folder carries the font licences and no face file

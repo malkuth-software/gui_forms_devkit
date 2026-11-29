@@ -419,6 +419,12 @@ void MockupFactory::build_menu() {
         mockups.items.push_back(item(std::string(open_prefix) + std::to_string(index), MenuItemKind::radio,
                                      catalogue_[index].name, chosen));
     }
+    // A menu needs contents: with no catalogue found, one disabled line says so.
+    if (catalogue_.empty()) {
+        MenuItemSpec none = item("mockup.none", MenuItemKind::command, "No mockups found", false);
+        none.enabled = false;
+        mockups.items.push_back(std::move(none));
+    }
     menus.push_back(std::move(mockups));
     (*menu_).set_items(std::move(menus));
 }
