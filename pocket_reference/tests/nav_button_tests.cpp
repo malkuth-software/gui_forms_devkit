@@ -249,11 +249,15 @@ void check_ring(const gf::WindowCapture &capture, const ButtonState &state, doub
     // check used to mirror sampled points (x on the right, 2 x centre - x - 1
     // on the left), which lands on the mirror column only when x is a whole
     // number; at a half (radius steps of 0.5) it lands one column further
-    // out. A ring two device pixels wide hides that, but at 1x the focus ring
-    // is one unit stroked on a whole-unit line (paint_focus_ring insets the
-    // face by 3), so it covers columns 6 and 7 by half each on the left and
-    // 28 and 29 on the right: symmetric, and the off-by-one compared column 29
-    // with the face at column 5 and reported the rings not concentric.
+    // out.
+    //
+    // The renderer rounds each edge of a stroke to a whole device pixel,
+    // halves upward, so a one-unit stroke centred on a whole unit (the
+    // theme's focus ring, inset 3) lands on the pixel right of and below its
+    // line at 1x: its circle's centre was half a pixel right of and below
+    // the face's, column 21 row 7 read 155 and its mirror 195. The theme
+    // now authors the ring 4 units inside the face, so its edges are whole
+    // units, whole pixels at 1x and 2x, and nothing rounds.
     {
         const double doubled = 2.0 * centre;
         require(std::abs(doubled - std::round(doubled)) < 1e-9, where + "the centre is not on a pixel boundary");
