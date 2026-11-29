@@ -98,6 +98,11 @@ endif()
 if(TARGET pocket-reference-page-tests)
     add_test(NAME pocket_reference_page_tests COMMAND pocket-reference-page-tests)
 endif()
+# Its interfaces: --list-interfaces names every one, each lays out and
+# draws at its default size, and the exhibits' models behave.
+if(TARGET pocket-reference-interface-tests)
+    add_test(NAME pocket_reference_interface_tests COMMAND pocket-reference-interface-tests)
+endif()
 # Its round Back and Forward buttons: one continuous ring in every state.
 if(TARGET pocket-reference-nav-button-tests)
     add_test(NAME pocket_reference_nav_button_tests COMMAND pocket-reference-nav-button-tests)

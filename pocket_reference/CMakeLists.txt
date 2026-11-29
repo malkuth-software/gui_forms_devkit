@@ -70,6 +70,35 @@ target_link_libraries(pocket-reference-pack PRIVATE pocket_reference_coder)
 add_executable(pocket-reference-figures tools/figures_main.cpp)
 target_link_libraries(pocket-reference-figures PRIVATE GUIForms::Application)
 
+# The interfaces the Mockups menu, --interface and --screenshots open
+# (src/interfaces/interface_catalogue.hpp): the exhibits, the chat-stress
+# mockup, the catalogue and its launcher. In the devkit the catalogue also
+# lists the showcase views and the mockup factory, from the devkit's view
+# libraries (views/), when every one of them is built.
+add_library(pocket_reference_interfaces STATIC
+  src/exhibits/plant_model.cpp src/exhibits/operator_station.cpp
+  src/exhibits/signal_model.cpp src/exhibits/signal_analyser.cpp
+  src/exhibits/claim_rules.cpp src/exhibits/claim_form.cpp
+  src/exhibits/node_dataflow.cpp src/exhibits/node_graph_exhibit.cpp
+  src/mockups/chat_stress.cpp
+  src/interfaces/interface_catalogue.cpp src/interfaces/interface_launcher.cpp)
+target_compile_features(pocket_reference_interfaces PUBLIC cxx_std_20)
+target_include_directories(pocket_reference_interfaces PUBLIC src)
+target_link_libraries(pocket_reference_interfaces PUBLIC GUIForms::Application)
+set(pocket_reference_devkit_views process_control data_workbench touch_start correspondence code_zoom mockup_factory)
+set(pocket_reference_has_devkit_views TRUE)
+foreach(view IN LISTS pocket_reference_devkit_views)
+  if(NOT TARGET gui_forms_devkit_view_${view})
+    set(pocket_reference_has_devkit_views FALSE)
+  endif()
+endforeach()
+if(pocket_reference_has_devkit_views)
+  foreach(view IN LISTS pocket_reference_devkit_views)
+    target_link_libraries(pocket_reference_interfaces PRIVATE gui_forms_devkit_view_${view})
+  endforeach()
+  target_compile_definitions(pocket_reference_interfaces PRIVATE POCKET_REFERENCE_DEVKIT_VIEWS)
+endif()
+
 set(pocket_reference_sources src/main.cpp src/reference_document.cpp src/reference_page.cpp
                              src/reference_browser.cpp)
 if(APPLE)
@@ -91,7 +120,8 @@ else()
   endif()
 endif()
 set_target_properties(pocket-reference PROPERTIES OUTPUT_NAME PocketReference)
-target_link_libraries(pocket-reference PRIVATE GUIForms::Application stxlib::algorithms pocket_reference_coder)
+target_link_libraries(pocket-reference PRIVATE pocket_reference_interfaces GUIForms::Application stxlib::algorithms
+                                               pocket_reference_coder)
 # ReferencePage's layout and selection suite: table cells hold their text,
 # inline code shares the prose baseline, select and copy. A headless window
 # and a fixture's metrics; no pack, no host. The devkit registers it with
@@ -111,10 +141,17 @@ add_executable(pocket-reference-nav-button-tests tests/nav_button_tests.cpp)
 target_link_libraries(pocket-reference-nav-button-tests PRIVATE GUIForms::Application)
 target_include_directories(pocket-reference-nav-button-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/gui_forms_themes")
 add_dependencies(pocket-reference-nav-button-tests pocket-reference)
+# The interfaces: --list-interfaces names every one; each but the reference
+# is made, laid out and drawn off screen at its default size; the exhibits'
+# models (plant, signals, claim rules, dataflow, chat) behave.
+add_executable(pocket-reference-interface-tests tests/interface_tests.cpp)
+target_link_libraries(pocket-reference-interface-tests PRIVATE pocket_reference_interfaces GUIForms::Application)
+gui_forms_use_library_allocator(pocket-reference-interface-tests)
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   enable_testing()
   add_test(NAME pocket_reference_page_tests COMMAND pocket-reference-page-tests)
   add_test(NAME pocket_reference_nav_button_tests COMMAND pocket-reference-nav-button-tests)
+  add_test(NAME pocket_reference_interface_tests COMMAND pocket-reference-interface-tests)
 endif()
 
 # All the program's C++ allocations come from STXlib's allocator, as in
