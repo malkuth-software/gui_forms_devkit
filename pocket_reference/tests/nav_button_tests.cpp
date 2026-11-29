@@ -11,8 +11,8 @@
 // drawn off screen at 1x and 2x through the program's own theme, and the
 // ring is checked: continuous (the ink in every sector of the ring is about
 // the same), inside the button (nothing drawn past the circle's
-// corners), and concentric (left and right mirror each other, rings
-// included).
+// corners), and concentric (left and right mirror each other pixel for
+// pixel, rings included).
 #include "pocket_reference_theme.hpp"  // generated from themes/pocket_reference
 
 #include <gui_forms/application/application.hpp>
@@ -65,10 +65,9 @@ constexpr std::array<ButtonState, 6> button_states{{
     {"disabled", {gf::AnatomyState::disabled, gf::AnatomyState::normal}, 1U},
 }};
 
-// A capture's pixel as luminance, 0 to 255; outside the capture, white.
-double luminance(const gf::WindowCapture &capture, double x, double y) {
-    const long column = std::lround(std::floor(x));
-    const long row = std::lround(std::floor(y));
+// Pixel (`column`, `row`) of a capture as luminance, 0 to 255; outside the
+// capture, white.
+double pixel_luminance(const gf::WindowCapture &capture, long column, long row) {
     if (column < 0 || row < 0 || column >= static_cast<long>(capture.pixel_width) ||
         row >= static_cast<long>(capture.pixel_height))
         return 255.0;
@@ -77,6 +76,11 @@ double luminance(const gf::WindowCapture &capture, double x, double y) {
     const double green = static_cast<double>(std::to_integer<unsigned>(capture.bgra[at + 1U]));
     const double red = static_cast<double>(std::to_integer<unsigned>(capture.bgra[at + 2U]));
     return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+// The luminance of the pixel that holds point (`x`, `y`), device pixels.
+double luminance(const gf::WindowCapture &capture, double x, double y) {
+    return pixel_luminance(capture, std::lround(std::floor(x)), std::lround(std::floor(y)));
 }
 
 // The darkest pixel along the ray at `angle` from the centre, between
@@ -98,6 +102,31 @@ Darkest darkest_along(const gf::WindowCapture &capture, double centre, double an
         }
     }
     return found;
+}
+
+// Where the ink lies along the ray at `angle` between radii `from` and
+// `to` (device pixels): the mean radius, each sample weighted by how much
+// darker it is than the lighter of the two ends; -1 when there is no ink.
+// The darkest sample does not say where a ring is at 1x: a one-unit stroke
+// on a whole-unit line covers two pixels by half each, and the first of two
+// equal pixels wins, so the darkest radius jumps by a pixel with the angle.
+// The weighted mean sits between the two pixels whichever way the ray runs.
+double ink_centre_along(const gf::WindowCapture &capture, double centre, double angle, double from, double to) {
+    const double step = 0.05;
+    const double inside = luminance(capture, centre + from * std::cos(angle), centre - from * std::sin(angle));
+    const double outside = luminance(capture, centre + to * std::cos(angle), centre - to * std::sin(angle));
+    const double base = std::max(inside, outside);
+    double weight = 0.0;
+    double moment = 0.0;
+    for (double radius = from; radius <= to; radius += step) {
+        const double ink =
+            std::max(0.0, base - luminance(capture, centre + radius * std::cos(angle), centre - radius * std::sin(angle)));
+        weight += ink;
+        moment += ink * radius;
+    }
+    if (weight <= 0.0)
+        return -1.0;
+    return moment / weight;
 }
 
 // The ink in one sector of the annulus between radii `from` and `to`
@@ -194,30 +223,53 @@ void check_ring(const gf::WindowCapture &capture, const ButtonState &state, doub
         require(paper - outside.value <= 12.0, where + "something is drawn outside the ring, in the button's corner");
     }
 
-    // A focus ring is a circle inside the ring: its darkest radius is the
-    // same, within a device pixel, along every ray (a square ring's is
-    // further out on the diagonals by a factor of the square root of two).
-    // The window starts past the chevron and ends inside the outer ring.
+    // A focus ring is a circle inside the ring: where its ink lies is the
+    // same radius, within a device pixel, along every ray (a square ring's
+    // is further out on the diagonals by a factor of the square root of
+    // two). The window starts past the chevron and ends inside the outer
+    // ring. Measured by the ink's mean radius (ink_centre_along says why
+    // not the darkest pixel).
     if (state.count > 0U && (state.states[0] == gf::AnatomyState::focused ||
                              state.states[0] == gf::AnatomyState::focus_visible)) {
         const std::array<double, 5> rays{{0.0, pi / 4.0, pi / 2.0, 3.0 * pi / 4.0, pi}};
         std::vector<double> radii;
         for (const double angle : rays)
-            radii.push_back(darkest_along(capture, centre, angle, ring - 5.0 * scale, ring - 1.5 * scale).radius);
+            radii.push_back(ink_centre_along(capture, centre, angle, ring - 5.0 * scale, ring - 1.5 * scale));
+        require(*std::min_element(radii.begin(), radii.end()) > 0.0, where + "the focus ring is missing on a ray");
         const double outermost = *std::max_element(radii.begin(), radii.end());
         const double innermost = *std::min_element(radii.begin(), radii.end());
-        require(outermost - innermost <= 1.0, where + "the focus ring is not a circle concentric with the ring");
+        require(outermost - innermost <= 1.0, where + "the focus ring is not a circle concentric with the ring (" +
+                                                  std::to_string(innermost) + " to " + std::to_string(outermost) + ")");
     }
 
-    // Concentric: the left half mirrors the right, the ring and any focus
-    // ring inside it at the same radii.
-    for (std::size_t index = 0U; index <= 8U; ++index) {
-        const double angle = -pi / 4.0 + pi / 2.0 * static_cast<double>(index) / 8.0;
-        for (double radius = 2.0 * scale; radius <= ring + 0.5 * scale; radius += 0.5) {
-            const double y = centre - radius * std::sin(angle);
-            const double right = luminance(capture, centre + radius * std::cos(angle), y);
-            const double left = luminance(capture, centre - radius * std::cos(angle) - 1.0, y);
-            require(std::abs(right - left) <= 40.0, where + "the rings are not concentric (left and right differ)");
+    // Concentric: the left half mirrors the right, pixel for pixel, the ring
+    // and any focus ring inside it included. The button's centre is on a
+    // pixel boundary at every whole scale (18 device pixels in at 1x, 36 at
+    // 2x), so column c's mirror is column 2 x centre - 1 - c, exactly. The
+    // check used to mirror sampled points (x on the right, 2 x centre - x - 1
+    // on the left), which lands on the mirror column only when x is a whole
+    // number; at a half (radius steps of 0.5) it lands one column further
+    // out. A ring two device pixels wide hides that, but at 1x the focus ring
+    // is one unit stroked on a whole-unit line (paint_focus_ring insets the
+    // face by 3), so it covers columns 6 and 7 by half each on the left and
+    // 28 and 29 on the right: symmetric, and the off-by-one compared column 29
+    // with the face at column 5 and reported the rings not concentric.
+    {
+        const double doubled = 2.0 * centre;
+        require(std::abs(doubled - std::round(doubled)) < 1e-9, where + "the centre is not on a pixel boundary");
+        const long mirror_sum = std::lround(doubled) - 1L;
+        const long middle = std::lround(centre);
+        const long reach = std::lround(std::ceil(ring + 1.0 * scale));
+        for (long row = middle - reach; row < middle + reach; ++row) {
+            for (long column = middle; column < middle + reach; ++column) {
+                const double right = pixel_luminance(capture, column, row);
+                const double left = pixel_luminance(capture, mirror_sum - column, row);
+                require(std::abs(right - left) <= 40.0,
+                        where + "the rings are not concentric (left and right differ: column " +
+                            std::to_string(column) + " row " + std::to_string(row) + " is " + std::to_string(right) +
+                            ", its mirror column " + std::to_string(mirror_sum - column) + " is " +
+                            std::to_string(left) + ")");
+            }
         }
     }
     // And top to bottom: the outer ring's darkest radius is the same above
