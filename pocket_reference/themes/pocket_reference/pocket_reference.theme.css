@@ -58,14 +58,23 @@ panel.navbar::part(face) {
    every state: the base push button's bevel (keylines, one colour per
    edge) would split a circle into quadrants of light and dark at the 45
    degree lines, which read as a dashed ring while hot or pressed, so each
-   state names none. The focus ring is the theme's, inset, in the ring's
-   own blue; the focus part takes the face's radius, since a cue's shape
-   comes from its own part (ButtonBase paints it under ::part(focus)), so
-   without it the ring is a square over the circle. Hot is a clearly
+   state names none. The focus ring is inset, in the ring's own blue;
+   the focus part takes the face's radius, since a cue's shape comes from
+   its own part (ButtonBase paints it under ::part(focus)), so without it
+   the ring is a square over the circle. Hot is a clearly
    stronger blue gloss; pressed a darker fill. No glow or inset shade:
-   the ring stays one even line at every angle. */
+   the ring stays one even line at every angle.
+
+   The focus ring is authored, one unit wide, 4 units inside the face's
+   edge, so its stroke runs from 3 to 4 units in: both its edges are whole
+   units, which are whole device pixels at 1x and 2x, and it shares the
+   face's centre. The theme's own ring is inset 3 units, so its stroke is
+   centred on a whole unit and its edges fall on half pixels at 1x; the
+   renderer rounds each edge, halves upward, and the ring moved half a
+   pixel right and down of the face's ring. */
 button.nav-round {
-  outline-color: role(round-hot-line);
+  outline: 1px solid role(round-hot-line);
+  outline-offset: -4px;
 }
 button.nav-round::part(face) {
   background: linear-gradient(to bottom, #ffffff, #dce8f5 50%, #c3d6ec 51%, #d9e6f4);
