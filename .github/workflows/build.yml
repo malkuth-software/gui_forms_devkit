@@ -35,6 +35,10 @@ on:
         description: the version the packages carry
         type: string
         default: '0.0.0'
+      advance:
+        description: the lockstep's build of `revision`, which fills its cache (the guard's hit rate only warns)
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -58,6 +62,9 @@ jobs:
       CC: clang
       CXX: clang++
       OBJCXX: clang++
+      # The lockstep restores the previous revision's cache to fill this one's
+      # (harness/harness/build_guard.py lockstep_advance).
+      GUI_FORMS_DEVKIT_LOCKSTEP_ADVANCE: ${{ inputs.advance && inputs.revision || '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/devkit-setup

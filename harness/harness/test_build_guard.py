@@ -171,6 +171,30 @@ class GuardTests(unittest.TestCase):
         self.assertEqual([finding.kind for finding in findings], ['hit-rate'])
         self.assertIn('0 of 4', findings[0].what)
 
+    def advancing(self, cached: str) -> guard.Inputs:
+        self.record_objects(4)
+        (self.workspace.root / 'views' / 'view.hpp').write_text('changed', encoding='utf-8')
+        Workspace.write(self.workspace.root / guard.CACHE_MANIFEST,
+                        {'compiler_sha256': self.workspace.digest, 'environment': ENVIRONMENT,
+                         'gui_forms': {'revision': cached}})
+        inputs: guard.Inputs = self.workspace.inputs()
+        environment: dict[str, str] = dict(inputs.compile_environment, **{guard.ADVANCE_VARIABLE: REVISION})
+        return dataclasses.replace(inputs, compile_environment=environment)
+
+    def test_a_lockstep_advance_warns_of_the_hit_rate(self) -> None:
+        findings: list[guard.Finding] = guard.check(self.advancing('cd' * 20))
+        self.assertEqual([(finding.kind, finding.stops) for finding in findings], [('hit-rate', False)])
+
+    def test_an_advance_to_the_cached_revision_still_stops(self) -> None:
+        findings: list[guard.Finding] = guard.check(self.advancing(REVISION))
+        self.assertEqual([(finding.kind, finding.stops) for finding in findings], [('hit-rate', True)])
+
+    def test_an_advance_to_another_revision_still_stops(self) -> None:
+        inputs: guard.Inputs = self.advancing('cd' * 20)
+        environment: dict[str, str] = dict(inputs.compile_environment, **{guard.ADVANCE_VARIABLE: 'ef' * 20})
+        findings: list[guard.Finding] = guard.check(dataclasses.replace(inputs, compile_environment=environment))
+        self.assertEqual([(finding.kind, finding.stops) for finding in findings], [('hit-rate', True)])
+
     def test_built_objects_are_not_projected(self) -> None:
         self.record_objects(2)
         (self.workspace.root / 'views' / 'view.hpp').write_text('changed', encoding='utf-8')

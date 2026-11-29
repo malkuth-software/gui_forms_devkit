@@ -83,6 +83,9 @@ from typing import Any, BinaryIO
 
 HARNESS: Path = Path(__file__).resolve().parent
 OVERRIDE_VARIABLE: str = 'GUI_FORMS_DEVKIT_ALLOW_FULL_BUILD'
+# Set by the lockstep (build.yml with a revision) to the GUI.Forms commit it
+# advances to: the build that fills that revision's cache. lockstep_advance().
+ADVANCE_VARIABLE: str = 'GUI_FORMS_DEVKIT_LOCKSTEP_ADVANCE'
 STOP_EXIT: int = 3
 HEADLINE: str = 'devkit build guard: likely misconfiguration preventing efficient incremental building.'
 SDK_DIRECTORY: str = '.sdk/gui-forms-sdk'
@@ -417,7 +420,29 @@ def objects_to_compile(inputs: Inputs, record: dict[str, Any]) -> tuple[list[str
     return missing, []
 
 
+def lockstep_advance(inputs: Inputs) -> bool:
+    """Whether this is the lockstep's build of a GUI.Forms revision newer than the restored cache's.
+
+    The lockstep fills gf-<revision>, so no cache of that revision exists yet
+    and it restores the previous one: every object that includes a changed
+    GUI.Forms header must compile. Only when ADVANCE_VARIABLE names the
+    resolved revision and the restored cache's manifest names another one;
+    a consumer never sets it.
+    """
+    advance: str = inputs.compile_environment.get(ADVANCE_VARIABLE, '').strip()
+    if not advance:
+        return False
+    resolved: Any = read_json(inputs.workspace / RESOLVED_RECORD).get('revision')
+    cached: Any = read_json(inputs.workspace / CACHE_MANIFEST).get('gui_forms', {}).get('revision')
+    return advance == resolved and isinstance(cached, str) and bool(cached) and cached != resolved
+
+
 def check_hit_rate(inputs: Inputs, objects: list[str], record: dict[str, Any]) -> list[Finding]:
+    """The projected hit rate against the restored cache's record.
+
+    In a lockstep advance (lockstep_advance) a low rate is expected and is
+    reported as a warning; every other check still stops the build.
+    """
     if not record or not objects:
         return []
     hits: int
@@ -435,6 +460,9 @@ def check_hit_rate(inputs: Inputs, objects: list[str], record: dict[str, Any]) -
                                'their headers differ from the cache\'s build: fetch the SDK revision the cache was '
                                'built on (' + DEPS_RECORD + ' and ' + CACHE_MANIFEST + ' name it), or restore the '
                                'cache of this SDK revision; a moved workspace or SDK path also shows here')
+    if lockstep_advance(inputs):
+        finding = Finding('hit-rate', finding.what + ' (a lockstep advance from the restored cache\'s GUI.Forms '
+                          'revision: expected)', 'none: this build fills the cache of the new revision', stops=False)
     return [finding]
 
 
