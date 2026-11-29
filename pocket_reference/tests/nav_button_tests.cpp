@@ -9,8 +9,8 @@
 //
 // Each state (rest, hot, pressed, focused, focused and hot, disabled) is
 // drawn off screen at 1x and 2x through the program's own theme, and the
-// ring is checked: continuous (its darkest pixel across the ring is as dark
-// at every angle), inside the button (nothing drawn past the circle's
+// ring is checked: continuous (the ink in every sector of the ring is about
+// the same), inside the button (nothing drawn past the circle's
 // corners), and concentric (left and right mirror each other, rings
 // included).
 #include "pocket_reference_theme.hpp"  // generated from themes/pocket_reference
@@ -100,21 +100,50 @@ Darkest darkest_along(const gf::WindowCapture &capture, double centre, double an
     return found;
 }
 
-// The ink along the ray at `angle` between radii `from` and `to` (device
-// pixels): how much darker than the lighter of the two ends each sample
-// is, summed over the ray's length, in luminance levels x device pixels.
-double ink_across(const gf::WindowCapture &capture, double centre, double angle, double from, double to) {
-    const double step = 0.25;
-    const double inside = luminance(capture, centre + from * std::cos(angle), centre - from * std::sin(angle));
-    const double outside = luminance(capture, centre + to * std::cos(angle), centre - to * std::sin(angle));
-    const double base = std::max(inside, outside);
-    double ink = 0.0;
-    for (double radius = from; radius <= to; radius += step) {
-        const double value =
-            luminance(capture, centre + radius * std::cos(angle), centre - radius * std::sin(angle));
-        ink += std::max(0.0, base - value) * step;
+// The ink in one sector of the annulus between radii `from` and `to`
+// (device pixels) and angles `first` to `last` (radians): how much darker
+// than the lighter of the sector's two edges (its mean inner and mean outer
+// luminance) the image is, integrated over the sector's area in polar
+// coordinates (each sample weighted by its radius) and divided by the
+// sector's arc length at its middle radius, so the result is in luminance
+// levels x device pixels of ring width, the same at any sector size.
+//
+// An area, not a ray: an antialiased edge spreads a pixel's coverage over
+// its neighbours but keeps the total, so the ink in an area is the same
+// whichever way the ring crosses the pixel grid. A ray does not keep it: at
+// 1x it crosses one pixel of the ring on the axes and parts of two or three
+// near the diagonals, so a ring drawn evenly gave from 108 to 180 along
+// rays (the measure the area replaces).
+double ink_in_sector(const gf::WindowCapture &capture, double centre, double first, double last, double from,
+                     double to) {
+    constexpr std::size_t angle_samples = 24U;
+    const double radius_step = 0.05;
+    const std::size_t radius_samples = static_cast<std::size_t>(std::ceil((to - from) / radius_step));
+    const double angle_step = (last - first) / static_cast<double>(angle_samples);
+    const double radius_width = (to - from) / static_cast<double>(radius_samples);
+
+    double inner = 0.0;
+    double outer = 0.0;
+    for (std::size_t a = 0U; a < angle_samples; ++a) {
+        const double angle = first + angle_step * (static_cast<double>(a) + 0.5);
+        inner += luminance(capture, centre + from * std::cos(angle), centre - from * std::sin(angle));
+        outer += luminance(capture, centre + to * std::cos(angle), centre - to * std::sin(angle));
     }
-    return ink;
+    const double base = std::max(inner, outer) / static_cast<double>(angle_samples);
+
+    double ink = 0.0;
+    for (std::size_t a = 0U; a < angle_samples; ++a) {
+        const double angle = first + angle_step * (static_cast<double>(a) + 0.5);
+        for (std::size_t r = 0U; r < radius_samples; ++r) {
+            const double radius = from + radius_width * (static_cast<double>(r) + 0.5);
+            const double value =
+                luminance(capture, centre + radius * std::cos(angle), centre - radius * std::sin(angle));
+            ink += std::max(0.0, base - value) * radius;
+        }
+    }
+    const double area_ink = ink * angle_step * radius_width;
+    const double arc_length = (last - first) * (from + to) / 2.0;
+    return area_ink / arc_length;
 }
 
 void check_ring(const gf::WindowCapture &capture, const ButtonState &state, double scale) {
@@ -127,23 +156,26 @@ void check_ring(const gf::WindowCapture &capture, const ButtonState &state, doub
     const double ring = button_size / 2.0 * scale;
     const double paper = luminance(capture, 1.0, 1.0);
 
-    // Continuous: the ring's ink across its width, sampled every 5.625
-    // degrees, varies little round the circle. The ink, not the darkest
-    // pixel: at 1x the ring is one device pixel wide, so on the axes it
-    // covers one pixel fully and at the diagonals it is antialiased over
-    // two, each half covered; its peak darkness then depends on where the
-    // circle crosses the pixel grid (the first measure, which failed at 1x
-    // by 55 levels on a whole ring), while the ink a ray crosses does not.
-    // A bevel split into quadrants or a dashed stroke leaves angles with
-    // far less ink, or none.
+    // Continuous: the ring's ink, in 32 sectors of 11.25 degrees, varies
+    // little round the circle. The ink, not the darkest pixel, and over an
+    // area, not along a ray (ink_in_sector says why): at 1x the ring is one
+    // device pixel wide and antialiased, so its peak darkness and the ink a
+    // single ray crosses both depend on where the circle crosses the pixel
+    // grid, while the ink in an area does not. A bevel split into quadrants
+    // or a dashed stroke leaves sectors with far less ink, or none (a
+    // 10-degree gap took a 1x sector to 0.54 of the most; a lightened
+    // quadrant to 0.37; the even ring stays above 0.89).
     std::vector<double> inks;
-    for (std::size_t index = 0U; index < 64U; ++index) {
-        const double angle = 2.0 * pi * static_cast<double>(index) / 64.0;
-        // The shadow sits under the bottom only; keep to the upper half
-        // and the sides for the ring's own colour.
-        if (std::sin(angle) < -0.5)
+    constexpr std::size_t sectors = 32U;
+    for (std::size_t index = 0U; index < sectors; ++index) {
+        const double first = 2.0 * pi * static_cast<double>(index) / static_cast<double>(sectors);
+        const double last = 2.0 * pi * static_cast<double>(index + 1U) / static_cast<double>(sectors);
+        // Keep to the upper half: below the gloss line the fill is a darker
+        // blue, which the annulus's inner edge takes in as ink, and the
+        // shadow sits under the bottom.
+        if (std::sin((first + last) / 2.0) < 0.0)
             continue;
-        inks.push_back(ink_across(capture, centre, angle, ring - 1.75 * scale, ring + 1.0 * scale));
+        inks.push_back(ink_in_sector(capture, centre, first, last, ring - 1.75 * scale, ring + 1.0 * scale));
     }
     const double most = *std::max_element(inks.begin(), inks.end());
     const double least = *std::min_element(inks.begin(), inks.end());
