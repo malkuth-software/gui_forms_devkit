@@ -166,6 +166,7 @@ jobs:
         if: always()
         with:
           name: cache-proof-${{ matrix.target.platform }}-${{ matrix.row.row }}
+          include-hidden-files: true
           path: |
             .ci/cache-proof-${{ matrix.target.platform }}.json
             .ci/cache-proof-expected-${{ matrix.row.row }}.json
