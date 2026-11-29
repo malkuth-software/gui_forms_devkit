@@ -194,6 +194,21 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(record['objects']['views/v.o']['inputs'][0], 'views/v.hpp')
         self.assertEqual(record['build_dir'], 'build')
 
+    def test_the_deps_record_leaves_out_links(self) -> None:
+        text: str = ('views/v.o: #deps 1, deps mtime 1 (VALID)\n    /usr/include/stdio.h\n\n'
+                     'app_tests: #deps 2, deps mtime 1 (VALID)\n    views/v.o\n    libview.a\n\n'
+                     'views/w.obj: #deps 1, deps mtime 1 (VALID)\n    /usr/include/stdio.h\n\n')
+        record: dict[str, Any] = guard.deps_record(self.workspace.root, self.workspace.build, text)
+        self.assertEqual(sorted(record['objects']), ['views/v.o', 'views/w.obj'])
+
+    def test_a_recorded_link_is_not_projected(self) -> None:
+        self.record_objects(4)
+        record: dict[str, Any] = json.loads((self.workspace.root / guard.DEPS_RECORD).read_text(encoding='utf-8'))
+        inputs: list[str] = ['build/obj/0.o']
+        record['objects']['app_tests'] = {'inputs': inputs, 'digest': 'recorded with its objects built'}
+        Workspace.write(self.workspace.root / guard.DEPS_RECORD, record)
+        self.assertEqual(self.kinds(self.workspace.inputs()), [])
+
     def test_a_runtime_to_build_is_a_warning_not_a_stop(self) -> None:
         shutil.rmtree(self.workspace.runtime)
         findings: list[guard.Finding] = guard.check(self.workspace.inputs())
@@ -262,6 +277,23 @@ class CommandTests(unittest.TestCase):
         code, text = self.run_main(self.base(), {})
         self.assertEqual(code, 0)
         self.assertIn('warning: [runtime]', text)
+
+    def test_a_schema_one_devkit_cache_takes_the_sdk_producers_environment(self) -> None:
+        # gf-66a57f2d's manifest recorded the job's sloppiness (no locale); its compiles ran with the producer's.
+        recorded: dict[str, Any] = dict(ENVIRONMENT, CCACHE_SLOPPINESS='pch_defines,time_macros')
+        producer: dict[str, Any] = dict(ENVIRONMENT, CCACHE_SLOPPINESS='pch_defines,time_macros,locale')
+        record: dict[str, Any] = json.loads((self.workspace.root / guard.SDK_DIRECTORY / guard.SDK_RECORD).read_text())
+        record['producer']['environment'] = producer
+        Workspace.write(self.workspace.root / guard.SDK_DIRECTORY / guard.SDK_RECORD, record)
+        manifest: dict[str, Any] = {'schema': 1, 'product': guard.DEVKIT_PRODUCT, 'environment': recorded,
+                                    'compiler_sha256': self.workspace.digest}
+        Workspace.write(self.workspace.root / guard.CACHE_MANIFEST, manifest)
+        self.assertEqual(guard.expected_environment(self.workspace.root)['CCACHE_SLOPPINESS'],
+                         'pch_defines,time_macros,locale')
+        # Schema 2 records the launcher's environment and is taken as it is.
+        Workspace.write(self.workspace.root / guard.CACHE_MANIFEST, dict(manifest, schema=2))
+        self.assertEqual(guard.expected_environment(self.workspace.root)['CCACHE_SLOPPINESS'],
+                         'pch_defines,time_macros')
 
     def test_environment_prints_the_compile_settings(self) -> None:
         output: io.StringIO = io.StringIO()

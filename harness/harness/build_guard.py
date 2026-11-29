@@ -89,6 +89,7 @@ SDK_DIRECTORY: str = '.sdk/gui-forms-sdk'
 SDK_RECORD: str = 'devkit-sdk.json'
 RESOLVED_RECORD: str = '.ci/gui_forms-resolved.json'
 CACHE_MANIFEST: str = 'cache-manifest.json'
+DEVKIT_PRODUCT: str = 'gui_forms_devkit'
 DEPS_RECORD: str = '.ci/devkit-deps.json'
 # Where restore_local.py keeps the C++ runtime (build_environment.RUNTIME_DIRECTORY).
 RUNTIME_DIRECTORY: str = '.build/toolchain'
@@ -154,6 +155,17 @@ def same_path(left: Path, right: Path) -> bool:
     return os.path.normcase(str(left.resolve())) == os.path.normcase(str(right.resolve()))
 
 
+def is_compile_output(name: str) -> bool:
+    """Whether name is a compile's output (an object file), not a link's.
+
+    With Ninja, CMake records linker dependency files too (on Linux, where the
+    linker writes them), so `ninja -t deps` lists executables and archives.
+    Their inputs are objects of the build directory, absent in a fresh
+    workspace, so they would always count as misses.
+    """
+    return name.endswith('.o') or name.endswith('.obj')
+
+
 def inside(path: Path, directory: Path) -> bool:
     try:
         path.resolve().relative_to(directory.resolve())
@@ -164,11 +176,23 @@ def inside(path: Path, directory: Path) -> bool:
 
 def expected_record(workspace: Path) -> tuple[dict[str, Any], str]:
     """The record the compile must match and where it came from: the restored cache's manifest, else the SDK's
-    producer record, else empty."""
+    producer record, else empty.
+
+    A devkit cache manifest of schema 1 recorded the packing job's
+    environment, not its compiles': those ran with the SDK producer's
+    settings (the first lockstep had no cache to restore), so its
+    environment is the producer's. devkit_cache.py writes schema 2, whose
+    environment is the launcher's.
+    """
     manifest: dict[str, Any] = read_json(workspace / CACHE_MANIFEST)
-    if manifest:
-        return manifest, 'the restored cache (' + CACHE_MANIFEST + ')'
     producer: Any = read_json(workspace / SDK_DIRECTORY / SDK_RECORD).get('producer')
+    if manifest:
+        if (manifest.get('product') == DEVKIT_PRODUCT and manifest.get('schema') == 1 and isinstance(producer, dict)
+                and isinstance(producer.get('environment'), dict)):
+            corrected: dict[str, Any] = dict(manifest, environment=producer['environment'])
+            return corrected, ('the restored cache (' + CACHE_MANIFEST + ', schema 1) with the SDK producer\'s '
+                               'environment, which its compiles ran with')
+        return manifest, 'the restored cache (' + CACHE_MANIFEST + ')'
     if isinstance(producer, dict) and producer:
         return producer, 'the SDK\'s producer (' + SDK_DIRECTORY + '/' + SDK_RECORD + ')'
     return {}, ''
@@ -388,7 +412,8 @@ def objects_to_compile(inputs: Inputs, record: dict[str, Any]) -> tuple[list[str
             return [], []
         compiles: list[Compile] = ninja_compiles(inputs.build_dir)
         return [compile.output for compile in compiles], [compile.source for compile in compiles]
-    missing: list[str] = [name for name in record.get('objects', {}) if not (inputs.build_dir / name).exists()]
+    missing: list[str] = [name for name in record.get('objects', {})
+                          if is_compile_output(name) and not (inputs.build_dir / name).exists()]
     return missing, []
 
 
@@ -481,7 +506,7 @@ def deps_record(workspace: Path, build_dir: Path, text: str) -> dict[str, Any]:
     resolved_workspace: Path = workspace.resolve()
 
     def flush() -> None:
-        if current:
+        if current and is_compile_output(current):
             objects[current] = {'inputs': inputs[:], 'digest': input_digest(workspace, inputs)}
 
     line: str
