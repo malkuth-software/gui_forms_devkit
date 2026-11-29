@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Resolve the devkit's GUI.Forms pin to one green build and unpack its SDK at the fixed path.
 
-devkit.toml pins GUI.Forms by major with a floor ([gui_forms] major,
-minimum, channel, platforms). This turns that into one revision:
+devkit.toml pins GUI.Forms by major with two floors ([gui_forms] major,
+minimum, minimum_revision, channel, platforms). This turns that into one
+revision:
 
     python3 -B harness/harness/resolve_gui_forms.py resolve [--devkit FILE] [--workspace DIR]
             [--channel main|stable] [--revision SHA | --before SHA | --floor | --cached]
-            [--devkit-repository R] [--dry-run]
+            [--ignore-revision-floor] [--devkit-repository R] [--dry-run]
     python3 -B harness/harness/resolve_gui_forms.py fetch --platform P [--workspace DIR] [--dry-run]
 
 resolve
@@ -20,6 +21,10 @@ resolve
       present means green) and `gui-forms-sdk-manifest.json`;
     - its SDK manifest's version has the pinned major and is at least
       `minimum`;
+    - when devkit.toml names `minimum_revision`, its commit is that commit
+      or has it as an ancestor (GitHub's compare of the two: ahead or
+      identical). GUI.Forms gains API without a version bump, so the
+      version floor alone can admit a build that lacks what the devkit uses;
     - each platform's recorded compiler is the LLVM this harness's toolchain
       pins (windows_toolchain.json's "llvm": every platform builds with the
       same LLVM release).
@@ -37,7 +42,12 @@ resolve
     test a GUI.Forms advance, which is the lockstep's job, against a cache
     of the previous one. Without such a candidate --cached falls back to
     the newest green build (the first lockstep run, or a cached build since
-    pruned or refused) and says so. The result is written to
+    pruned or refused) and says so. Every selection honours both floors;
+    --ignore-revision-floor drops `minimum_revision` (the cache proof's
+    GUI.Forms rows, which build GUI.Forms itself and use none of the
+    devkit's API). When no candidate qualifies the command exits 3, so a
+    caller can tell "nothing at or above the floors" from a failure (exit
+    1). The result is written to
     <workspace>/.ci/gui_forms-resolved.json: the repository, tag, commit,
     version, the SDK manifest, and each platform's asset names and SHA-256.
     Every devkit artifact copies it into its own manifest, so a devkit build
@@ -68,8 +78,8 @@ The SDK manifest asset (published by GUI.Forms beside the SDK archives):
 Each platform's record is the producer's cache-manifest.json fields of the
 same names, so a consumer can match its compiler and environment before it
 builds. Every GitHub call goes through gh when installed and the public
-endpoints otherwise; tests replace `list_releases`, `read_json_asset` and
-`download_asset`.
+endpoints otherwise; tests replace `list_releases`, `read_json_asset`,
+`download_asset` and `descends_from`.
 """
 from __future__ import annotations
 
@@ -116,12 +126,21 @@ DEVKIT_REPOSITORY: str = 'malkuth-software/gui_forms_devkit'
 DEVKIT_TAG: re.Pattern[str] = re.compile(r'gf-([0-9a-f]{40})')
 DEVKIT_CACHE_ASSET: str = 'gui-forms-devkit-cache-{platform}.tar.gz'
 VERSION_TEXT: re.Pattern[str] = re.compile(r'v?([0-9]+)\.([0-9]+)\.([0-9]+)')
+FULL_SHA: re.Pattern[str] = re.compile(r'[0-9a-f]{40}')
+# GitHub's compare statuses under which base is head or an ancestor of it.
+DESCENDANT_STATUSES: frozenset[str] = frozenset({'ahead', 'identical'})
+# Exit status when no candidate satisfies the pin (NothingQualifies).
+NOTHING_QUALIFIES_EXIT: int = 3
 
 Version = tuple[int, int, int]
 
 
 class ResolveError(Exception):
     """An expected refusal; the command prints it and exits 1."""
+
+
+class NothingQualifies(ResolveError):
+    """No candidate satisfies the pin and the floors; the command exits NOTHING_QUALIFIES_EXIT."""
 
 
 @dataclass(frozen=True)
@@ -131,6 +150,8 @@ class Pin:
     minimum: Version
     channel: str
     platforms: tuple[str, ...]
+    # The first GUI.Forms commit whose API the devkit uses (40 hex), or '' for none.
+    minimum_revision: str = ''
 
 
 @dataclass(frozen=True)
@@ -176,7 +197,11 @@ def load_pin(path: Path) -> Pin:
     repository: str = str(table.get('repository', ''))
     if repository.count('/') != 1:
         raise ResolveError(str(path) + ': repository must be owner/name')
-    pin: Pin = Pin(repository, major, minimum, channel, platforms)
+    minimum_revision: str = str(table.get('minimum_revision', ''))
+    if minimum_revision and FULL_SHA.fullmatch(minimum_revision) is None:
+        raise ResolveError(str(path) + ': minimum_revision must be a full commit (40 lowercase hexadecimal '
+                           'characters), not ' + minimum_revision)
+    pin: Pin = Pin(repository, major, minimum, channel, platforms, minimum_revision)
     return pin
 
 
@@ -223,6 +248,16 @@ def list_releases(repository: str) -> list[dict[str, Any]]:
         if len(listed) < RELEASES_PER_PAGE:
             break
     return releases
+
+
+def descends_from(repository: str, ancestor: str, revision: str) -> bool:
+    """Whether revision is ancestor or has it as an ancestor, by GitHub's compare of the two."""
+    compared: Any = gh_json('repos/' + repository + '/compare/' + ancestor + '...' + revision + '?per_page=1')
+    status: str = str(compared.get('status', '')) if isinstance(compared, dict) else ''
+    if not status:
+        raise ResolveError('comparing ' + ancestor[:12] + '...' + revision[:12] + ' in ' + repository
+                           + ' gave no status')
+    return status in DESCENDANT_STATUSES
 
 
 def download_asset(repository: str, tag: str, name: str, directory: Path) -> Path:
@@ -348,21 +383,27 @@ def resolved_record(pin: Pin, channel: str, candidate: Candidate, manifest: dict
     revision: str = str(manifest.get('revision', '')) or candidate.revision
     record: dict[str, Any] = {'schema': 1, 'repository': pin.repository, 'channel': channel, 'tag': candidate.tag,
                               'revision': revision, 'version': str(manifest.get('version', '')),
-                              'major': pin.major, 'minimum': version_text(pin.minimum), 'manifest': manifest,
-                              'assets': assets}
+                              'major': pin.major, 'minimum': version_text(pin.minimum),
+                              'minimum_revision': pin.minimum_revision, 'manifest': manifest, 'assets': assets}
     return record
 
 
 def resolve(pin: Pin, workspace: Path, channel: str, revision: str = '', floor: bool = False, before: str = '',
             releases: Callable[[str], list[dict[str, Any]]] = list_releases,
             manifest_reader: Callable[[str, str, str, Path], dict[str, Any]] = read_json_asset,
-            cached: frozenset[str] | None = None) -> dict[str, Any]:
-    """The record of the first candidate satisfying the pin; raises ResolveError naming why each was refused.
+            cached: frozenset[str] | None = None, revision_floor: bool = True,
+            ancestry: Callable[[str, str, str], bool] = descends_from) -> dict[str, Any]:
+    """The record of the first candidate satisfying the pin and its floors; raises NothingQualifies naming why
+    each was refused.
 
     With `cached` (cached_revisions), candidates whose commit is in it are
-    tried first, newest first, and the rest after them.
+    tried first, newest first, and the rest after them. With revision_floor
+    (the default) and a pin naming minimum_revision, a candidate must be
+    that commit or descend from it (`ancestry`); a candidate is compared
+    only once its manifest has passed.
     """
     llvm: str = harness_llvm()
+    floor_revision: str = pin.minimum_revision if revision_floor else ''
     exact: Version | None = pin.minimum if floor else None
     listed: list[Candidate] = candidates(releases(pin.repository), pin, channel)
     if cached is not None:
@@ -386,14 +427,20 @@ def resolve(pin: Pin, workspace: Path, channel: str, revision: str = '', floor: 
         manifest: dict[str, Any] = manifest_reader(pin.repository, candidate.tag, MANIFEST_ASSET,
                                                    workspace / DOWNLOAD_DIRECTORY / candidate.tag)
         why: str = refusal(manifest, pin, llvm, exact)
+        if not why and floor_revision:
+            commit: str = str(manifest.get('revision', '')) or candidate.revision
+            if not ancestry(pin.repository, floor_revision, commit):
+                why = 'commit ' + commit[:12] + ' predates the revision floor ' + floor_revision[:12]
         if not why:
             return resolved_record(pin, channel, candidate, manifest)
         refusals.append(candidate.tag + ': ' + why)
     wanted: str = ('revision ' + revision if revision else 'a build before ' + before if before else 'the floor ' + version_text(pin.minimum) if floor
                    else 'major ' + str(pin.major) + ' at least ' + version_text(pin.minimum))
+    if floor_revision:
+        wanted += ' at or after ' + floor_revision[:12]
     detail: str = ('; '.join(refusals[:5]) if refusals else 'no ' + channel + ' release carries every platform\'s '
                    'SDK and cache (' + ', '.join(pin.platforms) + ') and ' + MANIFEST_ASSET)
-    raise ResolveError('No green GUI.Forms build for ' + wanted + ' in ' + pin.repository + ': ' + detail)
+    raise NothingQualifies('No green GUI.Forms build for ' + wanted + ' in ' + pin.repository + ': ' + detail)
 
 
 def write_resolved(workspace: Path, record: dict[str, Any]) -> Path:
@@ -548,6 +595,8 @@ def main(argv: list[str] | None = None) -> int:
     exact.add_argument('--floor', action='store_true')
     exact.add_argument('--before', default='')
     exact.add_argument('--cached', action='store_true')
+    resolving.add_argument('--ignore-revision-floor', action='store_true',
+                           help='drop devkit.toml\'s minimum_revision (the version floor still holds)')
     resolving.add_argument('--devkit-repository', default=os.environ.get('GITHUB_REPOSITORY', DEVKIT_REPOSITORY))
     resolving.add_argument('--dry-run', action='store_true')
     fetching: argparse.ArgumentParser = commands.add_parser('fetch')
@@ -563,13 +612,17 @@ def main(argv: list[str] | None = None) -> int:
             if arguments.cached:
                 cached = cached_revisions(list_releases(arguments.devkit_repository), pin.platforms)
             record: dict[str, Any] = resolve(pin, arguments.workspace.resolve(), channel, arguments.revision,
-                                             arguments.floor, arguments.before, cached=cached)
+                                             arguments.floor, arguments.before, cached=cached,
+                                             revision_floor=not arguments.ignore_revision_floor)
             print('GUI.Forms ' + record['version'] + ' at ' + record['revision'][:12] + ' (' + record['tag'] + ')',
                   flush=True)
             if not arguments.dry_run:
                 print('Wrote ' + str(write_resolved(arguments.workspace.resolve(), record)), flush=True)
         else:
             fetch(arguments.workspace.resolve(), arguments.platform, arguments.dry_run)
+    except NothingQualifies as error:
+        print('resolve_gui_forms: ' + str(error), file=sys.stderr)
+        return NOTHING_QUALIFIES_EXIT
     except ResolveError as error:
         print('resolve_gui_forms: ' + str(error), file=sys.stderr)
         return 1
