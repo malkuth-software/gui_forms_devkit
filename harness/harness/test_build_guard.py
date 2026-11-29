@@ -240,7 +240,9 @@ class GuardTests(unittest.TestCase):
                                 'd:/A/gui_forms_devkit/gui_forms_devkit/views/mockup_factory/mockup_factory.hpp',
                                 'D:\\a\\gui_forms_devkit\\gui_forms_devkit\\views\\mockup_factory\\mockup_factory.hpp',
                                 '/d/a/gui_forms_devkit/gui_forms_devkit/views/mockup_factory/mockup_factory.hpp',
-                                './views/mockup_factory/mockup_factory.hpp']
+                                './views/mockup_factory/mockup_factory.hpp',
+                                # A /showIncludes-style spelling: backslashes, upper case.
+                                'D:\\A\\GUI_FORMS_DEVKIT\\GUI_FORMS_DEVKIT\\VIEWS\\MOCKUP_FACTORY\\MOCKUP_FACTORY.HPP']
         spelling: str
         for spelling in spellings:
             self.assertEqual(guard.change_key(workspace, spelling, True), 'views/mockup_factory/mockup_factory.hpp',
@@ -276,6 +278,29 @@ class GuardTests(unittest.TestCase):
         # Compared as elsewhere (case kept, no drive folding), only the backslash spelling is excused.
         posix: guard.SourceChanges = guard.SourceChanges('ab' * 20, {'views/view.hpp': old}, 'D:/a/ws', False)
         self.assertEqual(guard.project(self.workspace.root, {'objects': objects}, list(objects), posix).own, 1)
+
+    def test_a_crlf_checkout_is_compared_as_checked_out(self) -> None:
+        # Run 46230268282: Windows checks text out with CRLF (core.autocrlf) except pocket_reference/ (eol=lf),
+        # so the recorded digests are of CRLF headers. The stored blob is LF; only the checked-out form matches.
+        root: Path = self.workspace.root
+        (root / 'views').mkdir(exist_ok=True)
+        header: Path = root / 'views' / 'mockup_factory.hpp'
+        header.write_bytes(b'line one\nline two\n')
+        self.git('init', '-q')
+        self.git('config', 'core.autocrlf', 'true')
+        self.git('add', 'views/mockup_factory.hpp')
+        self.git('commit', '-q', '-m', 'the cache\'s commit')
+        revision: str = self.git('rev-parse', 'HEAD')
+        header.write_bytes(b'line one\r\nline two\r\n')  # as a Windows checkout writes it
+        inputs: list[str] = ['views/mockup_factory.hpp']
+        record: dict[str, Any] = {'objects': {'obj/0.obj': {'inputs': inputs,
+                                                            'digest': guard.input_digest(root, inputs)}}}
+        header.write_bytes(b'line one\r\nline two, edited by the pull request\r\n')
+        changes: guard.SourceChanges | None
+        changes, why = guard.source_changes(root, revision, windows=True)
+        self.assertIsNotNone(changes, why)
+        projection: guard.Projection = guard.project(root, record, ['obj/0.obj'], changes)
+        self.assertEqual((projection.hits, projection.own), (0, 1))
 
     def test_a_committed_change_since_the_cache_is_excused_too(self) -> None:
         self.own_change_workspace()
