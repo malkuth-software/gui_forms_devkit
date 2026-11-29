@@ -85,6 +85,31 @@ class PackTests(unittest.TestCase):
         self.assertEqual(expected['CCACHE_COMPILERCHECK'], 'content')
         self.assertEqual(expected['LANG'], 'C.UTF-8')
 
+    def test_the_manifest_records_the_launchers_environment_not_the_jobs(self) -> None:
+        # The lockstep's first publish compiled through the launcher with the SDK producer's sloppiness
+        # (with locale) but recorded the job's (without), so every consumer hashed LANG and missed every key.
+        (self.workspace.build / 'CMakeCache.txt').write_text(
+            'CMAKE_BUILD_TYPE:STRING=Release\n' + cache.COMPILE_ENVIRONMENT_ENTRY
+            + 'CCACHE_BASEDIR=/w;CCACHE_COMPILERCHECK=content;CCACHE_SLOPPINESS=pch_defines,time_macros,locale;'
+            'LANG=C.UTF-8;LC_ALL=;LC_CTYPE=\n', encoding='utf-8')
+        cache.pack(self.workspace.root, 'linux-x64', self.workspace.build, 'b' * 40, self.workspace.compiler,
+                   self.workspace.deps(), {'CCACHE_SLOPPINESS': 'pch_defines,time_macros', 'LANG': 'C.UTF-8',
+                                           'LC_ALL': 'en_US.UTF-8'})
+        manifest: dict[str, Any] = json.loads((self.workspace.root / 'cache-manifest.json').read_text())
+        self.assertEqual(manifest['environment']['CCACHE_SLOPPINESS'], 'pch_defines,time_macros,locale')
+        self.assertIsNone(manifest['environment']['LC_ALL'])
+        self.assertEqual(manifest['environment']['LANG'], 'C.UTF-8')
+        # A consumer's launcher compiles with exactly what the producer's did.
+        expected: dict[str, str] = build_guard.expected_environment(self.workspace.root)
+        self.assertEqual(expected['CCACHE_SLOPPINESS'], 'pch_defines,time_macros,locale')
+        self.assertEqual(expected['LC_ALL'], '')
+
+    def test_without_a_launcher_the_jobs_environment_is_recorded(self) -> None:
+        self.workspace.pack()
+        manifest: dict[str, Any] = json.loads((self.workspace.root / 'cache-manifest.json').read_text())
+        self.assertEqual(manifest['environment']['LANG'], 'C.UTF-8')
+        self.assertIsNone(manifest['environment']['CCACHE_SLOPPINESS'])
+
     def test_the_project_file_names_the_same_asset(self) -> None:
         devkit: project.Project = project.load(HARNESS.parent / 'projects' / 'gui_forms_devkit.toml')
         self.assertEqual(devkit.cache_asset('macos-arm64'), cache.CACHE_ASSET.format(platform='macos-arm64'))
