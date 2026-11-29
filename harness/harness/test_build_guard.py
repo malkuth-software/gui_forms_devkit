@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 from typing import Any
 import unittest
@@ -170,6 +171,75 @@ class GuardTests(unittest.TestCase):
         findings: list[guard.Finding] = guard.check(self.workspace.inputs())
         self.assertEqual([finding.kind for finding in findings], ['hit-rate'])
         self.assertIn('0 of 4', findings[0].what)
+
+    def git(self, *arguments: str) -> str:
+        completed: subprocess.CompletedProcess[str] = subprocess.run(['git', '-C', str(self.workspace.root), '-c', 'user.name=guard',
+                                    '-c', 'user.email=guard@example.invalid', '-c', 'commit.gpgsign=false']
+                                   + list(arguments), capture_output=True, text=True, check=True)
+        return completed.stdout.strip()
+
+    def own_change_workspace(self) -> None:
+        """Objects 0-1 read views/view.hpp (tracked), 2-3 the SDK's h.hpp (not tracked), 4 both; the cache was
+        filled at the commit the manifest names."""
+        root: Path = self.workspace.root
+        (root / 'views').mkdir(exist_ok=True)
+        (root / 'views' / 'view.hpp').write_text('recorded', encoding='utf-8')
+        sdk_header: Path = root / guard.SDK_DIRECTORY / 'include' / 'h.hpp'
+        sdk_header.parent.mkdir(parents=True, exist_ok=True)
+        sdk_header.write_text('recorded', encoding='utf-8')
+        self.git('init', '-q')
+        self.git('add', 'views/view.hpp')
+        self.git('commit', '-q', '-m', 'the cache\'s commit')
+        revision: str = self.git('rev-parse', 'HEAD')
+        sdk: str = guard.SDK_DIRECTORY + '/include/h.hpp'
+        reads: list[list[str]] = [['views/view.hpp'], ['views/view.hpp'], [sdk], [sdk], ['views/view.hpp', sdk]]
+        objects: dict[str, Any] = {'obj/' + str(number) + '.o': {'inputs': inputs,
+                                                                 'digest': guard.input_digest(root, inputs)}
+                                   for number, inputs in enumerate(reads)}
+        Workspace.write(root / guard.DEPS_RECORD, {'schema': 1, 'objects': objects})
+        Workspace.write(root / guard.CACHE_MANIFEST, {'schema': 2, 'compiler_sha256': self.workspace.digest,
+                                                      'environment': ENVIRONMENT, 'revision': revision})
+
+    def test_misses_only_from_files_changed_since_the_cache_are_not_counted(self) -> None:
+        self.own_change_workspace()
+        # The pull request edits a header three objects include: 2 of 5 hit, 3 are its own misses.
+        (self.workspace.root / 'views' / 'view.hpp').write_text('edited by the pull request', encoding='utf-8')
+        output: io.StringIO = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.assertEqual(self.kinds(self.workspace.inputs()), [])
+        self.assertIn('2 of 5 cached objects', output.getvalue())
+        self.assertIn('3 miss only', output.getvalue())
+        self.assertIn('2 of 2 (100%)', output.getvalue())
+
+    def test_an_object_also_missing_by_an_untouched_file_still_counts(self) -> None:
+        self.own_change_workspace()
+        (self.workspace.root / 'views' / 'view.hpp').write_text('edited by the pull request', encoding='utf-8')
+        # The SDK's header differs too (not a source change): objects 2-4 count as misses, 0-1 are excused.
+        (self.workspace.root / guard.SDK_DIRECTORY / 'include' / 'h.hpp').write_text('other', encoding='utf-8')
+        findings: list[guard.Finding] = guard.check(self.workspace.inputs())
+        self.assertEqual([finding.kind for finding in findings], ['hit-rate'])
+        self.assertIn('only 0 of 5 cached objects to compile (0%)', findings[0].what)
+        self.assertIn('2 miss only by files changed since', findings[0].what)
+        self.assertIn('0 of 3 (0%)', findings[0].what)
+        self.assertIn('obj/4.o', findings[0].what)
+
+    def test_without_the_caches_commit_nothing_is_excused(self) -> None:
+        self.own_change_workspace()
+        Workspace.write(self.workspace.root / guard.CACHE_MANIFEST,
+                        {'schema': 2, 'compiler_sha256': self.workspace.digest, 'environment': ENVIRONMENT,
+                         'revision': 'f' * 40})
+        (self.workspace.root / 'views' / 'view.hpp').write_text('edited by the pull request', encoding='utf-8')
+        findings: list[guard.Finding] = guard.check(self.workspace.inputs())
+        self.assertEqual([finding.kind for finding in findings], ['hit-rate'])
+        self.assertIn('only 2 of 5', findings[0].what)
+        self.assertIn('not in this checkout', findings[0].what)
+
+    def test_a_committed_change_since_the_cache_is_excused_too(self) -> None:
+        self.own_change_workspace()
+        (self.workspace.root / 'views' / 'view.hpp').write_text('merged since', encoding='utf-8')
+        self.git('commit', '-q', '-am', 'a later commit')
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(self.kinds(self.workspace.inputs()), [])
 
     def advancing(self, cached: str) -> guard.Inputs:
         self.record_objects(4)

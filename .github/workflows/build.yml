@@ -120,6 +120,16 @@ jobs:
         run: |
           python -B harness/harness/devkit_cache.py restore --workspace . --platform ${{ matrix.platform }} \
             --revision ${{ steps.resolved.outputs.revision }}
+      # The guard excuses objects that miss only by files changed since the
+      # devkit commit that filled the cache (build_guard.py hit-rate), which
+      # needs that commit beside the shallow checkout; without it nothing is
+      # excused.
+      - name: Fetch the devkit commit the cache was filled on
+        run: |
+          revision="$(python -c 'import json; print(json.load(open("cache-manifest.json")).get("revision", ""))' 2>/dev/null || true)"
+          if [ -n "$revision" ]; then
+            git fetch --no-tags --depth=1 origin "$revision" || echo "::warning::could not fetch the cache's devkit commit $revision"
+          fi
       # The build guard runs at the end of the configure and before the first
       # compile (harness/harness/cmake/DevkitBuildGuard.cmake): a build that
       # would rebuild GUI.Forms or miss the cache stops here, saying why.
