@@ -42,6 +42,11 @@ def sdk_manifest(version: str, compiler: str = LLVM, platforms: tuple[str, ...] 
                                      'environment': {'CCACHE_COMPILERCHECK': 'content'}} for platform in platforms}}
 
 
+def devkit_release(revision: str, platforms: tuple[str, ...] = PLATFORMS, prerelease: bool = True) -> dict[str, Any]:
+    return {'tag_name': 'gf-' + revision, 'prerelease': prerelease, 'published_at': '2026-11-21T00:00:00Z',
+            'assets': [asset(resolver.DEVKIT_CACHE_ASSET.format(platform=platform)) for platform in platforms]}
+
+
 class Fixture:
     def __init__(self, releases: list[dict[str, Any]], manifests: dict[str, dict[str, Any]]) -> None:
         self.releases: list[dict[str, Any]] = releases
@@ -149,6 +154,31 @@ class ResolveTests(unittest.TestCase):
             self.run_resolve(fixture, before=sha(1))
         with self.assertRaises(resolver.ResolveError):
             self.run_resolve(fixture, before='f' * 40)
+
+    def test_cached_prefers_the_build_the_devkit_published_its_cache_for(self) -> None:
+        # The lockstep published gf-<sha(1)>; GUI.Forms has since gone green at sha(2) with no devkit cache yet.
+        fixture: Fixture = Fixture(
+            [release('build-' + sha(1), '2026-11-20T00:00:00Z'), release('build-' + sha(2), '2026-11-22T00:00:00Z')],
+            {'build-' + sha(1): sdk_manifest('1.0.3'), 'build-' + sha(2): sdk_manifest('1.0.4')})
+        cached: frozenset[str] = resolver.cached_revisions([devkit_release(sha(1))], PLATFORMS)
+        self.assertEqual(self.run_resolve(fixture, cached=cached)['revision'], sha(1))
+        self.assertEqual(self.run_resolve(fixture)['revision'], sha(2))
+
+    def test_cached_falls_back_to_the_newest_green_build(self) -> None:
+        fixture: Fixture = Fixture(
+            [release('build-' + sha(1), '2026-11-20T00:00:00Z'), release('build-' + sha(2), '2026-11-22T00:00:00Z')],
+            {'build-' + sha(1): sdk_manifest('1.0.3', compiler='21.1.0'), 'build-' + sha(2): sdk_manifest('1.0.4')})
+        # No devkit cache at all (the first lockstep run), or only one for a pruned build.
+        self.assertEqual(self.run_resolve(fixture, cached=frozenset())['revision'], sha(2))
+        self.assertEqual(self.run_resolve(fixture, cached=frozenset({sha(7)}))['revision'], sha(2))
+        # The cached build is refused (another compiler): the newest green build is next.
+        self.assertEqual(self.run_resolve(fixture, cached=frozenset({sha(1)}))['revision'], sha(2))
+
+    def test_a_devkit_cache_counts_only_with_every_platform(self) -> None:
+        releases: list[dict[str, Any]] = [devkit_release(sha(1)), devkit_release(sha(2), ('linux-x64',)),
+                                          devkit_release(sha(3), prerelease=False),
+                                          dict(devkit_release(sha(4)), tag_name='build-' + sha(4))]
+        self.assertEqual(resolver.cached_revisions(releases, PLATFORMS), frozenset({sha(1)}))
 
     def test_floor_takes_the_floor_version(self) -> None:
         fixture: Fixture = Fixture(
