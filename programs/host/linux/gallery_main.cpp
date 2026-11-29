@@ -1,4 +1,5 @@
 #include "gallery.hpp"
+#include "gallery_application_run.hpp"
 #include "gallery_headless_capture.hpp"
 #include "gallery_staging.hpp"
 #include "gui_forms/platform/linux_host.hpp"
@@ -34,6 +35,11 @@ int main(int argc, char** argv) {
     std::unique_ptr<gui_forms::Window> window = gui_forms::gallery::make_gallery();
     if (!gui_forms::gallery::apply_gallery_staging(*program, *window)) return 2;
     if ((*program).headless) return gui_forms::gallery::run_headless_gallery_capture(*program, *window);
+    // An application run, so the Gallery gets its window's run handle
+    // (gallery_application_run.hpp); a live --capture keeps the host run.
+    if ((*program).capture_path.empty()) {
+        return gui_forms::gallery::run_gallery_application(*program, *application, std::move(window));
+    }
     const std::shared_ptr<gui_forms::demo::SmokeTest> smoke =
         gui_forms::demo::arm_smoke_test(*program, options, *window);
     return gui_forms::demo::smoke_test_result(
