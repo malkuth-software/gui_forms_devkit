@@ -249,6 +249,14 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(guard.change_key('/w', 'Views/A.hpp', False), 'Views/A.hpp')
         self.assertEqual(guard.change_key(workspace, 'C:/sdk/include/h.hpp', True), 'c:/sdk/include/h.hpp')
 
+    def test_git_trusts_only_the_workspace(self) -> None:
+        completed: subprocess.CompletedProcess[bytes] = subprocess.CompletedProcess([], 0, b'commit\n', b'')
+        with mock.patch.object(guard.subprocess, 'run', return_value=completed) as run:
+            guard.git_output(self.workspace.root, ['cat-file', '-t', 'ab' * 20])
+        command: list[str] = run.call_args.args[0]
+        self.assertIn('safe.directory=' + self.workspace.root.resolve().as_posix(), command)
+        self.assertNotIn('safe.directory=*', command)
+
     def test_a_windows_record_is_excused_by_git_names(self) -> None:
         # Run 46228925223: the Windows rows matched none of git's names against the record's inputs.
         old: str = hashlib.sha256(b'recorded').hexdigest()

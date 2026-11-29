@@ -433,15 +433,22 @@ def change_key(workspace: str, name: str, windows: bool) -> str:
     return text.casefold() if windows else text
 
 
+def safe_directory(workspace: Path) -> str:
+    """The workspace as git's safe.directory spells it: absolute, resolved, forward slashes (D:/a/... on
+    Windows)."""
+    return workspace.resolve().as_posix()
+
+
 def git_output(workspace: Path, arguments: list[str]) -> tuple[bytes | None, str]:
     """(stdout, '') of a git command in the workspace, or (None, why it failed).
 
-    safe.directory is given on the command line: Git for Windows refuses a
-    checkout another account owns (the runner's workspace, once
-    actions/checkout has removed its own safe.directory), where MSYS2's git
-    in the workflow's shell does not.
+    safe.directory names this workspace on the command line, and only it:
+    Git for Windows refuses a checkout another account owns (the runner's
+    workspace, once actions/checkout has removed its own safe.directory),
+    where MSYS2's git in the workflow's shell does not. Git compares it with
+    the repository's top level, which the workspace is.
     """
-    command: list[str] = ['git', '-c', 'safe.directory=*', '-C', str(workspace)] + arguments
+    command: list[str] = ['git', '-c', 'safe.directory=' + safe_directory(workspace), '-C', str(workspace)] + arguments
     try:
         completed: subprocess.CompletedProcess[bytes] = subprocess.run(command, capture_output=True, check=False)
     except OSError as error:
