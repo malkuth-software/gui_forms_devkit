@@ -278,6 +278,23 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn('warning: [runtime]', text)
 
+    def test_a_schema_one_devkit_cache_takes_the_sdk_producers_environment(self) -> None:
+        # gf-66a57f2d's manifest recorded the job's sloppiness (no locale); its compiles ran with the producer's.
+        recorded: dict[str, Any] = dict(ENVIRONMENT, CCACHE_SLOPPINESS='pch_defines,time_macros')
+        producer: dict[str, Any] = dict(ENVIRONMENT, CCACHE_SLOPPINESS='pch_defines,time_macros,locale')
+        record: dict[str, Any] = json.loads((self.workspace.root / guard.SDK_DIRECTORY / guard.SDK_RECORD).read_text())
+        record['producer']['environment'] = producer
+        Workspace.write(self.workspace.root / guard.SDK_DIRECTORY / guard.SDK_RECORD, record)
+        manifest: dict[str, Any] = {'schema': 1, 'product': guard.DEVKIT_PRODUCT, 'environment': recorded,
+                                    'compiler_sha256': self.workspace.digest}
+        Workspace.write(self.workspace.root / guard.CACHE_MANIFEST, manifest)
+        self.assertEqual(guard.expected_environment(self.workspace.root)['CCACHE_SLOPPINESS'],
+                         'pch_defines,time_macros,locale')
+        # Schema 2 records the launcher's environment and is taken as it is.
+        Workspace.write(self.workspace.root / guard.CACHE_MANIFEST, dict(manifest, schema=2))
+        self.assertEqual(guard.expected_environment(self.workspace.root)['CCACHE_SLOPPINESS'],
+                         'pch_defines,time_macros')
+
     def test_environment_prints_the_compile_settings(self) -> None:
         output: io.StringIO = io.StringIO()
         with contextlib.redirect_stdout(output):

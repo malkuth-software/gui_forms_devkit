@@ -1,6 +1,7 @@
-# A devkit change builds against the newest green GUI.Forms build and against
-# the floor's (devkit.toml minimum), so it cannot quietly raise the floor
-# (DEVKIT_DESIGN.md section 2). Pushes to main build the newest only.
+# A devkit change builds against the newest green GUI.Forms build the
+# devkit's lockstep has published its cache for (build.yml, resolve --cached)
+# and against the floor's (devkit.toml minimum), so it cannot quietly raise
+# the floor (DEVKIT_DESIGN.md section 2). Pushes to main build the first only.
 name: devkit
 on:
   pull_request:
