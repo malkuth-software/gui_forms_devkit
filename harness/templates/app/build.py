@@ -37,7 +37,7 @@ HERE: Path = Path(__file__).resolve().parent
 DEVKIT_CLONE: Path = HERE / '.devkit'
 LOCK: Path = HERE / 'harness.lock'
 GITHUB: str = 'https://github.com'
-CHECKED_PATHS: tuple[str, ...] = ('src', 'tests', 'reference')
+CHECKED_PATHS: tuple[str, ...] = ('src', 'tests')
 
 
 class DevkitError(Exception):

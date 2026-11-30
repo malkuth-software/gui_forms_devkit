@@ -54,12 +54,18 @@ add_test(NAME greeter_tests COMMAND greeter_tests)
 set_tests_properties(greeter_tests PROPERTIES TIMEOUT 30)
 
 # Pointer motion, scrolling and resizing lay out no more than they must,
-# over the form and over the reference control (reference/, the retained
-# custom control this app's agents copy; AGENTS.md "Building on GUI.Forms").
-add_executable(interaction_tests src/greeter.cpp reference/link_page.cpp reference/sample_document.cpp
-    tests/interaction_tests.cpp)
+# over the form and over the reference control: GUI.Forms' LinkPage, the
+# retained custom control this app's agents copy (AGENTS.md "Building on
+# GUI.Forms"), compiled from the sources the SDK installs.
+if(NOT GUIForms_REFERENCE_DIR OR NOT EXISTS "${GUIForms_REFERENCE_DIR}/link_page.cpp")
+    message(FATAL_ERROR "The GUI.Forms SDK has no reference control (GUIForms_REFERENCE_DIR): it predates "
+                        "the SDK's share/GUIForms/reference/link_page. Move to a newer build with "
+                        "python3 build.py --resolve.")
+endif()
+add_executable(interaction_tests src/greeter.cpp "${GUIForms_REFERENCE_DIR}/link_page.cpp"
+    "${GUIForms_REFERENCE_DIR}/sample_document.cpp" tests/interaction_tests.cpp)
 target_compile_features(interaction_tests PRIVATE cxx_std_20)
-target_include_directories(interaction_tests PRIVATE src reference)
+target_include_directories(interaction_tests PRIVATE src "${GUIForms_REFERENCE_DIR}")
 target_link_libraries(interaction_tests PRIVATE GUIForms::Controls)
 set_target_properties(interaction_tests PROPERTIES NO_SYSTEM_FROM_IMPORTED TRUE)
 add_test(NAME interaction_tests COMMAND interaction_tests)

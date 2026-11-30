@@ -68,7 +68,6 @@ The app holds:
 | Path | What |
 |---|---|
 | `src/`, `tests/` | a greeter form, its entry point, the form's test and the interaction test, which holds hover and drag to no layout work |
-| `reference/` | the reference custom control, a retained control to copy when you write your own |
 | `CMakeLists.txt`, `build.py` | the build against the prebuilt SDK, with the build guard |
 | `devkit.toml` | the GUI.Forms pin (major and floor) and the checks' profile |
 | `harness.toml`, `harness.lock` | the project file the devkit's tools read, and the devkit commit the app uses |
