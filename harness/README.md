@@ -23,8 +23,10 @@ path-for-path copy.
   runtime restore and `build_environment.py`, on #24 11652ba) merged with
   `claude/retained-mode-rules` c4a7594 (the retained-mode check, the
   reference control, the pointer-motion test and the template's "Building
-  on GUI.Forms" section, on main b713da0). Neither branch is on
-  template_harness main yet; resync when they land.
+  on GUI.Forms" section, on main b713da0). fold/cache-bootstrap 56821b3 has since landed on
+  template_harness main; claude/retained-mode-rules c4a7594 has not, so the
+  retained-mode check, the reference control and the pointer-motion test
+  live only here for now. Resync when it lands.
 - The one conflict copied, `example_app/gui_forms.lock`, took
   retained-mode-rules' side; the example and the app template have since
   moved to the prebuilt SDK (`devkit.toml`, `build.py`), so the source-SDK
@@ -59,7 +61,8 @@ path-for-path copy.
 | `harness/install_linux_ci_packages.sh` | the Linux packages a consumer's CI runner needs to build against the SDK |
 | `harness/audit_macos_minimum.py` | checks a consumer's macOS binaries against the deployment minimum before they ship |
 | `harness/run_checks.py` | new: runs the checks of the consumer or strict profile |
-| `docs/adopting.md`, `docs/new_app.md` | how an app adopts the harness and how new_app works |
+| `harness/sync_house_style.py` | new: keeps `../HOUSE_STYLE.md` a verbatim copy of the notes repository's (`--check` reports drift; pull-request CI warns) |
+| `docs/adopting.md`, `docs/new_app.md` | how an app adopts the harness and how new_app works (template_harness's guides; the devkit's own user guide is `../docs/`) |
 | the tests of each kept tool (`harness/test_*.py`) | run with `python3 -B -m unittest discover -s harness/harness -p "test_*.py"` |
 
 ## What is dropped
