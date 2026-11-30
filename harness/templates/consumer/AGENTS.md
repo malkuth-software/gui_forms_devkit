@@ -16,8 +16,10 @@ HOUSE_STYLE.md disagree, HOUSE_STYLE.md wins.
 Follow house style. GUI.Forms and the programs built on it are retained mode. Keep
 immediate-mode paradigms to the situations where their use is obvious and
 sensible, such as games that must update constantly. Most programs should
-follow the behaviour of the reference application code in `reference/`
-(`LinkPage`, with its checks in `tests/interaction_tests.cpp`).
+follow the behaviour of the reference application code, GUI.Forms'
+`LinkPage`: the SDK installs its sources at
+`.sdk/gui-forms-sdk/share/GUIForms/reference/link_page/`, and
+`tests/interaction_tests.cpp` holds its checks.
 
 - **Search first.** Before writing a control, look for one that already does
   the job: the GUI.Forms guide's control pages and API reference, and
