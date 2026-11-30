@@ -31,6 +31,13 @@
 // motion lands at once. The
 // wheel alone, the arrows, Page Up/Down, Home and End scroll.
 //
+// The typeface (owner, 2026-11-28: the code zoom is a font sandbox for the
+// faces GUI.Forms ships): monospace by default, or any bundled family's
+// face at a size (set_typeface). A change measures the advance again and
+// lays the text out once; the zoom stays as it is. A proportional face
+// keeps the column grid: each run starts at its column, measured with the
+// face's digit advance.
+//
 // The readout (F toggles it): in the top-right corner, the milliseconds the
 // host spent on each frame (WindowMetrics' present durations, paint and
 // raster, since the readout last updated), the paint rate over the last
@@ -43,6 +50,7 @@
 #include "gui_forms/events/gesture_events/gesture_events.hpp"
 #include "gui_forms/events/key_events/key_events.hpp"
 #include "gui_forms/events/mouse_events/mouse_events.hpp"
+#include "gui_forms/types/paint_types/paint_types.hpp"
 #include "gui_forms/types/painter/painter.hpp"
 #include "stxlib/syntax.hpp"
 
@@ -70,6 +78,16 @@ inline constexpr double wheel_line_pixels = 54.0;
 // The zoom a two-finger double tap glides to from 1.
 inline constexpr double smart_zoom = 2.0;
 inline constexpr double pixel_zoom_rate = 0.005;
+
+// The face the sheet draws in: a bundled family (none is the monospace
+// role's faces), the weight and slant to take its nearest face at, and the
+// size at zoom 1 in logical units (positive and finite).
+struct SheetTypeface final {
+    FontFamilyId family{};
+    std::uint16_t weight{400};
+    bool italic{};
+    double size{base_font_size};
+};
 
 // The colours runs take (code_sheet.cpp's palette gives each one).
 enum class SheetColour : std::uint8_t {
@@ -135,6 +153,19 @@ public:
     // The glyphs the last paint drew (the line numbers' included).
     [[nodiscard]] std::uint64_t glyphs_drawn() const noexcept { return glyphs_drawn_; }
     [[nodiscard]] bool readout_shown() const noexcept { return readout_shown_; }
+    // The face the text draws in; set_typeface lays the text out again once
+    // and keeps the zoom. A size that is not positive and finite is refused
+    // (false, nothing changed).
+    [[nodiscard]] const SheetTypeface& typeface() const noexcept { return typeface_; }
+    bool set_typeface(const SheetTypeface& typeface);
+    // The text's font at `zoom`.
+    [[nodiscard]] FontSpec font_at(double zoom) const noexcept;
+    // A line's height at zoom 1: base_line_height in the proportion of the
+    // face's size to base_font_size.
+    [[nodiscard]] double line_height() const noexcept;
+    // The width of ten digits in the face at zoom 1, as the window's text
+    // engine measures it (an estimate while detached).
+    [[nodiscard]] double measure_sample_width() const;
     void set_readout_shown(bool shown);
 
     // Shows content point `content` (logical pixels at zoom 1) at the
@@ -199,7 +230,7 @@ private:
     std::uint32_t widest_columns_{};
     ZoomModel model_{};
     AnimationTimer glide_timer_;
-    // The advance at base_font_size (content widths) and at the size last
+    // The advance at the face's size (content widths) and at the size last
     // measured.
     double base_advance_{base_font_size * 0.6};
     bool base_measured_{};
@@ -211,6 +242,7 @@ private:
     bool readout_shown_{true};
     FrameStatistics statistics_{};
     std::array<char, 128> readout_text_{};
+    SheetTypeface typeface_{};
 };
 
 } // namespace gui_forms::code_zoom

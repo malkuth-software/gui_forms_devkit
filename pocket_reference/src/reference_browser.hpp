@@ -22,6 +22,8 @@
 
 namespace pocket_reference {
 
+class InterfaceLauncher;
+
 class ReferenceBrowser final : public gui_forms::Component, public ReferencePageListener {
   public:
     // Takes the book; borrows the window, which outlives the browser's use
@@ -43,6 +45,9 @@ class ReferenceBrowser final : public gui_forms::Component, public ReferencePage
     void set_filter(std::string_view filter);
     // The pointer stands on the link `target` (for a capture).
     void show_hover(std::string_view target) { hover_link(target); }
+    // The launcher the Mockups menu opens interfaces with; null (the
+    // default) leaves the menu's items doing nothing but saying so.
+    void set_launcher(InterfaceLauncher *launcher) noexcept { launcher_ = launcher; }
 
     void open_link(std::string_view target) override;
     void hover_link(std::string_view target) override;
@@ -89,6 +94,7 @@ class ReferenceBrowser final : public gui_forms::Component, public ReferencePage
     std::size_t position_{};
     std::string current_page_;
     std::string page_status_;
+    InterfaceLauncher *launcher_{};
     bool selecting_{};
 };
 

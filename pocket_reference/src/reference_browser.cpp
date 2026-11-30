@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "reference_browser.hpp"
 
+#include "interfaces/interface_catalogue.hpp"
+#include "interfaces/interface_launcher.hpp"
 #include "reference_icons.hpp"
 
 #include <gui_forms/controls/text_box_base.hpp>
@@ -9,6 +11,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <span>
+#include <string>
+#include <string_view>
 #include <utility>
 
 namespace gf = gui_forms;
@@ -140,6 +144,27 @@ void ReferenceBrowser::build_menus() {
     go.items.push_back(gf::MenuItemSpec{"forward", gf::MenuItemKind::command, forward, "&Forward"});
     go.items.push_back(gf::MenuItemSpec{"home", gf::MenuItemKind::command, home, "&Home"});
     menus.push_back(std::move(go));
+    // The Mockups menu: a submenu per group of the interface catalogue
+    // (the exhibits, the mockups, the showcase views), each item opening
+    // its interface in its own window. Command ids are "interface.<id>".
+    gf::MenuStripItemSpec mockups{};
+    mockups.stable_id = "menu.mockups";
+    mockups.text = "&Mockups";
+    for (const InterfaceGroup group : {InterfaceGroup::exhibits, InterfaceGroup::mockups, InterfaceGroup::views}) {
+        std::vector<gf::MenuItemSpec> items;
+        for (const InterfaceSpec &spec : interfaces()) {
+            if (spec.group != group)
+                continue;
+            const std::string id = "interface." + std::string(spec.id);
+            items.push_back(gf::MenuItemSpec{id, gf::MenuItemKind::command, command(id, std::string(spec.title), ""),
+                                             std::string(spec.title)});
+        }
+        if (items.empty())
+            continue;
+        mockups.items.push_back(gf::MenuItemSpec{"mockups." + std::string(group_id(group)), gf::MenuItemKind::submenu,
+                                                 {}, std::string(group_label(group)), std::move(items)});
+    }
+    menus.push_back(std::move(mockups));
     gf::MenuStripItemSpec help{};
     help.stable_id = "menu.help";
     help.text = "&Help";
@@ -449,6 +474,15 @@ void ReferenceBrowser::hover_link(std::string_view target) {
 
 void ReferenceBrowser::on_command(const gf::CommandInvocation &invocation) {
     const std::string &id = invocation.command_id;
+    constexpr std::string_view interface_prefix = "interface.";
+    if (id.starts_with(interface_prefix)) {
+        const std::string_view wanted = std::string_view(id).substr(interface_prefix.size());
+        const std::string refusal = launcher_ != nullptr ? (*launcher_).open(wanted)
+                                                         : std::string("Interfaces open in the running program.");
+        if (!refusal.empty())
+            set_status(refusal);
+        return;
+    }
     if (id == "back")
         go_back();
     else if (id == "forward")

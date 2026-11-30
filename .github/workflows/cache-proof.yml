@@ -4,7 +4,8 @@
 #
 #   row       GUI.Forms SDK from                      devkit cache from        passes when
 #   current   the lockstep revision R                 the newest gf- release   hits >= 99% of expected
-#   previous  R-1, the previous green build           the same                 hits >= 99% of expected
+#   previous  R-1, the previous green build at or     the same                 hits >= 99% of expected
+#             above devkit.toml's floors
 #   stable    the newest v1.* release                 the same                 recorded; warns below 50%
 #   floor     devkit.toml's minimum (weekly, manual)  the same                 recorded; warns below 50%
 #
@@ -14,6 +15,13 @@
 # from its own published cache: R's must give at least 98%, R-1's is
 # recorded. Each platform uploads cache-proof-<platform>.json; the rows go to
 # the job summary.
+#
+# The previous row honours both of devkit.toml's floors, `minimum` and
+# `minimum_revision`: GUI.Forms gains API without a version bump, and a
+# devkit commit using it cannot build at an R-1 that predates it. When no
+# green build before R is at or above the floors the row is skipped with a
+# notice naming the floor; it never takes a build below them. The GUI.Forms
+# rows build GUI.Forms itself, so their R-1 cache drops the revision floor.
 name: cache proof
 on:
   workflow_call:
@@ -43,7 +51,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     outputs:
       revision: ${{ steps.rows.outputs.revision }}
-      previous: ${{ steps.rows.outputs.previous }}
+      previous-cache: ${{ steps.rows.outputs.previous-cache }}
       devkit: ${{ steps.rows.outputs.devkit }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -51,17 +59,25 @@ jobs:
         with:
           python-version: '3.12'
       # Each row as resolver arguments; a row with no build to take (no earlier
-      # green build, no stable release yet) is left out with a notice.
+      # green build at or above the floors, no stable release yet) is left out
+      # with a notice. Only that case skips: the resolver exits 3 when nothing
+      # qualifies, and any other failure fails the job.
       - name: Resolve the rows
         id: rows
         run: |
-          resolve() {  # <directory> <arguments...>: prints the resolved commit, or nothing
-            mkdir -p "$1"
+          resolve() {  # <directory> <arguments...>: prints the resolved commit, or nothing when none qualifies
             directory=$1; shift
-            if python -B harness/harness/resolve_gui_forms.py resolve --workspace "$directory" "$@" >&2; then
+            mkdir -p "$directory"
+            status=0
+            python -B harness/harness/resolve_gui_forms.py resolve --workspace "$directory" "$@" >&2 || status=$?
+            if [ "$status" -eq 0 ]; then
               python -c 'import json,sys; print(json.load(open(sys.argv[1]))["revision"])' "$directory/.ci/gui_forms-resolved.json"
+            elif [ "$status" -ne 3 ]; then
+              echo "::error::resolve_gui_forms.py resolve $* failed (exit $status)" >&2
+              return 1
             fi
           }
+          floors=$(python -c 'import sys,tomllib; t=tomllib.load(open("devkit.toml","rb"))["gui_forms"]; print("minimum " + t["minimum"] + (", minimum_revision " + t["minimum_revision"] if t.get("minimum_revision") else ""))')
           if [ -n "${{ inputs.revision }}" ]; then
             revision=$(resolve "$RUNNER_TEMP/current" --revision "${{ inputs.revision }}")
           else
@@ -69,6 +85,7 @@ jobs:
           fi
           if [ -z "$revision" ]; then echo "::error::no green GUI.Forms build to prove against"; exit 1; fi
           previous=$(resolve "$RUNNER_TEMP/previous" --before "$revision")
+          previous_cache=$(resolve "$RUNNER_TEMP/previous-cache" --before "$revision" --ignore-revision-floor)
           stable=$(resolve "$RUNNER_TEMP/stable" --channel stable)
           floor=""
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$(date -u +%u)" = "1" ]; then
@@ -77,8 +94,10 @@ jobs:
           rows="[{\"row\":\"current\",\"arguments\":\"--revision $revision\",\"label\":\"$revision\"}"
           if [ -n "$previous" ]; then
             rows="$rows,{\"row\":\"previous\",\"arguments\":\"--revision $previous\",\"label\":\"$previous\"}"
+          elif [ -n "$previous_cache" ]; then
+            echo "::notice::the previous green GUI.Forms build $previous_cache is below devkit.toml's floor ($floors), and no green build before $revision is at or above it: the previous row is skipped"
           else
-            echo "::notice::no green GUI.Forms build before $revision: the previous row is skipped"
+            echo "::notice::no green GUI.Forms build before $revision at or above devkit.toml's floor ($floors): the previous row is skipped"
           fi
           if [ -n "$stable" ]; then
             rows="$rows,{\"row\":\"stable\",\"arguments\":\"--channel stable\",\"label\":\"$stable\"}"
@@ -91,7 +110,7 @@ jobs:
           rows="$rows]"
           {
             echo "revision=$revision"
-            echo "previous=$previous"
+            echo "previous-cache=$previous_cache"
             echo "devkit=$rows"
           } >> "$GITHUB_OUTPUT"
           {
@@ -143,6 +162,17 @@ jobs:
           revision: ${{ steps.resolved.outputs.revision }}
       - name: Restore the devkit cache of the previous lockstep run
         run: python -B harness/harness/devkit_cache.py restore --workspace . --platform ${{ matrix.target.platform }}
+      # The guard excuses objects that miss only by files changed since the
+      # devkit commit that filled the cache (build_guard.py hit-rate), which
+      # needs that commit beside the shallow checkout, as build.yml fetches
+      # it; without it the guard says the changed files "could not be listed
+      # (git cat-file failed)" and excuses nothing.
+      - name: Fetch the devkit commit the cache was filled on
+        run: |
+          revision="$(python -c 'import json; print(json.load(open("cache-manifest.json")).get("revision", ""))' 2>/dev/null || true)"
+          if [ -n "$revision" ]; then
+            git fetch --no-tags --depth=1 origin "$revision" || echo "::warning::could not fetch the cache's devkit commit $revision"
+          fi
       - name: Compute the expected hits
         run: python -B harness/harness/devkit_cache.py expect --workspace . --row ${{ matrix.row.row }}
       - name: Build
@@ -193,7 +223,7 @@ jobs:
         shell: ${{ matrix.target.shell }}
     env:
       GH_TOKEN: ${{ github.token }}
-      CACHE_REVISION: ${{ matrix.cache == 'current' && needs.rows.outputs.revision || needs.rows.outputs.previous }}
+      CACHE_REVISION: ${{ matrix.cache == 'current' && needs.rows.outputs.revision || needs.rows.outputs.previous-cache }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Skip without a previous build

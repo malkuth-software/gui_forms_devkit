@@ -1,14 +1,26 @@
 # gui_forms_devkit's GUI.Forms pin: the major only, with a floor.
 #
 # The devkit builds against the newest green GUI.Forms build within the major
-# that is at least `minimum` (harness/harness/resolve_gui_forms.py). GUI.Forms
+# that is at least `minimum` and, when `minimum_revision` is set, is that
+# commit or descends from it (harness/harness/resolve_gui_forms.py). GUI.Forms
 # refuses breaking changes within a major from 1.0, so any such build has the
 # API the devkit uses. Raise `minimum` in the same commit that first uses newer
 # API; the pull-request floor row builds against it.
+#
+# GUI.Forms also gains API without a version bump, and then `minimum` alone
+# admits builds that lack it (the cache proof's previous row, R-1, fails).
+# Raise `minimum_revision`, a full GUI.Forms commit, in the commit that first
+# uses API that appeared without a version bump: set it to the first GUI.Forms
+# commit carrying that API. Every resolution honours both floors; the cache
+# proof skips its previous row when no green build before R is at or above
+# them, and never takes one below.
 [gui_forms]
 repository = "malkuth-software/gui_forms"
 major = 1
-minimum = "1.0.5"
+minimum = "1.0.6"
+# gui_forms/types/string/string.hpp (the STXC batch, merged in GUI.Forms #498)
+# appeared within 1.0.6.
+minimum_revision = "3b865142cc42172fbfd38daa4d10100b8ba103bc"
 # "main": the newest build-<sha> pre-release carrying every platform's SDK and
 # cache; "stable": the newest v<major>.* release.
 channel = "main"

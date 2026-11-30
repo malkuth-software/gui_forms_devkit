@@ -247,6 +247,12 @@ the newest `build-<sha>` pre-release carrying every platform's SDK and cache
 breaking changes within a major, so the devkit evolves with it without a
 pin bump; raise `minimum` when the devkit starts using newer API.
 
+GUI.Forms also gains API without a version bump. Then raise
+`minimum_revision` in the commit that first uses it, to the first GUI.Forms
+commit carrying it (a full sha): every resolution takes only that commit or
+its descendants, and the cache proof's previous row (R-1) is skipped, with a
+notice naming the floor, when no green build before R qualifies.
+
 ## Where the histories came from
 
 | Path | Source | History |

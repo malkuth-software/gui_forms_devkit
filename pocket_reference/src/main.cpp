@@ -1,18 +1,41 @@
 // SPDX-License-Identifier: MIT
-// Pocket Reference: GUI.Forms' API reference, read from a pack.
+// Pocket Reference: GUI.Forms' API reference, read from a pack, and the
+// exhibits, mockups and showcase views its Mockups menu opens.
 //
 //   PocketReference [--pack <file>] [--page <id>]
+//   PocketReference --interface=<id>        (or --interface <id>)
+//   PocketReference --list-interfaces
+//   PocketReference --screenshots <dir> [--scale <s>]
 //   PocketReference --capture <file.png> [--size <w>x<h>] [--scale <s>]
 //                   [--page <id>] [--find <text>] [--filter <text>]
 //                   [--hover <target>] [--search <query>]
+//                   [--back-state <state>]
+//
+// The reference is the default window. --interface opens another interface
+// of the catalogue (src/interfaces/interface_catalogue.hpp) as the main
+// window instead; --list-interfaces prints the catalogue as JSON and exits;
+// --screenshots draws every interface off screen at its default size into
+// <dir>/<id>.png and exits (the reference only when its pack opens). The
+// library's own options (--mcp, --mcp-shared, --mcp-fcfs,
+// --mcp-appearance-review, --model-directed, --mcp-socket <path>,
+// --mcp-script <file>, --mcp-help [topic]) are left for the library, which
+// reads them from the process; the program's MCP adds interface_list and
+// interface_open.
+//
+// --back-state draws only the Back button, with history behind it (so it
+// is enabled) and in one state: rest, hot, pressed, focused, focused-hot or
+// disabled (no history); with --scale 4 it is a close look at its ring.
 //
 // Without --pack, the pack beside the program (the bundle's Resources on
 // macOS). --capture draws the window off screen into a PNG and exits.
+#include "interfaces/interface_catalogue.hpp"
+#include "interfaces/interface_launcher.hpp"
 #include "pocket_reference_theme.hpp"  // generated from themes/pocket_reference
 #include "reference_browser.hpp"
 #include "reference_page.hpp"
 
 #include <gui_forms/capture/offscreen_raster/offscreen_raster.hpp>
+#include <gui_forms/capture/specimen_states/specimen_states.hpp>
 
 #include <array>
 #include <cstdint>
@@ -43,9 +66,30 @@ struct Options final {
     std::string filter;
     std::string hover;
     std::string search;
+    std::string back_state;
+    std::string interface_id;
+    std::filesystem::path screenshots;
     gf::Size size{1180.0, 748.0};
     double scale{1.0};
+    bool list_interfaces{};
 };
+
+// The main window's stable id: the owner of the windows the launcher opens.
+constexpr std::string_view main_window_id = "pocket-reference.main";
+
+// The library's options, read by the library from the process: these take
+// no value, those one, and --mcp-help an optional topic.
+constexpr std::array<std::string_view, 5> library_flags{
+    {"--mcp", "--mcp-shared", "--mcp-fcfs", "--mcp-appearance-review", "--model-directed"}};
+constexpr std::array<std::string_view, 2> library_options{{"--mcp-socket", "--mcp-script"}};
+
+bool listed(std::span<const std::string_view> names, std::string_view name) noexcept {
+    for (const std::string_view each : names) {
+        if (each == name)
+            return true;
+    }
+    return false;
+}
 
 std::filesystem::path executable_directory(const char *argv0) {
 #ifdef __APPLE__
@@ -67,13 +111,35 @@ std::filesystem::path default_pack(const char *argv0) {
 
 Options read_options(int argc, char **argv) {
     Options options{};
+    constexpr std::string_view interface_equals = "--interface=";
     for (int index = 1; index < argc; ++index) {
         const std::string_view name(argv[index]);
+        if (name == "--list-interfaces") {
+            options.list_interfaces = true;
+            continue;
+        }
+        if (name.starts_with(interface_equals)) {
+            options.interface_id = std::string(name.substr(interface_equals.size()));
+            continue;
+        }
+        if (listed(library_flags, name))
+            continue;
+        if (name == "--mcp-help") {
+            if (index + 1 < argc && !std::string_view(argv[index + 1]).starts_with("--"))
+                ++index;
+            continue;
+        }
         if (index + 1 >= argc)
             throw std::runtime_error("Missing a value after " + std::string(name) + ".");
         const std::string value(argv[++index]);
+        if (listed(library_options, name))
+            continue;
         if (name == "--pack")
             options.pack = value;
+        else if (name == "--interface")
+            options.interface_id = value;
+        else if (name == "--screenshots")
+            options.screenshots = value;
         else if (name == "--capture")
             options.capture = value;
         else if (name == "--page")
@@ -86,6 +152,8 @@ Options read_options(int argc, char **argv) {
             options.hover = value;
         else if (name == "--search")
             options.search = value;
+        else if (name == "--back-state")
+            options.back_state = value;
         else if (name == "--scale")
             options.scale = std::stod(value);
         else if (name == "--size") {
@@ -96,33 +164,118 @@ Options read_options(int argc, char **argv) {
         } else
             throw std::runtime_error("Unknown option " + std::string(name) + ".");
     }
+    if (!options.interface_id.empty() && pocket_reference::find_interface(options.interface_id) == nullptr)
+        throw std::runtime_error("No interface " + options.interface_id + "; --list-interfaces lists them.");
     if (options.pack.empty())
         options.pack = default_pack(argv[0]);
     return options;
 }
 
-// Draws the window off screen at the options' size and scale into a PNG.
-int capture(gf::Window &window, const Options &options) {
+// Shows `state` on the Back button for a capture: the presentation states
+// through show_specimen_state; "disabled" is the button with no history.
+void show_back_state(pocket_reference::ReferenceWindow &window, const std::string &state) {
+    std::vector<gf::AnatomyState> shown;
+    if (state == "hot")
+        shown.push_back(gf::AnatomyState::hot);
+    else if (state == "pressed")
+        shown.push_back(gf::AnatomyState::pressed);
+    else if (state == "focused")
+        shown = {gf::AnatomyState::focused, gf::AnatomyState::focus_visible};
+    else if (state == "focused-hot")
+        shown = {gf::AnatomyState::focused, gf::AnatomyState::focus_visible, gf::AnatomyState::hot};
+    else if (state != "rest" && state != "disabled")
+        throw std::runtime_error("--back-state takes rest, hot, pressed, focused, focused-hot or disabled.");
+    for (const gf::AnatomyState each : shown)
+        static_cast<void>(gf::show_specimen_state(*window.reference_back, each));
+}
+
+// Writes `picture` as a PNG to `path`.
+void write_png(const gf::WindowCapture &picture, const std::filesystem::path &path) {
+    std::vector<std::byte> png;
+    if (!gf::encode_window_capture_png(picture, png))
+        throw std::runtime_error("Cannot encode the capture.");
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    output.write(reinterpret_cast<const char *>(png.data()), static_cast<std::streamsize>(png.size()));
+    if (!output)
+        throw std::runtime_error("Cannot write " + path.string() + ".");
+    std::cout << path.string() << '\n';
+}
+
+std::unique_ptr<gf::OffscreenRaster> make_raster() {
     gf::OffscreenRasterCreateResult made = gf::OffscreenRaster::create();
     std::unique_ptr<gf::OffscreenRaster> raster = made.take_raster();
     if (raster == nullptr)
         throw std::runtime_error("Cannot make the off-screen raster.");
+    return raster;
+}
+
+// Draws `window` off screen at `size` and `scale` into a PNG at `path`.
+void capture_window(gf::Window &window, gf::Size size, double scale, const std::filesystem::path &path) {
+    std::unique_ptr<gf::OffscreenRaster> raster = make_raster();
+    gf::OffscreenAttachment attached(*raster, window);
+    window.resize(size);
+    gf::OffscreenCaptureOptions capture_options{};
+    capture_options.scale = scale;
+    const std::optional<gf::WindowCapture> picture = attached.capture_window(capture_options);
+    if (!picture.has_value())
+        throw std::runtime_error("The capture of " + path.string() + " failed.");
+    write_png(*picture, path);
+}
+
+// Draws the window (or, with --back-state, its Back button) off screen at
+// the options' size and scale into a PNG.
+int capture(pocket_reference::ReferenceWindow &window, const Options &options) {
+    if (options.back_state.empty()) {
+        capture_window(window, options.size, options.scale, options.capture);
+        return 0;
+    }
+    std::unique_ptr<gf::OffscreenRaster> raster = make_raster();
     gf::OffscreenAttachment attached(*raster, window);
     window.resize(options.size);
     gf::OffscreenCaptureOptions capture_options{};
     capture_options.scale = options.scale;
-    const std::optional<gf::WindowCapture> picture = attached.capture_window(capture_options);
+    capture_options.margin = 6.0;
+    const std::optional<gf::WindowCapture> picture = attached.capture_control(window.reference_back, capture_options);
     if (!picture.has_value())
         throw std::runtime_error("The capture failed.");
-    std::vector<std::byte> png;
-    if (!gf::encode_window_capture_png(*picture, png))
-        throw std::runtime_error("Cannot encode the capture.");
-    std::ofstream output(options.capture, std::ios::binary | std::ios::trunc);
-    output.write(reinterpret_cast<const char *>(png.data()), static_cast<std::streamsize>(png.size()));
-    if (!output)
-        throw std::runtime_error("Cannot write " + options.capture.string() + ".");
-    std::cout << options.capture.string() << '\n';
+    write_png(*picture, options.capture);
     return 0;
+}
+
+// --screenshots: every interface at its default size into <dir>/<id>.png;
+// the reference from `book` when it opened, skipped (and said) otherwise.
+int capture_interfaces(gf::Application &application, std::optional<pocket_reference::Book> &book,
+                       const Options &options) {
+    std::filesystem::create_directories(options.screenshots);
+    for (const pocket_reference::InterfaceSpec &spec : pocket_reference::interfaces()) {
+        const std::filesystem::path path = options.screenshots / (std::string(spec.id) + ".png");
+        if (spec.make != nullptr) {
+            std::unique_ptr<gf::Window> window = spec.make();
+            capture_window(*window, spec.size, options.scale, path);
+            continue;
+        }
+        if (!book.has_value()) {
+            std::cerr << "Pocket Reference: " << spec.id << " skipped: no pack at " << options.pack.string() << '\n';
+            continue;
+        }
+        std::unique_ptr<pocket_reference::ReferenceWindow> window =
+            std::make_unique<pocket_reference::ReferenceWindow>(application);
+        std::unique_ptr<pocket_reference::ReferenceBrowser> browser =
+            std::make_unique<pocket_reference::ReferenceBrowser>(std::move(*book), *window);
+        book.reset();
+        (*browser).attach(options.page);
+        capture_window(*window, spec.size, options.scale, path);
+        browser.reset();
+    }
+    return 0;
+}
+
+// Runs `entries`; the result's exit code.
+int run_windows(gf::Application &application, std::vector<gf::ApplicationWindow> entries) {
+    const gf::ApplicationResult result = application.run(std::move(entries));
+    if (result.callback_exception)
+        std::rethrow_exception(result.callback_exception);
+    return result.accepted() ? 0 : 1;
 }
 
 } // namespace
@@ -130,7 +283,25 @@ int capture(gf::Window &window, const Options &options) {
 int main(int argc, char **argv) {
     try {
         const Options options = read_options(argc, argv);
-        pocket_reference::Book book = pocket_reference::Book::open(options.pack);
+        if (options.list_interfaces) {
+            std::cout << pocket_reference::interfaces_json() << '\n';
+            return 0;
+        }
+        const pocket_reference::InterfaceSpec *chosen =
+            options.interface_id.empty() ? nullptr : pocket_reference::find_interface(options.interface_id);
+        const bool reference_main = chosen == nullptr || (*chosen).make == nullptr;
+        // The pack: needed for the reference; for --screenshots, the
+        // reference is skipped without it.
+        std::optional<pocket_reference::Book> book;
+        if (!options.screenshots.empty()) {
+            try {
+                book.emplace(pocket_reference::Book::open(options.pack));
+            } catch (const std::exception &e) {
+                std::cerr << "Pocket Reference: " << e.what() << '\n';
+            }
+        } else if (reference_main) {
+            book.emplace(pocket_reference::Book::open(options.pack));
+        }
         // The application first: its theme is the windows-professional base
         // with Pocket Reference's package, which may name the page's parts.
         gf::ApplicationConfig config{};
@@ -147,28 +318,60 @@ int main(int argc, char **argv) {
         int exit_code = 1;
         {
             gf::Application &application = *created.application;
-            std::unique_ptr<pocket_reference::ReferenceWindow> window =
-                std::make_unique<pocket_reference::ReferenceWindow>(application);
-            std::unique_ptr<pocket_reference::ReferenceBrowser> browser =
-                std::make_unique<pocket_reference::ReferenceBrowser>(std::move(book), *window);
-            (*browser).attach(options.page);
-            if (!options.search.empty())
-                (*browser).navigate("search:" + options.search, true);
-            if (!options.filter.empty())
-                (*browser).set_filter(options.filter);
-            if (!options.find.empty())
-                (*browser).show_find(options.find);
-            if (!options.hover.empty())
-                (*browser).show_hover(options.hover);
-            if (!options.capture.empty()) {
-                exit_code = capture(*window, options);
+            // Outlives the run: the main window's ready callback attaches it,
+            // and its destructor takes its MCP tools back.
+            pocket_reference::InterfaceLauncher launcher{std::string(main_window_id)};
+            if (!options.screenshots.empty()) {
+                exit_code = capture_interfaces(application, book, options);
+            } else if (!reference_main) {
+                gf::ApplicationWindow entry{};
+                entry.stable_id = std::string(main_window_id);
+                entry.model = (*chosen).make();
+                entry.options.title = std::string((*chosen).title) + " \u2014 Pocket Reference";
+                entry.options.initial_size = (*chosen).size;
+                entry.options.minimum_size = gf::Size{480.0, 320.0};
+                entry.options.ready = pocket_reference::LauncherReady{&launcher};
+                std::vector<gf::ApplicationWindow> entries;
+                entries.push_back(std::move(entry));
+                exit_code = run_windows(application, std::move(entries));
             } else {
-                const gf::ApplicationResult result = application.run(std::move(window));
-                if (result.callback_exception)
-                    std::rethrow_exception(result.callback_exception);
-                exit_code = result.accepted() ? 0 : 1;
+                std::unique_ptr<pocket_reference::ReferenceWindow> window =
+                    std::make_unique<pocket_reference::ReferenceWindow>(application);
+                std::unique_ptr<pocket_reference::ReferenceBrowser> browser =
+                    std::make_unique<pocket_reference::ReferenceBrowser>(std::move(*book), *window);
+                book.reset();
+                (*browser).set_launcher(&launcher);
+                (*browser).attach(options.page);
+                if (!options.search.empty())
+                    (*browser).navigate("search:" + options.search, true);
+                if (!options.filter.empty())
+                    (*browser).set_filter(options.filter);
+                if (!options.find.empty())
+                    (*browser).show_find(options.find);
+                if (!options.hover.empty())
+                    (*browser).show_hover(options.hover);
+                if (!options.back_state.empty()) {
+                    // History behind the page enables Back, except to show it
+                    // disabled.
+                    if (options.back_state != "disabled")
+                        (*browser).navigate("group/all", true);
+                    show_back_state(*window, options.back_state);
+                }
+                if (!options.capture.empty()) {
+                    exit_code = capture(*window, options);
+                } else {
+                    gf::ApplicationWindow entry{};
+                    entry.stable_id = std::string(main_window_id);
+                    entry.model = std::move(window);
+                    entry.options.title = "Pocket Reference";
+                    entry.options.ready = pocket_reference::LauncherReady{&launcher};
+                    std::vector<gf::ApplicationWindow> entries;
+                    entries.push_back(std::move(entry));
+                    exit_code = run_windows(application, std::move(entries));
+                }
+                (*browser).set_launcher(nullptr);
+                browser.reset();
             }
-            browser.reset();
         }
         const gf::ApplicationResult ended = gf::Application::shutdown();
         static_cast<void>(ended);

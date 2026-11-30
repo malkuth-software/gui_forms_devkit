@@ -1,5 +1,6 @@
 """Tests resolve_gui_forms.py: the pin, the candidate rules, the fixed SDK path."""
 
+import functools
 import hashlib
 import io
 import json
@@ -8,6 +9,7 @@ import tarfile
 import tempfile
 from typing import Any
 import unittest
+import unittest.mock
 
 import resolve_gui_forms as resolver
 
@@ -19,8 +21,20 @@ def sha(number: int) -> str:
     return format(number, 'x').ljust(40, 'a')
 
 
-def pin(minimum: tuple[int, int, int] = (1, 0, 3)) -> resolver.Pin:
-    return resolver.Pin('owner/gui_forms', 1, minimum, 'main', PLATFORMS)
+def pin(minimum: tuple[int, int, int] = (1, 0, 3), minimum_revision: str = '') -> resolver.Pin:
+    return resolver.Pin('owner/gui_forms', 1, minimum, 'main', PLATFORMS, minimum_revision)
+
+
+class History:
+    """A linear GUI.Forms history: each commit descends from those before it in the list."""
+
+    def __init__(self, order: list[str]) -> None:
+        self.order: list[str] = order
+        self.compared: list[str] = []
+
+    def descends_from(self, repository: str, ancestor: str, revision: str) -> bool:
+        self.compared.append(revision)
+        return self.order.index(revision) >= self.order.index(ancestor)
 
 
 def asset(name: str) -> dict[str, Any]:
@@ -80,6 +94,19 @@ class PinTests(unittest.TestCase):
         path: Path = self.write('[gui_forms]\nrepository = "a/b"\nmajor = 1\nminimum = "2.0.0"\n')
         with self.assertRaises(resolver.ResolveError):
             resolver.load_pin(path)
+
+    def test_the_repository_file_names_the_revision_floor(self) -> None:
+        # gui_forms/types/string/string.hpp appeared at GUI.Forms 3b865142c, within 1.0.6.
+        loaded: resolver.Pin = resolver.load_pin(resolver.DEVKIT_FILE)
+        self.assertEqual(loaded.minimum_revision, '3b865142cc42172fbfd38daa4d10100b8ba103bc')
+
+    def test_a_revision_floor_is_optional_and_must_be_a_full_commit(self) -> None:
+        base: str = '[gui_forms]\nrepository = "a/b"\nmajor = 1\nminimum = "1.0.0"\n'
+        self.assertEqual(resolver.load_pin(self.write(base)).minimum_revision, '')
+        self.assertEqual(resolver.load_pin(self.write(base + 'minimum_revision = "' + sha(5) + '"\n')).minimum_revision,
+                         sha(5))
+        with self.assertRaisesRegex(resolver.ResolveError, 'full commit'):
+            resolver.load_pin(self.write(base + 'minimum_revision = "3b865142c"\n'))
 
     def test_an_unknown_channel_is_refused(self) -> None:
         path: Path = self.write('[gui_forms]\nrepository = "a/b"\nmajor = 1\nminimum = "1.0.0"\nchannel = "x"\n')
@@ -194,6 +221,81 @@ class ResolveTests(unittest.TestCase):
              release('build-' + sha(2), '2026-11-22T00:00:00Z')],
             {'v1.0.3': sdk_manifest('1.0.3'), 'v1.0.10': sdk_manifest('1.0.10')})
         self.assertEqual(self.run_resolve(fixture, channel='stable')['tag'], 'v1.0.10')
+
+    def floored(self) -> tuple[Fixture, History]:
+        # Three green 1.0.6 builds; the devkit uses API that appeared at sha(2) without a version bump.
+        fixture: Fixture = Fixture(
+            [release('build-' + sha(1), '2026-11-20T00:00:00Z'), release('build-' + sha(2), '2026-11-21T00:00:00Z'),
+             release('build-' + sha(3), '2026-11-22T00:00:00Z')],
+            {'build-' + sha(number): sdk_manifest('1.0.6') for number in (1, 2, 3)})
+        return fixture, History([sha(1), sha(2), sha(3)])
+
+    def test_before_never_goes_below_the_revision_floor(self) -> None:
+        fixture: Fixture
+        history: History
+        fixture, history = self.floored()
+        floored: resolver.Pin = pin((1, 0, 6), sha(2))
+        # R-1 of sha(3) is sha(2), the floor itself.
+        self.assertEqual(self.run_resolve(fixture, the_pin=floored, before=sha(3),
+                                          ancestry=history.descends_from)['revision'], sha(2))
+        # Before sha(2) only sha(1) is green, and it predates the floor: nothing qualifies.
+        with self.assertRaises(resolver.NothingQualifies) as raised:
+            self.run_resolve(fixture, the_pin=floored, before=sha(2), ancestry=history.descends_from)
+        self.assertIn('predates the revision floor ' + sha(2)[:12], str(raised.exception))
+        # The cache proof's GUI.Forms rows drop the revision floor and still take sha(1).
+        self.assertEqual(self.run_resolve(fixture, the_pin=floored, before=sha(2), revision_floor=False,
+                                          ancestry=history.descends_from)['revision'], sha(1))
+
+    def test_every_selection_honours_the_revision_floor(self) -> None:
+        fixture: Fixture
+        history: History
+        fixture, history = self.floored()
+        floored: resolver.Pin = pin((1, 0, 6), sha(3))
+        self.assertEqual(self.run_resolve(fixture, the_pin=floored, ancestry=history.descends_from)['revision'],
+                         sha(3))
+        self.assertEqual(self.run_resolve(fixture, the_pin=floored, floor=True,
+                                          ancestry=history.descends_from)['revision'], sha(3))
+        # A cached build below the floor is passed over for the newest one at or above it.
+        self.assertEqual(self.run_resolve(fixture, the_pin=floored, cached=frozenset({sha(1)}),
+                                          ancestry=history.descends_from)['revision'], sha(3))
+        with self.assertRaises(resolver.NothingQualifies):
+            self.run_resolve(fixture, the_pin=floored, revision=sha(2), ancestry=history.descends_from)
+        record: dict[str, Any] = self.run_resolve(fixture, the_pin=floored, ancestry=history.descends_from)
+        self.assertEqual(record['minimum_revision'], sha(3))
+
+    def test_ancestry_is_asked_only_of_a_build_that_passed_its_manifest(self) -> None:
+        fixture: Fixture
+        history: History
+        fixture, history = self.floored()
+        fixture.manifests['build-' + sha(3)] = sdk_manifest('1.0.6', compiler='21.1.0')
+        record: dict[str, Any] = self.run_resolve(fixture, the_pin=pin((1, 0, 6), sha(1)),
+                                                  ancestry=history.descends_from)
+        self.assertEqual(record['revision'], sha(2))
+        self.assertEqual(history.compared, [sha(2)])
+
+    def test_without_a_revision_floor_ancestry_is_not_asked(self) -> None:
+        fixture: Fixture
+        history: History
+        fixture, history = self.floored()
+        self.assertEqual(self.run_resolve(fixture, the_pin=pin((1, 0, 6)), before=sha(2),
+                                          ancestry=history.descends_from)['revision'], sha(1))
+        self.assertEqual(history.compared, [])
+
+    def test_nothing_qualifying_exits_3_and_other_refusals_exit_1(self) -> None:
+        devkit: Path = self.workspace / 'devkit.toml'
+        devkit.write_text('[gui_forms]\nrepository = "owner/gui_forms"\nmajor = 1\nminimum = "1.0.6"\n'
+                          'platforms = ["linux-x64", "macos-arm64"]\n', encoding='utf-8')
+        fixture: Fixture
+        history: History
+        fixture, history = self.floored()
+        patched: Any = unittest.mock.patch.object(resolver, 'resolve', functools.partial(
+            resolver.resolve, releases=fixture.list, manifest_reader=fixture.manifest))
+        patched.start()
+        self.addCleanup(patched.stop)
+        arguments: list[str] = ['resolve', '--devkit', str(devkit), '--workspace', str(self.workspace), '--dry-run']
+        self.assertEqual(resolver.main(arguments + ['--before', sha(1)]), resolver.NOTHING_QUALIFIES_EXIT)
+        self.assertEqual(resolver.main(arguments + ['--before', 'f' * 40]), 1)
+        self.assertEqual(resolver.main(arguments + ['--before', sha(2)]), 0)
 
     def test_the_record_is_written_under_ci(self) -> None:
         fixture: Fixture = Fixture([release('build-' + sha(1), '2026-11-20T00:00:00Z')],
