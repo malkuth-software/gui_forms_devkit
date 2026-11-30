@@ -1,0 +1,4 @@
+# STXC E3 baseline: `new` not handed straight to an owner (tools/check_stxc_smells.py raw_new, GUI.Forms'
+# script; scope in scope.json). Verdicts as GUI.Forms': immortal, handoff, owner.
+# <path> | <key> | <verdict>; a TODO verdict still fails.
+programs/file_manager_demoboard/src/fixture_model.cpp | static const FixtureCatalogue* const catalogue = new const FixtureCatalogue(); | immortal: the fixture catalogue, a static never destroyed by design (house rule 1: process termination releases none of our state)

@@ -1,0 +1,2 @@
+# STXC E5 baseline: constructors callable with one argument and not explicit
+# (tools/check_stxc_smells.py implicit_ctor). None today. <path> | <key> | <verdict>; a TODO verdict still fails.

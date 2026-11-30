@@ -252,7 +252,8 @@ std::optional<WindowBackdropRequest> parse_backdrop_request(std::string_view tex
 
 std::shared_ptr<const Theme> compositor_lab_theme() {
     // ThemeDefinition is large; it is built on the heap.
-    const std::unique_ptr<ThemeDefinition> held(new ThemeDefinition(windows_professional_theme_definition()));
+    const std::unique_ptr<ThemeDefinition> held =
+        std::make_unique<ThemeDefinition>(windows_professional_theme_definition());
     ThemeDefinition& definition = *held;
     definition.id = "compositor-lab";
     set_ordinary_material(definition, ControlVisualRole::window, solid_material(paper));
