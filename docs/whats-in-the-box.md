@@ -85,13 +85,20 @@ prebuilt SDK. A new app holds:
 | Path | What |
 |---|---|
 | `src/`, `tests/` | a greeter form and its entry point, the form's test, and the interaction test, which holds hover and drag to no layout work |
-| `reference/` | the reference custom control, a retained control to copy when you write your own |
 | `CMakeLists.txt`, `build.py` | the build against the prebuilt SDK, with the build guard |
 | `devkit.toml` | the GUI.Forms pin (major and floor) and the checks' profile |
 | `harness.toml`, `harness.lock` | the project file the devkit's tools read, and the devkit commit the app uses |
 | `test_build.py` | the tests of `build.py` itself |
 | `AGENTS.md`, `CLAUDE.md` | the rules for building on GUI.Forms, for you and for any coding agent you work with |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md` | the licence you chose with `--license`, and GUI.Forms' notices |
+
+The reference custom control, GUI.Forms' `LinkPage`, is not copied into
+the app. It is the retained control to copy when you write your own, and
+the SDK installs its sources at
+`.sdk/gui-forms-sdk/share/GUIForms/reference/link_page/`
+(`GUIForms_REFERENCE_DIR` in CMake). The interaction test compiles it from
+there, and a configure against an SDK without it stops and says to resolve
+a newer build.
 
 `harness/templates/` also holds the in-house parts (agents, CI, notes and
 desk templates) that `harness/new_app.sh` uses for the in-house tier;
