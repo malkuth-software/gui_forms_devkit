@@ -22,8 +22,8 @@ Windows.) NAME is the app's name in snake case (paint_box); DIR defaults to
      through this devkit's devkit_build.py, with DevkitBuildGuard.cmake;
    - harness.toml: its project file, declaring no notes;
    - harness.lock: this devkit's repository and current commit;
-   - the reference control (reference/), the form's test and the
-     interaction tests;
+   - the form's test and the interaction tests, which compile the SDK's
+     reference control (GUIForms_REFERENCE_DIR);
    - LICENSE when --license names one (default none);
 3. clone this devkit checkout into DIR/.devkit at that commit (ignored by
    the app's .gitignore), so the first build needs no network for the

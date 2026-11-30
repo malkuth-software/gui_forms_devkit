@@ -227,8 +227,7 @@ class TemplateTests(unittest.TestCase):
         checker: str
         for checker in ('check_house_style.py', 'check_lifetime_rules.py', 'check_retained_mode.py'):
             completed: subprocess.CompletedProcess[str] = subprocess.run(
-                [sys.executable, '-B', str(harness_testing.HARNESS / checker), str(app / 'src'), str(app / 'tests'),
-                 str(app / 'reference')],
+                [sys.executable, '-B', str(harness_testing.HARNESS / checker), str(app / 'src'), str(app / 'tests')],
                 capture_output=True, text=True, check=False, timeout=120)
             self.assertEqual(completed.returncode, 0, checker + ': ' + completed.stdout + completed.stderr)
 

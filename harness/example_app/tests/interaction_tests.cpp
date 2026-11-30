@@ -4,10 +4,11 @@
 // Point them at the app's largest content as it grows.
 //
 // - The form: 100 pointer moves over the whole window lay out nothing.
-// - The reference control (reference/link_page.hpp) over 2,000 paragraphs:
-//   scrolled to the middle, 100 pointer moves lay out nothing and flow no
-//   text; scrolling flows nothing; a new width flows at most twice and a
-//   second layout at that width nothing; no layout diagnostic is recorded.
+// - The reference control (link_page.hpp, from the SDK's GUIForms_REFERENCE_DIR)
+//   over 2,000 paragraphs: scrolled to the middle, 100 pointer moves lay out
+//   nothing and flow no text; scrolling flows nothing; a new width flows at
+//   most twice and a second layout at that width nothing; no layout
+//   diagnostic is recorded.
 #include "greeter.hpp"
 #include "link_page.hpp"
 #include "sample_document.hpp"
