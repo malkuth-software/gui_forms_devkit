@@ -120,8 +120,9 @@ The GUI.Forms guide covers the API:
 - [Your first window](https://gui-forms.readthedocs.io/en/latest/user/first-window.html):
   a form document, the model it binds, a theme and an event handler.
 - [Custom controls](https://gui-forms.readthedocs.io/en/latest/user/custom-controls.html):
-  a retained control of your own; the app's `reference/` control is the
-  worked example to copy.
+  a retained control of your own. The worked example to copy is GUI.Forms'
+  `LinkPage`, whose sources the SDK installs at
+  `.sdk/gui-forms-sdk/share/GUIForms/reference/link_page/`.
 - [Mockups](https://gui-forms.readthedocs.io/en/latest/user/mockups.html):
   a form and a theme from files alone. The devkit's `gui-forms-mockup`
   shows them (see [What's in the box](whats-in-the-box.md#mockups-and-gui-forms-mockup)).
