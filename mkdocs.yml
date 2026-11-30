@@ -1,0 +1,14 @@
+site_name: gui_forms_devkit
+site_description: How to use the GUI.Forms devkit and what it provides
+repo_url: https://github.com/malkuth-software/gui_forms_devkit
+edit_uri: blob/main/docs/
+theme:
+  name: readthedocs
+nav:
+  - Home: index.md
+  - Installing: installing.md
+  - What's in the box: whats-in-the-box.md
+  - Using it with a product: using-with-a-product.md
+  - The lockstep and releases: lockstep-and-releases.md
+  - Troubleshooting: troubleshooting.md
+  - Reference: reference.md

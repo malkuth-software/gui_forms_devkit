@@ -13,3 +13,5 @@
 __pycache__/
 *.pyc
 .DS_Store
+# mkdocs build output (docs/, mkdocs.yml).
+/site/

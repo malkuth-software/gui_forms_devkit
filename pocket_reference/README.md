@@ -45,12 +45,15 @@ The program's MCP (`--mcp`) lists and opens them too: `interface_list` and
 ## Download
 
 Builds for macOS, Windows and Linux are attached to each
-[release](https://github.com/malkuth-software/pocket_reference/releases).
+[gui_forms_devkit release](https://github.com/malkuth-software/gui_forms_devkit/releases),
+beside the demonstration programs.
 
 ## Building
 
-Pocket Reference needs GUI.Forms 0.6 and LLVM 22. Either point CMake at an
-installed GUI.Forms SDK:
+In the devkit, Pocket Reference builds with everything else against the
+prebuilt SDK (the devkit's `README.md` and user guide, `../docs/`). On its
+own it needs GUI.Forms 1.0 or later in major 1 and LLVM 22. Either point
+CMake at an installed GUI.Forms SDK:
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=<sdk> \
