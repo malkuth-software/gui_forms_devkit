@@ -105,7 +105,7 @@ constexpr std::array catalogue{
                   gf::Size{1160.0, 760.0}, false, &gf::correspondence::make_correspondence},
     InterfaceSpec{"code-zoom", "Code Zoom", InterfaceGroup::views,
                   "A C++ source zoomed from a minimap to a few characters, with a font sandbox over every face the "
-                  "SDK ships.",
+                  "SDK ships and a sample text of your own.",
                   gf::Size{1060.0, 720.0}, false, &gf::code_zoom::make_code_zoom_sandbox},
 #endif
 };

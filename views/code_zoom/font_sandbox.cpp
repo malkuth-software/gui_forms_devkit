@@ -135,7 +135,8 @@ void FontSandbox::build() {
     (*bar_).dock = DockStyle::top;
     (*bar_).back_color = stxlib::Optional<Color>::of(bar_background);
     (*bar_).set_requested_bounds(Rect{0.0, 0.0, window_size.width, sandbox_bar_height});
-    const double row = (sandbox_bar_height - 26.0) / 2.0;
+    const double row = 9.0;
+    const double second_row = row + 26.0 + 6.0;
     add_at(*bar_, bar_label("code-zoom.fonts.family.caption", "Font"), Rect{bar_padding, row + 4.0, 40.0, 20.0});
     family_ = make_control<ComboBox>(StableId("code-zoom.fonts.family"));
     (*family_).accessible_name = "Font family";
@@ -153,9 +154,15 @@ void FontSandbox::build() {
     (*size_).increment = 1.0;
     (*size_).value = base_font_size;
     add_at(*bar_, size_, Rect{bar_padding + 460.0, row, 70.0, 26.0});
+    add_at(*bar_, bar_label("code-zoom.fonts.sample.caption", "Sample"), Rect{bar_padding + 542.0, row + 4.0, 56.0, 20.0});
+    sample_ = make_control<TextBox>(StableId("code-zoom.fonts.sample"));
+    (*sample_).accessible_name = "Sample text";
+    (*sample_).placeholder_text = "Type to read your own text; empty shows this file";
+    (*sample_).anchor = AnchorStyles::top | AnchorStyles::left | AnchorStyles::right;
+    add_at(*bar_, sample_, Rect{bar_padding + 600.0, row, window_size.width - 600.0 - 2.0 * bar_padding, 26.0});
     notice_ = bar_label("code-zoom.fonts.notice", "");
     (*notice_).anchor = AnchorStyles::top | AnchorStyles::left | AnchorStyles::right;
-    add_at(*bar_, notice_, Rect{bar_padding + 542.0, row - 2.0, window_size.width - 560.0, 30.0});
+    add_at(*bar_, notice_, Rect{bar_padding, second_row, window_size.width - 2.0 * bar_padding, 22.0});
     // Dock order: the last child added docks first, so the fill goes in
     // first and the bar after it.
     add_child(sheet_);
@@ -179,6 +186,7 @@ void FontSandbox::build() {
     on((*family_).selected_index_changed(), *this, &FontSandbox::on_family_changed);
     on((*face_).selected_index_changed(), *this, &FontSandbox::on_face_changed);
     on((*size_).value_changed(), *this, &FontSandbox::on_size_changed);
+    on((*sample_).text_changed(), *this, &FontSandbox::on_sample_changed);
     apply();
 }
 
@@ -242,6 +250,20 @@ void FontSandbox::on_size_changed(double size) {
     static_cast<void>(size);
     if (filling_) return;
     apply();
+}
+
+// An edit of the sample: the sheet takes it (one load, its extent given to
+// the zoom model once); an empty box gives the sheet the source back, and
+// edits that leave it empty load nothing. A sample past the sheet's limit
+// leaves the sheet as it was.
+void FontSandbox::on_sample_changed(const std::string& text) {
+    if (text.empty()) {
+        if (!showing_sample_) return;
+        showing_sample_ = false;
+        static_cast<void>((*sheet_).load_source(embedded_source_name(), embedded_source_text()));
+        return;
+    }
+    if ((*sheet_).load_source(sample_source_name, text)) showing_sample_ = true;
 }
 
 // The chosen family's faces into the Face picker, its regular face (the
