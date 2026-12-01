@@ -222,6 +222,19 @@ view shows one of this repository's files
 (`GUI_FORMS_DEVKIT_CODE_ZOOM_SOURCE`, default `views/code_zoom/code_sheet.cpp`)
 where GUI.Forms showed one of its own.
 
+### Cross builds
+
+A cross build (Windows x64 configured on a Mac, for example) cannot run the
+programs it compiles. The build runs three kinds of program while it builds:
+the SDK's form compiler (Pocket Reference's forms), `pocket-reference-figures`
+and `pocket-reference-pack`. A cross build takes each from a native build of
+the same commits instead. Set `GUI_FORMS_HOST_TOOLS_DIR` to the devkit's
+native build tree. Every native configure writes
+`<build>/gui_forms_host_tools.cmake`, which names the native SDK's form
+compiler and the two tools. The mechanism is the SDK's
+`GUIFormsHostTools.cmake` (gui_forms `cmake/HostTools.cmake`). A tool the
+build needs and that folder lacks stops the configure.
+
 ## Local commands
 
 Anyone can run these from a devkit checkout; none needs in-house access.
