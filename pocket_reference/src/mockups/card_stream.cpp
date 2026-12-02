@@ -461,6 +461,8 @@ class CardStream final : public gf::Panel, public FrameStep {
 
         gf::on((*scroll_).checked_changed(), *this, &CardStream::on_scroll);
         gf::on((*depth_).value_changed(), *this, &CardStream::on_depth);
+        // The content is given at construction (see market_board.cpp).
+        (*host_).set_content(std::make_unique<SpeedContent>(MakeStream{stats_}, slot_), true);
         (*meter_).set_host(host_);
         (*meter_).set_step(this);
     }
@@ -468,7 +470,6 @@ class CardStream final : public gf::Panel, public FrameStep {
     // The meter's step on the window's thread: the statistics line, at most
     // twice a second, from the stream's counters.
     void step(double seconds) override {
-        start_content();
         statistics_clock_ += seconds;
         if (statistics_clock_ < statistics_interval)
             return;
@@ -495,14 +496,6 @@ class CardStream final : public gf::Panel, public FrameStep {
     }
 
   private:
-    // The sub-surface's content, given once the window is on screen (see
-    // tile_sweep.cpp: the framebuffer arrives only with the host's painter).
-    void start_content() {
-        if (content_started_)
-            return;
-        content_started_ = true;
-        (*host_).set_content(std::make_unique<SpeedContent>(MakeStream{stats_}, slot_), true);
-    }
     void send(std::uint32_t kind, double value) { post_stage_command((*host_).dispatcher(), slot_, kind, value); }
     void on_scroll(bool checked) { send(stream_scroll, checked ? 1.0 : 0.0); }
     void on_depth(double value) { send(stream_depth, value); }
@@ -515,7 +508,6 @@ class CardStream final : public gf::Panel, public FrameStep {
     std::shared_ptr<StreamStats> stats_ = std::make_shared<StreamStats>();
     std::shared_ptr<StageSlot> slot_ = std::make_shared<StageSlot>();
     double statistics_clock_{};
-    bool content_started_{};
 };
 
 } // namespace

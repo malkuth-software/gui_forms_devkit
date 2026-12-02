@@ -535,15 +535,20 @@ class Board final : public SpeedStage {
 };
 
 // Makes the board on the sub-surface's thread.
+// Makes the board on the sub-surface's thread, stepping at `rate`, the
+// rate the toolbar starts at.
 struct MakeBoard final {
+    double rate{market_default_rate};
     std::shared_ptr<SpeedStage> operator()() const {
-        return gf::make_control<Board>(gf::StableId("market.board"));
+        std::shared_ptr<Board> board = gf::make_control<Board>(gf::StableId("market.board"));
+        (*board).set_rate(rate);
+        return board;
     }
 };
 
 // The window's side: the frame meter, and the host the board's sub-surface
 // is composed into.
-class MarketBoard final : public gf::Panel, public FrameStep {
+class MarketBoard final : public gf::Panel {
   public:
     explicit MarketBoard(gf::StableId stable_id) : gf::Panel(std::move(stable_id)) {}
 
@@ -575,28 +580,12 @@ class MarketBoard final : public gf::Panel, public FrameStep {
         host_ = gf::make_control<gf::SubSurfaceHost>(gf::StableId("market.live"));
         (*host_).anchor = anchor_all;
         add_at(*this, host_, gf::Rect{0.0, top, width, height - top});
+        // The content is given here, at construction: the sub-surface starts
+        // when the host is arranged in a window, and its framebuffer arrives
+        // when the window's painter is attached (SubSurfaceHost).
+        (*host_).set_content(std::make_unique<SpeedContent>(MakeBoard{(*rate_).value.read()}, slot_), true);
         gf::on((*rate_).value_changed(), *this, &MarketBoard::on_rate);
         (*meter_).set_host(host_);
-        (*meter_).set_step(this);
-    }
-
-    // The sub-surface's content, given on the meter's first step, once the
-    // window is on screen (see tile_sweep.cpp: the framebuffer arrives only
-    // with the host's painter), with the rate the toolbar shows.
-    void step(double seconds) override {
-        static_cast<void>(seconds);
-        if (content_started_)
-            return;
-        content_started_ = true;
-        (*host_).set_content(std::make_unique<SpeedContent>(MakeBoard{}, slot_), true);
-        post_stage_command((*host_).dispatcher(), slot_, market_rate, (*rate_).value.read());
-    }
-
-  protected:
-    void on_dispose() noexcept override {
-        if (meter_)
-            (*meter_).set_step(nullptr);
-        gf::Panel::on_dispose();
     }
 
   private:
@@ -606,7 +595,6 @@ class MarketBoard final : public gf::Panel, public FrameStep {
     std::shared_ptr<gf::NumericUpDown> rate_{};
     std::shared_ptr<gf::SubSurfaceHost> host_{};
     std::shared_ptr<StageSlot> slot_ = std::make_shared<StageSlot>();
-    bool content_started_{};
 };
 
 } // namespace

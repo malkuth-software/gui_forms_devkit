@@ -27,6 +27,26 @@ constexpr double longest_step = 0.1;
 // The marker crosses the bar in this many seconds.
 constexpr double sweep_period = 2.0;
 constexpr double sweep_marker = 0.095;
+// The strip's text: its margin at each side, the gap after the title, and
+// the least gap between the rate and the cost.
+constexpr double text_margin = 18.0;
+constexpr double title_gap = 28.0;
+constexpr double cost_gap = 24.0;
+constexpr std::string_view ellipsis = "\u2026";
+
+gf::FontSpec title_font() { return drawn_font(gf::FontRole::control, 30.0, 700); }
+gf::FontSpec cost_font() { return drawn_font(gf::FontRole::control, 14.0, 600); }
+
+// `text` without its last code point (UTF-8).
+std::string_view drop_last_code_point(std::string_view text) {
+    std::size_t end = text.size();
+    while (end > 0U) {
+        --end;
+        if ((static_cast<unsigned char>(text[end]) & 0xC0U) != 0x80U)
+            break;
+    }
+    return text.substr(0U, end);
+}
 
 } // namespace
 
@@ -42,6 +62,7 @@ void FrameMeter::set_running(bool running) {
         start_clock();
     else
         timer_.stop();
+    lay_out_readings();
     invalidate(gf::Dirty::paint);
 }
 
@@ -103,6 +124,7 @@ gf::AnimationTickResult FrameMeter::tick(gf::FrameTime now) {
         frames_in_window_ = 0U;
         window_start_ = now;
         read_frame_cost();
+        lay_out_readings();
         // The readings changed: the whole strip.
         invalidate(gf::Dirty::paint);
     } else {
@@ -132,7 +154,10 @@ void FrameMeter::read_frame_cost() {
     }
     if (frames == 0U)
         return;
-    const double milliseconds = static_cast<double>(nanoseconds) / static_cast<double>(frames) / 1.0e6;
+    show_frame_cost(static_cast<double>(nanoseconds) / static_cast<double>(frames) / 1.0e6);
+}
+
+void FrameMeter::show_frame_cost(double milliseconds) {
     std::array<char, 96> text{};
     if (milliseconds > 0.0)
         std::snprintf(text.data(), text.size(), "window frame %.2f ms  \u00b7  room for %.0f fps", milliseconds,
@@ -140,6 +165,71 @@ void FrameMeter::read_frame_cost() {
     else
         std::snprintf(text.data(), text.size(), "frame under 0.01 ms");
     cost_text_ = text.data();
+    std::array<char, 32> brief{};
+    if (milliseconds > 0.0)
+        std::snprintf(brief.data(), brief.size(), "%.2f ms", milliseconds);
+    else
+        std::snprintf(brief.data(), brief.size(), "<0.01 ms");
+    cost_short_ = brief.data();
+    lay_out_readings();
+}
+
+FrameMeter::ReadingSpans FrameMeter::reading_spans() const noexcept {
+    ReadingSpans spans{};
+    const gf::Rect bounds = client_rectangle();
+    spans.title_right = bounds.x + text_margin + readings_.title_width;
+    spans.title_elided = readings_.title != title_;
+    spans.rate_left = readings_.rate_x;
+    spans.rate_right = readings_.rate_x + readings_.rate_width;
+    spans.cost_shown = readings_.cost != CostForm::none;
+    spans.cost_brief = readings_.cost == CostForm::brief;
+    spans.cost_left = readings_.cost_x;
+    spans.cost_right = readings_.cost_x + (spans.cost_shown ? readings_.cost_width : 0.0);
+    return spans;
+}
+
+void FrameMeter::on_layout() {
+    gf::Control::on_layout();
+    lay_out_readings();
+}
+
+void FrameMeter::lay_out_readings() {
+    const gf::Rect bounds = client_rectangle();
+    const std::string_view rate = running_ ? std::string_view(rate_text_) : std::string_view("paused");
+    const double rate_width = measure_text_extent_utf8(rate, title_font()).logical_size.width;
+    const double right = bounds.x + bounds.width - text_margin;
+    // The title: whole when it fits before the rate, else elided, else left
+    // out (the rate then starts at the margin).
+    std::string_view title = title_;
+    std::string shown(title);
+    double title_width = measure_text_extent_utf8(shown, title_font()).logical_size.width;
+    while (!shown.empty() && bounds.x + text_margin + title_width + title_gap + rate_width > right) {
+        title = drop_last_code_point(title);
+        shown = title.empty() ? std::string() : std::string(title) + std::string(ellipsis);
+        title_width = shown.empty() ? 0.0 : measure_text_extent_utf8(shown, title_font()).logical_size.width;
+    }
+    readings_.title = std::move(shown);
+    readings_.title_width = readings_.title.empty() ? 0.0 : title_width;
+    readings_.rate_width = rate_width;
+    readings_.rate_x = bounds.x + text_margin + (readings_.title.empty() ? 0.0 : title_width + title_gap);
+    // The cost: whole, short, or left out, whichever fits after the rate.
+    const double free_left = readings_.rate_x + rate_width + cost_gap;
+    readings_.cost = CostForm::none;
+    readings_.cost_x = right;
+    readings_.cost_width = 0.0;
+    const std::array<std::pair<CostForm, const std::string *>, 2> forms{
+        {{CostForm::whole, &cost_text_}, {CostForm::brief, &cost_short_}}};
+    for (const std::pair<CostForm, const std::string *> &form : forms) {
+        if ((*form.second).empty())
+            continue;
+        const double width = measure_text_extent_utf8(*form.second, cost_font()).logical_size.width;
+        if (right - width >= free_left) {
+            readings_.cost = form.first;
+            readings_.cost_x = right - width;
+            readings_.cost_width = width;
+            break;
+        }
+    }
 }
 
 void FrameMeter::on_paint(gf::Painter &painter, gf::Rect local_damage) {
@@ -149,19 +239,16 @@ void FrameMeter::on_paint(gf::Painter &painter, gf::Rect local_damage) {
     const gf::Rect bounds = client_rectangle();
     painter.fill_rect(bounds, speed::panel);
 
-    const gf::FontSpec title_font = drawn_font(gf::FontRole::control, 30.0, 700);
-    painter.draw_text_utf8(gf::Point{bounds.x + 18.0, bounds.y + 38.0}, title_, title_font, speed::ink_strong);
-    const double title_width = painter.measure_text_utf8(title_, title_font).width;
+    // The readings where lay_out_readings placed them: nothing is measured
+    // here.
+    if (!readings_.title.empty())
+        painter.draw_text_utf8(gf::Point{bounds.x + text_margin, bounds.y + 38.0}, readings_.title, title_font(),
+                               speed::ink_strong);
     const std::string_view rate = running_ ? std::string_view(rate_text_) : std::string_view("paused");
-    painter.draw_text_utf8(gf::Point{bounds.x + 18.0 + title_width + 28.0, bounds.y + 38.0}, rate, title_font,
-                           speed::ink_strong);
-
-    // The frame cost, at the right.
-    if (!cost_text_.empty()) {
-        const gf::FontSpec cost_font = drawn_font(gf::FontRole::control, 14.0, 600);
-        const double cost_width = painter.measure_text_utf8(cost_text_, cost_font).width;
-        painter.draw_text_utf8(gf::Point{bounds.x + bounds.width - 18.0 - cost_width, bounds.y + 34.0}, cost_text_,
-                               cost_font, speed::ink_soft);
+    painter.draw_text_utf8(gf::Point{readings_.rate_x, bounds.y + 38.0}, rate, title_font(), speed::ink_strong);
+    if (readings_.cost != CostForm::none) {
+        const std::string &cost = readings_.cost == CostForm::whole ? cost_text_ : cost_short_;
+        painter.draw_text_utf8(gf::Point{readings_.cost_x, bounds.y + 34.0}, cost, cost_font(), speed::ink_soft);
     }
 
     // The bar: a track the width of the strip, the marker moving along it.
