@@ -118,6 +118,13 @@ showcase views. `pocket_reference/README.md` describes its command line
 (`--list-interfaces`, `--interface=<id>`, `--screenshots <dir>`) and its MCP
 tools.
 
+Its three speed mockups (`market-board`, `card-stream` and `tile-sweep`, in
+`pocket_reference/src/mockups/`) are worked examples of animation and live
+content: each runs its moving part on a threaded sub-surface, steps on the
+sub-surface's own UI timer and damages only what changed. GUI.Forms'
+[Animation and live content](https://gui-forms.readthedocs.io/en/latest/user/animation-and-live-content.html)
+page explains the patterns.
+
 ## The demonstrator programs
 
 `programs/CMakeLists.txt` builds each program from a host main
