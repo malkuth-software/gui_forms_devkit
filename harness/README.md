@@ -53,6 +53,16 @@ path-for-path copy.
   other change (libclang-cpp22-dev in gui_forms.toml) is GUI.Forms' Linux
   exception-graph job only, so it is not copied.
 
+- Resynced from template_harness 5bfc229 (2026-12-02):
+  `harness/windows_toolchain.py`, `harness/restore_local.py` and their tests,
+  path for path: every extraction, fresh or reused, is made ready
+  (`ready_extraction`): programs in clang64/bin with more than one link
+  separated, compiler-driver pairs checked to be separate files or refused,
+  and the extraction version recorded in `.toolchain/<digest>/extraction.json`,
+  so a toolchain an older harness extracted with hard links is repaired before
+  use. The workflow step 5bfc229 adds to template_harness's bootstrap proof is
+  not copied (the devkit has no bootstrap proof).
+
 ## What is kept
 
 | Kept | Why |
