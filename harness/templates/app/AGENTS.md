@@ -35,14 +35,21 @@ Follow house style, and remember that GUI.Forms and the programs built on it
 are retained mode. Keep immediate-mode paradigms to the situations where
 their use is obvious and sensible, such as games that must update
 constantly. Most programs should never use immediate-mode principles, and
-should follow the behaviour of the reference application code in
-`reference/` (`LinkPage`, with its checks in `tests/interaction_tests.cpp`).
+should follow the behaviour of the reference application code, GUI.Forms'
+`LinkPage`: the SDK installs its sources at
+`.sdk/gui-forms-sdk/share/GUIForms/reference/link_page/`, and
+`tests/interaction_tests.cpp` holds its checks.
 
 - **Search first.** Before writing a control, look for one that already does
   the job: the GUI.Forms guide's control pages and API reference, and
   `include/gui_forms/controls/` in the SDK.
 - **The guide:** GUI.Forms `docs/user/custom-controls.md` ("Custom
   controls").
+- **Animation and live content:** GUI.Forms `docs/user/animation-and-live-content.md`
+  ("Animation and live content") says when to use an `AnimationTimer`, a
+  `SubSurfaceHost` or a raw `LiveSurface`, and how. Worked examples: the
+  devkit's Pocket Reference speed mockups, `pocket_reference/src/mockups/`
+  (`speed_stage.hpp` is the smallest sub-surface pattern).
 
 ## Checkpoint workflow
 

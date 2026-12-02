@@ -7,8 +7,9 @@ revision:
 
     python3 -B harness/harness/resolve_gui_forms.py resolve [--devkit FILE] [--workspace DIR]
             [--channel main|stable] [--revision SHA | --before SHA | --floor | --cached]
-            [--ignore-revision-floor] [--devkit-repository R] [--dry-run]
+            [--ignore-revision-floor] [--or-run] [--devkit-repository R] [--dry-run]
     python3 -B harness/harness/resolve_gui_forms.py fetch --platform P [--workspace DIR] [--dry-run]
+    python3 -B harness/harness/resolve_gui_forms.py ref --ref REF [--devkit FILE]
 
 resolve
     Lists the repository's releases and takes the first candidate:
@@ -53,6 +54,23 @@ resolve
     Every devkit artifact copies it into its own manifest, so a devkit build
     always says which GUI.Forms it was built on.
 
+    --or-run (with --revision, a full commit): when that commit has no green
+    build, which is so for a pull request's head (GUI.Forms publishes
+    `build-<sha>` only from main), take each platform's SDK from the CI run
+    of that head instead: the newest run whose head is the commit and which
+    still holds the artifact gui-forms-test-cache-<platform> (native-platform.yml
+    uploads it, 30 days). The record then has "source": "runs" and, per
+    platform, the run, the artifact id and the artifact's SHA-256; its version
+    is filled by fetch from the test cache's manifest. A pull request run
+    builds the pull request merged into its base, so that SDK is the merge,
+    not the bare head; the head names it. No floor is checked: the devkit's
+    gui-forms-head.yml builds this for comparisons, never for a release.
+
+ref
+    Prints the full commit a GUI.Forms ref names: a pull request (`504` or
+    `#504`, its head), a branch, a tag, or a commit (gui-forms-head.yml's
+    input).
+
 fetch
     Restores the resolved build's C++ runtime for the platform when it
     publishes one (gui-forms-runtime-<platform>.tar.gz, extracted into the
@@ -66,6 +84,10 @@ fetch
     a header it reads changed. The revision lives in
     .sdk/gui-forms-sdk/devkit-sdk.json (the build guard reads it), not in
     the path. An SDK already unpacked from the same archive is kept.
+    For a record of "source": "runs" it downloads the run's artifact (through
+    gh, which the runners have), checks it against the listed SHA-256 and
+    the archive's .sha256 beside it, and unpacks only the test cache's
+    prefix/ (the SDK installed from that tree) at the same fixed path.
 
 The SDK manifest asset (published by GUI.Forms beside the SDK archives):
 
@@ -96,7 +118,8 @@ import sys
 import tarfile
 import tomllib
 import urllib.request
-from typing import Any, BinaryIO, Callable
+import zipfile
+from typing import IO, Any, BinaryIO, Callable
 
 HARNESS: Path = Path(__file__).resolve().parent
 DEVKIT_ROOT: Path = HARNESS.parent.parent
@@ -110,6 +133,16 @@ RUNTIME_RECORD: str = '.ci/gui_forms-runtime.json'
 SDK_ASSET: str = 'gui-forms-sdk-{platform}.tar.gz'
 CACHE_ASSET: str = 'gui-forms-cache-{platform}.tar.gz'
 MANIFEST_ASSET: str = 'gui-forms-sdk-manifest.json'
+# A GUI.Forms CI run's test cache (gui_forms tools/test_cache.py, uploaded by
+# native-platform.yml): the zip holds the archive and its .sha256; the archive
+# holds TEST_CACHE_ROOT/manifest.json and TEST_CACHE_ROOT/prefix/, the SDK.
+TEST_CACHE_ARTIFACT: str = 'gui-forms-test-cache-{platform}'
+TEST_CACHE_ARCHIVE: str = 'gui_forms_test_cache-{platform}.tar.gz'
+TEST_CACHE_ROOT: str = 'gui_forms_test_cache'
+RUNS_SOURCE: str = 'runs'
+RUNS_LISTED: int = 30
+PULL_REF: re.Pattern[str] = re.compile(r'#?([0-9]+)')
+REF_TEXT: re.Pattern[str] = re.compile(r'[A-Za-z0-9._/-]+')
 # Optional: the C++ runtime the build linked (macOS and Linux), restored so a
 # consumer need not build it (restore_local.py runtime verifies it, and builds
 # one only when none verifies).
@@ -283,6 +316,96 @@ def read_json_asset(repository: str, tag: str, name: str, directory: Path) -> di
     path: Path = download_asset(repository, tag, name, directory)
     value: Any = json.loads(path.read_text(encoding='utf-8'))
     record: dict[str, Any] = value if isinstance(value, dict) else {}
+    return record
+
+
+def resolve_ref(repository: str, ref: str, api: Callable[[str], Any] = gh_json) -> str:
+    """The full commit ref names: a pull request number (its head), a full commit, or a branch, tag or short
+    commit (GitHub's commit of that name)."""
+    text: str = ref.strip()
+    pull: re.Match[str] | None = PULL_REF.fullmatch(text)
+    head: Any
+    if pull is not None:
+        value: Any = api('repos/' + repository + '/pulls/' + pull.group(1))
+        head = value.get('head', {}).get('sha', '') if isinstance(value, dict) else ''
+    elif FULL_SHA.fullmatch(text.lower()):
+        head = text.lower()
+    elif REF_TEXT.fullmatch(text) and '..' not in text and not text.startswith('/'):
+        named: Any = api('repos/' + repository + '/commits/' + text)
+        head = named.get('sha', '') if isinstance(named, dict) else ''
+    else:
+        raise ResolveError('Not a GUI.Forms pull request, branch, tag or commit: ' + repr(ref))
+    if not isinstance(head, str) or not FULL_SHA.fullmatch(head):
+        raise ResolveError(repr(ref) + ' names no commit in ' + repository)
+    return head
+
+
+def list_runs(repository: str, revision: str) -> list[dict[str, Any]]:
+    """The newest workflow runs of repository whose head is revision."""
+    listed: Any = gh_json('repos/' + repository + '/actions/runs?head_sha=' + revision + '&per_page='
+                          + str(RUNS_LISTED))
+    runs: Any = listed.get('workflow_runs', []) if isinstance(listed, dict) else []
+    return [run for run in runs if isinstance(run, dict)]
+
+
+def list_artifacts(repository: str, run: str) -> list[dict[str, Any]]:
+    listed: Any = gh_json('repos/' + repository + '/actions/runs/' + run + '/artifacts?per_page=100')
+    artifacts: Any = listed.get('artifacts', []) if isinstance(listed, dict) else []
+    return [artifact for artifact in artifacts if isinstance(artifact, dict)]
+
+
+def download_artifact(repository: str, artifact: str, name: str, directory: Path) -> Path:
+    """Downloads one workflow artifact's zip into directory through gh (the artifact endpoint needs a token and
+    redirects to storage that refuses one); returns its path."""
+    if shutil.which('gh') is None:
+        raise ResolveError('Downloading the artifact ' + name + ' needs gh (with GH_TOKEN)')
+    directory.mkdir(parents=True, exist_ok=True)
+    path: Path = directory / (name + '.zip')
+    stream: BinaryIO
+    with path.open('wb') as stream:
+        completed: subprocess.CompletedProcess[bytes] = subprocess.run(
+            ['gh', 'api', 'repos/' + repository + '/actions/artifacts/' + artifact + '/zip'], stdout=stream,
+            stderr=subprocess.PIPE, check=False)
+    if completed.returncode != 0:
+        raise ResolveError('downloading the artifact ' + name + ' (' + artifact + ') of ' + repository + ' failed: '
+                           + completed.stderr.decode('utf-8', 'replace').strip())
+    return path
+
+
+def resolve_run(pin: Pin, revision: str, runs: Callable[[str, str], list[dict[str, Any]]] = list_runs,
+                artifacts: Callable[[str, str], list[dict[str, Any]]] = list_artifacts) -> dict[str, Any]:
+    """The record of revision's SDKs from its CI runs' test caches: per platform, the newest run whose head is
+    revision and which still holds that platform's artifact; raises NothingQualifies when no run holds one."""
+    listed: list[dict[str, Any]] = [run for run in runs(pin.repository, revision)
+                                    if run.get('head_sha') == revision and str(run.get('id', '')).isdigit()]
+    listed.sort(key=lambda run: int(run['id']), reverse=True)
+    assets: dict[str, dict[str, dict[str, str]]] = {}
+    run: dict[str, Any]
+    for run in listed:
+        missing: list[str] = [platform for platform in pin.platforms if platform not in assets]
+        if not missing:
+            break
+        held: dict[str, dict[str, Any]] = {str(artifact.get('name', '')): artifact
+                                            for artifact in artifacts(pin.repository, str(run['id']))
+                                            if not artifact.get('expired')}
+        platform: str
+        for platform in missing:
+            artifact: dict[str, Any] | None = held.get(TEST_CACHE_ARTIFACT.format(platform=platform))
+            if artifact is not None:
+                assets[platform] = {'sdk': {'name': str(artifact['name']), 'sha256': asset_digest(artifact),
+                                            'run': str(run['id']), 'artifact': str(artifact.get('id', ''))}}
+    if not assets:
+        raise NothingQualifies('No CI run of ' + revision[:12] + ' in ' + pin.repository + ' holds a test cache ('
+                               + TEST_CACHE_ARTIFACT.format(platform='<platform>') + ')')
+    absent: list[str] = [platform for platform in pin.platforms if platform not in assets]
+    if absent:
+        print('No CI run of ' + revision[:12] + ' holds the test cache of ' + ', '.join(absent)
+              + '; those platforms cannot build it', flush=True)
+    record: dict[str, Any] = {'schema': 1, 'repository': pin.repository, 'channel': pin.channel,
+                              'source': RUNS_SOURCE, 'tag': 'runs-' + revision[:12], 'revision': revision,
+                              'version': '', 'major': pin.major, 'minimum': version_text(pin.minimum),
+                              'minimum_revision': pin.minimum_revision,
+                              'manifest': {'revision': revision, 'platforms': {}}, 'assets': assets}
     return record
 
 
@@ -482,9 +605,7 @@ def unpack_sdk(archive: Path, destination: Path) -> None:
     destination first, so a failed unpack leaves the previous SDK in place.
     """
     staging: Path = destination.with_name(destination.name + '.new')
-    previous: Path = destination.with_name(destination.name + '.old')
     shutil.rmtree(staging, ignore_errors=True)
-    shutil.rmtree(previous, ignore_errors=True)
     payload: tarfile.TarFile
     with tarfile.open(archive, 'r:*') as payload:
         members: list[tarfile.TarInfo] = payload.getmembers()
@@ -502,10 +623,103 @@ def unpack_sdk(archive: Path, destination: Path) -> None:
                     continue
                 member.name = PurePosixPath(*parts).as_posix()
             payload.extract(member, staging, filter='data')
+    replace_directory(staging, destination)
+
+
+def replace_directory(staging: Path, destination: Path) -> None:
+    """Moves staging to destination, replacing what was there."""
+    previous: Path = destination.with_name(destination.name + '.old')
+    shutil.rmtree(previous, ignore_errors=True)
     if destination.exists():
         destination.rename(previous)
     staging.rename(destination)
     shutil.rmtree(previous, ignore_errors=True)
+
+
+class HashingReader:
+    """A read-only stream that hashes what passes through it."""
+
+    def __init__(self, stream: IO[bytes]) -> None:
+        self.stream: IO[bytes] = stream
+        self.digest: Any = hashlib.sha256()
+
+    def read(self, size: int = -1) -> bytes:
+        data: bytes = self.stream.read(size)
+        self.digest.update(data)
+        return data
+
+    def drain(self) -> str:
+        """Reads the rest; returns the hex digest of everything."""
+        while self.read(1 << 20):
+            pass
+        return str(self.digest.hexdigest())
+
+
+def checked_name(name: str) -> PurePosixPath:
+    path: PurePosixPath = PurePosixPath(name)
+    if not path.parts or path.is_absolute() or '..' in path.parts:
+        raise ResolveError('Unexpected test cache archive member: ' + name)
+    return path
+
+
+def unpack_test_cache(bundle_path: Path, platform: str, destination: Path) -> dict[str, Any]:
+    """Unpacks the prefix/ of a test cache artifact's archive at destination, replacing what was there; returns
+    the archive's manifest.
+
+    The archive is checked against the .sha256 beside it in the zip and its
+    manifest must name platform; on any refusal the previous SDK stays.
+    """
+    archive_name: str = TEST_CACHE_ARCHIVE.format(platform=platform)
+    staging: Path = destination.with_name(destination.name + '.new')
+    shutil.rmtree(staging, ignore_errors=True)
+    staging.mkdir(parents=True)
+    manifest: dict[str, Any] = {}
+    try:
+        bundle: zipfile.ZipFile
+        with zipfile.ZipFile(bundle_path) as bundle:
+            names: list[str] = bundle.namelist()
+            if archive_name not in names:
+                raise ResolveError(bundle_path.name + ' holds no ' + archive_name + ' (it holds '
+                                   + ', '.join(names[:5]) + ')')
+            expected: str = ''
+            if archive_name + '.sha256' in names:
+                expected = bundle.read(archive_name + '.sha256').decode('utf-8').split()[0]
+            raw: IO[bytes]
+            with bundle.open(archive_name) as raw:
+                hashing: HashingReader = HashingReader(raw)
+                payload: tarfile.TarFile
+                with tarfile.open(fileobj=hashing, mode='r|gz') as payload:
+                    member: tarfile.TarInfo
+                    for member in payload:
+                        parts: tuple[str, ...] = checked_name(member.name).parts
+                        if parts[0] != TEST_CACHE_ROOT:
+                            continue
+                        if parts[1:] == ('manifest.json',) and member.isfile():
+                            content: IO[bytes] | None = payload.extractfile(member)
+                            value: Any = json.loads(content.read().decode('utf-8')) if content else {}
+                            manifest = value if isinstance(value, dict) else {}
+                        elif len(parts) > 2 and parts[1] == 'prefix':
+                            member.name = PurePosixPath(*parts[2:]).as_posix()
+                            if member.islnk():
+                                linked: tuple[str, ...] = checked_name(member.linkname).parts
+                                if linked[:2] != (TEST_CACHE_ROOT, 'prefix') or len(linked) < 3:
+                                    raise ResolveError('A hard link outside the prefix: ' + member.linkname)
+                                member.linkname = PurePosixPath(*linked[2:]).as_posix()
+                            payload.extract(member, staging, filter='data')
+                digest: str = hashing.drain()
+        if expected and digest != expected:
+            raise ResolveError(archive_name + ' does not match the SHA-256 beside it')
+        if not manifest:
+            raise ResolveError(archive_name + ' has no ' + TEST_CACHE_ROOT + '/manifest.json')
+        if manifest.get('platform') != platform:
+            raise ResolveError(archive_name + ' was packed for ' + str(manifest.get('platform')) + ', not ' + platform)
+        if not any(staging.iterdir()):
+            raise ResolveError(archive_name + ' has no ' + TEST_CACHE_ROOT + '/prefix/')
+    except (ResolveError, OSError, tarfile.TarError, zipfile.BadZipFile, ValueError):
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+    replace_directory(staging, destination)
+    return manifest
 
 
 def extract_into(archive: Path, workspace: Path) -> None:
@@ -544,14 +758,55 @@ def fetch_runtime(workspace: Path, record: dict[str, Any], runtime: dict[str, st
           flush=True)
 
 
+def fetch_test_cache(workspace: Path, record: dict[str, Any], platform: str, sdk: dict[str, str], dry_run: bool,
+                     downloader: Callable[[str, str, str, Path], Path]) -> Path:
+    """Unpacks a CI run's test cache SDK (a record of source "runs") at the fixed path; returns that path."""
+    destination: Path = workspace / SDK_DIRECTORY
+    marker: Path = destination / SDK_RECORD
+    present: dict[str, Any] = {}
+    if marker.is_file():
+        present = json.loads(marker.read_text(encoding='utf-8'))
+    if (present.get('sha256') == sdk['sha256'] and present.get('platform') == platform and sdk['sha256']
+            and present.get('revision') == record['revision']):
+        print('The test cache SDK of run ' + sdk['run'] + ' is already at ' + str(destination), flush=True)
+        if present.get('version') and not record.get('version'):
+            write_resolved(workspace, dict(record, version=present['version']))
+        return destination
+    if dry_run:
+        print('would download ' + sdk['name'] + ' of run ' + sdk['run'] + ' and unpack its prefix at '
+              + str(destination), flush=True)
+        return destination
+    bundle: Path = downloader(str(record['repository']), sdk['artifact'], sdk['name'], workspace / DOWNLOAD_DIRECTORY)
+    digest: str = file_digest(bundle)
+    if sdk['sha256'] and digest != sdk['sha256']:
+        raise ResolveError(sdk['name'] + ' of run ' + sdk['run'] + ' does not match its listed SHA-256')
+    manifest: dict[str, Any] = unpack_test_cache(bundle, platform, destination)
+    bundle.unlink()
+    version: str = str(manifest.get('version', ''))
+    written: dict[str, Any] = {'schema': 1, 'repository': record['repository'], 'tag': 'run-' + sdk['run'],
+                               'revision': record['revision'], 'version': version, 'platform': platform,
+                               'asset': sdk['name'], 'sha256': digest,
+                               'packed_commit': str(manifest.get('commit', '')), 'tree': str(manifest.get('tree', '')),
+                               'producer': {'compiler_version': str(manifest.get('cxx_compiler_version', ''))}}
+    marker.write_text(json.dumps(written, indent=2, sort_keys=True) + '\n', encoding='utf-8')
+    write_resolved(workspace, dict(record, version=version))
+    print('Unpacked the GUI.Forms ' + version + ' test cache SDK of run ' + sdk['run'] + ' (head '
+          + str(record['revision'])[:12] + ', packed from ' + str(manifest.get('commit', ''))[:12] + ') for '
+          + platform + ' at ' + str(destination), flush=True)
+    return destination
+
+
 def fetch(workspace: Path, platform: str, dry_run: bool = False,
-          downloader: Callable[[str, str, str, Path], Path] = download_asset) -> Path:
+          downloader: Callable[[str, str, str, Path], Path] = download_asset,
+          artifact_downloader: Callable[[str, str, str, Path], Path] = download_artifact) -> Path:
     """Restores the resolved build's runtime when it has one and unpacks its SDK for platform at the fixed path;
     returns that path."""
     record: dict[str, Any] = read_resolved(workspace)
     assets: Any = record.get('assets', {}).get(platform)
     if not isinstance(assets, dict):
         raise ResolveError('The resolved build ' + str(record.get('tag')) + ' has no SDK for ' + platform)
+    if record.get('source') == RUNS_SOURCE:
+        return fetch_test_cache(workspace, record, platform, assets['sdk'], dry_run, artifact_downloader)
     if isinstance(assets.get('runtime'), dict):
         fetch_runtime(workspace, record, assets['runtime'], dry_run, downloader)
     sdk: dict[str, str] = assets['sdk']
@@ -597,25 +852,40 @@ def main(argv: list[str] | None = None) -> int:
     exact.add_argument('--cached', action='store_true')
     resolving.add_argument('--ignore-revision-floor', action='store_true',
                            help='drop devkit.toml\'s minimum_revision (the version floor still holds)')
+    resolving.add_argument('--or-run', action='store_true',
+                           help='with --revision: take a CI run\'s test cache SDK when the commit has no green build')
     resolving.add_argument('--devkit-repository', default=os.environ.get('GITHUB_REPOSITORY', DEVKIT_REPOSITORY))
     resolving.add_argument('--dry-run', action='store_true')
     fetching: argparse.ArgumentParser = commands.add_parser('fetch')
     fetching.add_argument('--workspace', type=Path, default=DEVKIT_ROOT)
     fetching.add_argument('--platform', choices=PLATFORMS, required=True)
     fetching.add_argument('--dry-run', action='store_true')
+    naming: argparse.ArgumentParser = commands.add_parser('ref')
+    naming.add_argument('--ref', required=True)
+    naming.add_argument('--devkit', type=Path, default=DEVKIT_FILE)
     arguments: argparse.Namespace = parser.parse_args(argv)
     try:
-        if arguments.command == 'resolve':
+        if arguments.command == 'ref':
+            print(resolve_ref(load_pin(arguments.devkit).repository, arguments.ref), flush=True)
+        elif arguments.command == 'resolve':
             pin: Pin = load_pin(arguments.devkit)
             channel: str = arguments.channel or pin.channel
             cached: frozenset[str] | None = None
             if arguments.cached:
                 cached = cached_revisions(list_releases(arguments.devkit_repository), pin.platforms)
-            record: dict[str, Any] = resolve(pin, arguments.workspace.resolve(), channel, arguments.revision,
-                                             arguments.floor, arguments.before, cached=cached,
-                                             revision_floor=not arguments.ignore_revision_floor)
-            print('GUI.Forms ' + record['version'] + ' at ' + record['revision'][:12] + ' (' + record['tag'] + ')',
-                  flush=True)
+            if arguments.or_run and not FULL_SHA.fullmatch(arguments.revision):
+                raise ResolveError('--or-run needs --revision with a full commit')
+            record: dict[str, Any]
+            try:
+                record = resolve(pin, arguments.workspace.resolve(), channel, arguments.revision, arguments.floor,
+                                 arguments.before, cached=cached, revision_floor=not arguments.ignore_revision_floor)
+            except NothingQualifies as refused:
+                if not arguments.or_run:
+                    raise
+                print(str(refused) + '; taking its CI runs\' test caches', flush=True)
+                record = resolve_run(pin, arguments.revision)
+            print('GUI.Forms ' + (record['version'] or 'test cache') + ' at ' + record['revision'][:12] + ' ('
+                  + record['tag'] + ')', flush=True)
             if not arguments.dry_run:
                 print('Wrote ' + str(write_resolved(arguments.workspace.resolve(), record)), flush=True)
         else:

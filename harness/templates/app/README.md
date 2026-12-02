@@ -42,7 +42,6 @@ moves the build to the newest green GUI.Forms within it.
 | Path | What |
 |---|---|
 | `src/`, `tests/` | the app's form, its entry point, the form's test and the interaction checks |
-| `reference/` | the reference custom control agents copy (a copy of GUI.Forms `examples/link_page`) |
 | `CMakeLists.txt`, `build.py`, `devkit.toml`, `harness.toml` | the build against the prebuilt GUI.Forms SDK, with the devkit's build guard; the pin; the project file the devkit's tools read |
 | `harness.lock` | the harness pin; the plugins load from the sibling `../template_harness/claude` at this pin |
 | `.github/workflows/ci.yml` | CI through the harness's reusable workflows at the same commit |

@@ -33,7 +33,6 @@ gets the same guard; configure it once with `python3 build.py
 | Path | What |
 |---|---|
 | `src/`, `tests/` | the app's form, its entry point, the form's test and the interaction checks |
-| `reference/` | the reference custom control to copy (GUI.Forms `examples/link_page`) |
 | `CMakeLists.txt`, `build.py` | the build against the prebuilt SDK, with the devkit's build guard |
 | `devkit.toml` | the GUI.Forms pin (major and floor) and the checks' profile (`consumer`; `strict` is opt-in) |
 | `harness.toml`, `harness.lock` | the project file the devkit's tools read, and the devkit commit |

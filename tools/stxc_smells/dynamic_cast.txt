@@ -1,0 +1,6 @@
+# STXC E6 baseline: dynamic_cast (tools/check_stxc_smells.py dynamic_cast). `dispatch:` a polymorphic
+# downcast at a dispatch boundary. <path> | <key> | <verdict>; a TODO verdict still fails.
+programs/labs/compositor_lab.cpp | LabRoot* const root = dynamic_cast<LabRoot*>(window.root().get()); | dispatch: a window-level hook reached for every window asks whether the root is the lab's own LabRoot; any other window records nothing
+tests/typography_scale_lab_tests.cpp | dynamic_cast<const TypographySpecimen*>(node.get()); | dispatch: the test finds a control by its stable id and asks for the specimen class it expects (a test probe, not a missing accessor)
+tests/typography_scale_lab_tests.cpp | dynamic_cast<const TypographySpecimen*>(node.get()); #2 | dispatch: the test finds a control by its stable id and asks for the specimen class it expects (a test probe, not a missing accessor)
+tests/typography_scale_lab_tests.cpp | dynamic_cast<const TypographySpecimen*>(node.get()); #3 | dispatch: the test finds a control by its stable id and asks for the specimen class it expects (a test probe, not a missing accessor)

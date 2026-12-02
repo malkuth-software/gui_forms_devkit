@@ -1,0 +1,6 @@
+{
+  "repository": "gui_forms_devkit",
+  "roots": ["harness", "mockups", "pocket_reference", "programs", "tests", "views"],
+  "skipped_parts": ["/third_party/"],
+  "detectors": ["raw_new", "implicit_ctor", "dynamic_cast"]
+}

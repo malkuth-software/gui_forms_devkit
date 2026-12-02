@@ -28,7 +28,7 @@ and this guide links there instead of repeating it.
 |---|---|
 | The harness (`harness/`) | `new-app`, the build (`build.py`, `devkit_build.py`), the GUI.Forms pin resolver, the toolchain and runtime restore, and the source checks |
 | The build guard | stops a build that would compile GUI.Forms or miss the prebuilt SDK and compiler cache, and says how to fix it |
-| The app template | a small working app with tests, a reference custom control and the rules for coding agents |
+| The app template | a small working app with tests and the rules for coding agents, built against the SDK's reference custom control |
 | Pocket Reference and the programs | the API reference program, the Gallery, Explore, the demonstrator views and the labs |
 | `gui-forms-mockup` | shows a form, its sample data and its theme straight from files, with no compile |
 | Lockstep CI | every GUI.Forms advance rebuilds, packages and proves the devkit before it is published |

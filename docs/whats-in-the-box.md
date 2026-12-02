@@ -85,13 +85,20 @@ prebuilt SDK. A new app holds:
 | Path | What |
 |---|---|
 | `src/`, `tests/` | a greeter form and its entry point, the form's test, and the interaction test, which holds hover and drag to no layout work |
-| `reference/` | the reference custom control, a retained control to copy when you write your own |
 | `CMakeLists.txt`, `build.py` | the build against the prebuilt SDK, with the build guard |
 | `devkit.toml` | the GUI.Forms pin (major and floor) and the checks' profile |
 | `harness.toml`, `harness.lock` | the project file the devkit's tools read, and the devkit commit the app uses |
 | `test_build.py` | the tests of `build.py` itself |
 | `AGENTS.md`, `CLAUDE.md` | the rules for building on GUI.Forms, for you and for any coding agent you work with |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md` | the licence you chose with `--license`, and GUI.Forms' notices |
+
+The reference custom control, GUI.Forms' `LinkPage`, is not copied into
+the app. It is the retained control to copy when you write your own, and
+the SDK installs its sources at
+`.sdk/gui-forms-sdk/share/GUIForms/reference/link_page/`
+(`GUIForms_REFERENCE_DIR` in CMake). The interaction test compiles it from
+there, and a configure against an SDK without it stops and says to resolve
+a newer build.
 
 `harness/templates/` also holds the in-house parts (agents, CI, notes and
 desk templates) that `harness/new_app.sh` uses for the in-house tier;
@@ -110,6 +117,13 @@ it. Its **Mockups** menu opens the exhibits, the mockups and the devkit's
 showcase views. `pocket_reference/README.md` describes its command line
 (`--list-interfaces`, `--interface=<id>`, `--screenshots <dir>`) and its MCP
 tools.
+
+Its three speed mockups (`market-board`, `card-stream` and `tile-sweep`, in
+`pocket_reference/src/mockups/`) are worked examples of animation and live
+content: each runs its moving part on a threaded sub-surface, steps on the
+sub-surface's own UI timer and damages only what changed. GUI.Forms'
+[Animation and live content](https://gui-forms.readthedocs.io/en/latest/user/animation-and-live-content.html)
+page explains the patterns.
 
 ## The demonstrator programs
 
@@ -148,6 +162,19 @@ add `mockups/<name>.form` (and, if it wants them, `<name>.fixture` and
 without a build. GUI.Forms' [Mockups](https://gui-forms.readthedocs.io/en/latest/user/mockups.html)
 page describes the fixture format and the library API (`FormMockup`).
 
+While it runs:
+
+- A refused file is shown in the window with its file, line, column and
+  code; the last good mockup stays on screen.
+- The Theme menu switches the base (windows-professional by default,
+  gui-forms), the mockup's sheet on or off, or a familiar theme; the Scheme
+  menu the system's, light or dark colour scheme. `--base`, `--no-sheet`,
+  `--familiar-theme` and `--scheme` choose them at start.
+- Declared handlers (`on-click="save_claim"`) and bound commands record
+  each time they run: the status line, a JSON line on standard output, and
+  over MCP (`--mcp-shared` or `--mcp-fcfs`) the tools `mockup_list`, `mockup_open`,
+  `mockup_reload`, `mockup_check` and `mockup_events`.
+- 
 ## Packaging and the program tests
 
 `programs/tools/package_programs.py` packages the built programs for one

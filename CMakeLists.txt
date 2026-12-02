@@ -49,6 +49,15 @@ gui_forms_devkit_cache_launcher()
 set(CMAKE_NO_SYSTEM_FROM_IMPORTED ON)
 find_package(GUIForms ${GUI_FORMS_DEVKIT_MINIMUM} CONFIG REQUIRED
              COMPONENTS Application Controls GalleryModel Lab DemoControls)
+# A cross build cannot run the SDK's form compiler (a target program) or the
+# devkit's own build-time tools: it runs a native build's, through the SDK's
+# host-tool mechanism (GUIFormsHostTools.cmake; GUI_FORMS_HOST_TOOLS_DIR,
+# usually the devkit's native build tree, whose gui_forms_host_tools.cmake
+# names the native SDK's form compiler and Pocket Reference's tools).
+if(CMAKE_CROSSCOMPILING AND NOT COMMAND gui_forms_host_tool_for)
+    message(FATAL_ERROR "This GUI.Forms SDK has no GUIFormsHostTools.cmake, so a cross build cannot run its "
+                        "form compiler: use an SDK of gui_forms with cmake/HostTools.cmake")
+endif()
 if(NOT TARGET stxlib::algorithms)
     find_package(stxlib CONFIG REQUIRED)
 endif()
@@ -82,3 +91,10 @@ if(GUI_FORMS_DEVKIT_BUILD_TESTS)
 endif()
 
 gui_forms_devkit_build_guard()
+
+# Where this native build's build-time tools are (the SDK's form compiler,
+# Pocket Reference's figures and pack tools), for a cross build's
+# GUI_FORMS_HOST_TOOLS_DIR: <build>/gui_forms_host_tools.cmake.
+if(COMMAND gui_forms_write_host_tools)
+    gui_forms_write_host_tools()
+endif()
