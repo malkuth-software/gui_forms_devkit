@@ -3,6 +3,10 @@
 
 #include <gui_forms/surface_root/surface_root.hpp>
 
+#if defined(__APPLE__)
+#include <pthread/qos.h>
+#endif
+
 #include <algorithm>
 #include <chrono>
 #include <utility>
@@ -105,6 +109,13 @@ gf::Control::Ptr SpeedContent::build_root() {
 
 void SpeedContent::root_started(const gf::WindowDispatcher &dispatcher) {
     static_cast<void>(dispatcher);
+#if defined(__APPLE__)
+    // The sub-surface's thread renders what the window shows every frame,
+    // but starts at the default QoS, which on Apple silicon runs it on the
+    // efficiency cores (an A18 Pro took about 25 ms a frame there for the
+    // market board). User-interactive QoS puts it with the UI thread.
+    static_cast<void>(pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0));
+#endif
     if (stage_)
         (*stage_).start_clock();
 }

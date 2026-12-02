@@ -175,6 +175,8 @@ class Wall final : public SpeedStage {
         static_cast<void>(local_damage);
         painter.fill_rect(client_rectangle(), speed::ground);
     }
+    // The wall fills its own ground: no themed surface material beneath it.
+    void on_paint_background(gf::PaintEventArgs &arguments) override { static_cast<void>(arguments); }
 
   protected:
     void step(double seconds) override {
