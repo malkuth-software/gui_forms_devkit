@@ -281,6 +281,22 @@ jobs:
         if: steps.skip.outputs.skip != 'true'
         with:
           platform: ${{ matrix.target.platform }}
+      # devkit-setup installs no lld@22: macOS links run the pinned, patched
+      # ld64.lld. A GUI.Forms revision from before that pin (its
+      # cmake/llvm22.cmake does not run pinned_lld.py) still looks for
+      # ld64.lld in Homebrew's lld@22 keg, so it gets that keg here.
+      - name: Install lld@22 for a GUI.Forms revision before the pinned linker
+        if: steps.skip.outputs.skip != 'true' && runner.os == 'macOS'
+        shell: bash
+        env:
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          if grep -q 'pinned_lld.py' gui_forms/cmake/llvm22.cmake; then
+            echo "GUI.Forms at this revision links macOS with the pinned ld64.lld"
+          else
+            brew install lld@22
+          fi
       - name: Restore GUI.Forms' cache and runtime, and its build environment
         if: steps.skip.outputs.skip != 'true'
         run: |

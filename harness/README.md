@@ -40,7 +40,9 @@ path-for-path copy.
   `harness/compiler_identity.py`, their tests and fixtures
   (`test_pinned_lld.py`, `test_check_unwind_unique.py`, `test_lld_name.py`,
   `test_compiler_identity.py`, `testdata/`) and `docs/patched-linker.md`,
-  path for path.
+  path for path. Brought to template_harness 649870b9 the same day, which
+  pins the published `lld-22.1.8-gf1` (`ld64.lld --version`:
+  `gf1 LLD 22.1.8`) in `toolchain.lock`.
 
 ## What is kept
 
