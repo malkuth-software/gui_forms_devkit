@@ -60,9 +60,14 @@ class FrameMeter final : public gui_forms::Control {
     };
     gui_forms::AnimationTickResult tick(gui_forms::FrameTime now);
     void start_clock();
+    void read_frame_cost();
 
     std::string title_;
     std::string rate_text_;
+    std::string cost_text_;
+    std::uint64_t frames_seen_{};
+    std::uint64_t present_seen_{};
+    bool has_cost_baseline_{};
     FrameStep *step_{};
     gui_forms::AnimationTimer timer_{};
     gui_forms::FrameTime last_tick_{};

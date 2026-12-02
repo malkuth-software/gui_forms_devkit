@@ -3,7 +3,7 @@
 // Mockup market-board: a trading dashboard repainted every frame. A mockup,
 // not a program: every number is a random walk made here, and nothing is
 // fetched. What is real is the speed: four figures, a ticker of 32 symbols
-// scrolling up the left with sparklines, prices and changes, an order book
+// scrolling up the left (and by the wheel) with sparklines, prices and changes, an order book
 // with depth bars and a sector heatmap all change every frame, drawn by one
 // control from a model stepped by the frame clock (frame_meter.hpp). Values
 // change per frame; nothing is laid out per frame.
@@ -21,7 +21,7 @@ namespace pocket_reference::exhibits {
 inline constexpr std::string_view market_board_id = "market-board";
 inline constexpr gui_forms::Size market_board_size{1280.0, 720.0};
 inline constexpr std::size_t market_symbol_count = 32U;
-inline constexpr std::size_t market_spark_bars = 12U;
+inline constexpr std::size_t market_spark_points = 48U;
 inline constexpr std::size_t market_book_levels = 10U;
 inline constexpr std::size_t market_heat_rows = 6U;
 inline constexpr std::size_t market_heat_columns = 8U;
@@ -37,8 +37,16 @@ class MarketModel final {
     [[nodiscard]] double price(std::size_t index) const noexcept { return price_[index]; }
     // Percent change from the symbol's opening price.
     [[nodiscard]] double change(std::size_t index) const noexcept;
-    // The sparkline's bar `bar` (0 oldest), a price.
-    [[nodiscard]] double spark(std::size_t index, std::size_t bar) const noexcept;
+    // The sparkline's point `point` (0 oldest), a price; the newest point is
+    // the live price.
+    [[nodiscard]] double spark(std::size_t index, std::size_t point) const noexcept;
+    // How far (0 to 1) the sparkline has moved towards its next sample, so
+    // the line slides left smoothly between samples.
+    [[nodiscard]] double spark_phase() const noexcept;
+    // Seconds since the symbol's price last ticked, for the price's flash;
+    // and whether that tick was up.
+    [[nodiscard]] double since_tick(std::size_t index) const noexcept { return since_tick_[index]; }
+    [[nodiscard]] bool ticked_up(std::size_t index) const noexcept { return ticked_up_[index]; }
     // Rows the ticker has scrolled, fractional.
     [[nodiscard]] double ticker_offset() const noexcept { return ticker_offset_; }
     [[nodiscard]] double book_price(std::size_t level, bool ask) const noexcept;
@@ -56,7 +64,9 @@ class MarketModel final {
     std::uint64_t state_;
     std::array<double, market_symbol_count> price_{};
     std::array<double, market_symbol_count> open_{};
-    std::array<std::array<double, market_spark_bars>, market_symbol_count> spark_{};
+    std::array<std::array<double, market_spark_points>, market_symbol_count> spark_{};
+    std::array<double, market_symbol_count> since_tick_{};
+    std::array<bool, market_symbol_count> ticked_up_{};
     std::size_t spark_head_{};
     double spark_clock_{};
     double ticker_offset_{};

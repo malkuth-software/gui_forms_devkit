@@ -4,7 +4,12 @@
 #include "../exhibits/exhibit_parts.hpp"
 #include "speed_palette.hpp"
 
+#include <gui_forms/metrics/types/metrics_types.hpp>
+#include <gui_forms/window/window.hpp>
+
 #include <algorithm>
+#include <array>
+#include <cstdio>
 #include <chrono>
 #include <cmath>
 #include <utility>
@@ -85,9 +90,39 @@ gf::AnimationTickResult FrameMeter::tick(gf::FrameTime now) {
         rate_text_ = std::to_string(shown_rate_) + " fps";
         frames_in_window_ = 0U;
         window_start_ = now;
+        read_frame_cost();
     }
     invalidate(gf::Dirty::paint);
     return gf::AnimationTickResult::damaged;
+}
+
+// The window's own count of what each frame cost it: the presents of the
+// last second (painting, composing and copying to the screen, from
+// MetricsSnapshot), averaged, and the frame rate that cost would allow.
+void FrameMeter::read_frame_cost() {
+    const gf::BorrowedPointer<gf::Window> window = attached_window();
+    if (window == nullptr)
+        return;
+    const gf::SurfaceRoot &root = *window;
+    const gf::MetricsSnapshot snapshot = root.metrics_snapshot();
+    const std::uint64_t frames = snapshot.frames_presented - frames_seen_;
+    const std::uint64_t nanoseconds = snapshot.present_duration_nanoseconds - present_seen_;
+    frames_seen_ = snapshot.frames_presented;
+    present_seen_ = snapshot.present_duration_nanoseconds;
+    if (!has_cost_baseline_) {
+        has_cost_baseline_ = true;
+        return;
+    }
+    if (frames == 0U)
+        return;
+    const double milliseconds = static_cast<double>(nanoseconds) / static_cast<double>(frames) / 1.0e6;
+    std::array<char, 96> text{};
+    if (milliseconds > 0.0)
+        std::snprintf(text.data(), text.size(), "frame %.2f ms  \u00b7  room for %.0f fps", milliseconds,
+                      1000.0 / milliseconds);
+    else
+        std::snprintf(text.data(), text.size(), "frame under 0.01 ms");
+    cost_text_ = text.data();
 }
 
 void FrameMeter::on_paint(gf::Painter &painter, gf::Rect local_damage) {
@@ -103,6 +138,14 @@ void FrameMeter::on_paint(gf::Painter &painter, gf::Rect local_damage) {
     const std::string_view rate = running_ ? std::string_view(rate_text_) : std::string_view("paused");
     painter.draw_text_utf8(gf::Point{bounds.x + 18.0 + title_width + 28.0, bounds.y + 38.0}, rate, title_font,
                            speed::ink_strong);
+
+    // The frame cost, at the right.
+    if (!cost_text_.empty()) {
+        const gf::FontSpec cost_font = drawn_font(gf::FontRole::control, 14.0, 600);
+        const double cost_width = painter.measure_text_utf8(cost_text_, cost_font).width;
+        painter.draw_text_utf8(gf::Point{bounds.x + bounds.width - 18.0 - cost_width, bounds.y + 34.0}, cost_text_,
+                               cost_font, speed::ink_soft);
+    }
 
     // The bar: a track the width of the strip, the marker moving along it.
     const gf::Rect track{bounds.x + 10.0, bounds.y + bounds.height - 14.0, std::max(0.0, bounds.width - 20.0), 8.0};

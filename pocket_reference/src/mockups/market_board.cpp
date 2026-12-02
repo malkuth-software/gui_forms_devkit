@@ -6,12 +6,16 @@
 #include "speed_palette.hpp"
 
 #include <gui_forms/controls/panel.hpp>
+#include <gui_forms/events/mouse_events/mouse_events.hpp>
+#include <gui_forms/types/paint_marks/paint_marks.hpp>
+#include <gui_forms/types/paint_path/paint_path.hpp>
 #include <gui_forms/types/painter/painter.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <utility>
+#include <vector>
 
 namespace pocket_reference::exhibits {
 namespace {
@@ -22,9 +26,10 @@ constexpr std::array<std::string_view, market_symbol_count> symbols{{
     "SUI",  "DOGE", "IBM",  "CSCO", "SHOP", "PYPL", "SNOW", "PLTR", "COIN", "MU",
 }};
 
-// A new sparkline bar every quarter second; the ticker climbs 1.6 rows a
-// second.
-constexpr double spark_interval = 0.25;
+// A new sparkline sample every 0.15 s; each symbol's price ticks about
+// eight times a second; the ticker climbs 1.6 rows a second.
+constexpr double spark_interval = 0.15;
+constexpr double ticks_per_second = 8.0;
 constexpr double ticker_rows_per_second = 1.6;
 // Price volatility per square-root second, and the heatmap's drift.
 constexpr double price_sigma = 0.018;
@@ -44,11 +49,16 @@ MarketModel::MarketModel(std::uint64_t seed) : state_(seed) {
         const double start = 30.0 + 15.0 * static_cast<double>(index) + 40.0 * next_unit();
         price_[index] = start;
         open_[index] = start * (1.0 + 0.05 * (next_unit() - 0.5));
+        // A history that walks into today's price.
+        // Stored in the ring's display order (spark() reads point p at
+        // head + 2 + p), newest first, walking back from the start price.
         double walk = start;
-        for (double &bar : spark_[index]) {
-            walk *= 1.0 + 0.02 * (next_unit() - 0.5);
-            bar = walk;
+        for (std::size_t point = market_spark_points - 1U; point-- > 0U;) {
+            spark_[index][(spark_head_ + 2U + point) % market_spark_points] = walk;
+            walk *= 1.0 + 0.012 * (next_unit() - 0.5);
         }
+        spark_[index][(spark_head_ + 1U) % market_spark_points] = walk;
+        since_tick_[index] = 1.0 + next_unit();
     }
     for (std::size_t level = 0U; level < market_book_levels; ++level) {
         ask_size_[level] = 600.0 + 2400.0 * next_unit();
@@ -65,15 +75,25 @@ double MarketModel::next_unit() noexcept {
 void MarketModel::step(double seconds) {
     ++steps_;
     const double root = std::sqrt(std::max(seconds, 0.0));
+    // Each price ticks at random moments, about ticks_per_second times a
+    // second, by a step sized to the time since its last tick.
+    const double chance = std::min(1.0, ticks_per_second * std::max(seconds, 0.0));
     for (std::size_t index = 0U; index < market_symbol_count; ++index) {
+        since_tick_[index] += seconds;
+        if (next_unit() >= chance)
+            continue;
         // A sum of three uniforms is near enough to a normal draw here.
         const double draw = (next_unit() + next_unit() + next_unit() - 1.5) * 2.0;
-        price_[index] = std::max(1.0, price_[index] * std::exp(price_sigma * root * draw));
+        const double gap = std::sqrt(std::min(since_tick_[index], 1.0));
+        const double before = price_[index];
+        price_[index] = std::max(1.0, before * std::exp(price_sigma * gap * draw));
+        ticked_up_[index] = price_[index] >= before;
+        since_tick_[index] = 0.0;
     }
     spark_clock_ += seconds;
     while (spark_clock_ >= spark_interval) {
         spark_clock_ -= spark_interval;
-        spark_head_ = (spark_head_ + 1U) % market_spark_bars;
+        spark_head_ = (spark_head_ + 1U) % market_spark_points;
         for (std::size_t index = 0U; index < market_symbol_count; ++index)
             spark_[index][spark_head_] = price_[index];
     }
@@ -101,9 +121,13 @@ double MarketModel::change(std::size_t index) const noexcept {
     return (price_[index] / open_[index] - 1.0) * 100.0;
 }
 
-double MarketModel::spark(std::size_t index, std::size_t bar) const noexcept {
-    return spark_[index][(spark_head_ + 1U + bar) % market_spark_bars];
+double MarketModel::spark(std::size_t index, std::size_t point) const noexcept {
+    if (point + 1U >= market_spark_points)
+        return price_[index];
+    return spark_[index][(spark_head_ + 2U + point) % market_spark_points];
 }
+
+double MarketModel::spark_phase() const noexcept { return std::clamp(spark_clock_ / spark_interval, 0.0, 1.0); }
 
 double MarketModel::book_price(std::size_t level, bool ask) const noexcept {
     const double tick = 0.05;
@@ -147,7 +171,26 @@ class Board final : public gf::Control {
         paint_heat(painter, gf::Rect{right_x, top + book_height + gap, right_width, height - book_height - gap});
     }
 
+    // The wheel scrolls the ticker when the pointer is over it.
+    void on_mouse_wheel(gf::MouseEventArgs &arguments) override {
+        const gf::Point at = arguments.location;
+        const bool over = at.x >= rows_.x && at.x < rows_.x + rows_.width && at.y >= rows_.y &&
+                          at.y < rows_.y + rows_.height;
+        if (!over || arguments.wheel_delta.y == 0.0) {
+            gf::Control::on_mouse_wheel(arguments);
+            return;
+        }
+        const double rows = arguments.wheel_unit == gf::WheelDeltaUnit::pixels
+                                ? arguments.wheel_delta.y / ticker_row_height
+                                : arguments.wheel_delta.y * 3.0;
+        wheel_rows_ -= rows;
+        arguments.handled = true;
+        invalidate(gf::Dirty::paint);
+    }
+
   private:
+    static constexpr double ticker_row_height = 26.0;
+
     static gf::FontSpec font(double size, std::uint16_t weight = 400) {
         return drawn_font(gf::FontRole::control, size, weight);
     }
@@ -202,61 +245,124 @@ class Board final : public gf::Control {
         }
     }
 
+    // The ticker: a list that climbs by itself and also scrolls by the wheel.
     void paint_ticker(gf::Painter &painter, gf::Rect area) {
         panel(painter, area, "SYMBOL");
-        const double right = area.x + area.width - 12.0;
-        const double spark_x = area.x + 96.0;
-        draw_right(painter, area.x + 96.0 + 120.0, area.y + 18.0, "SPARKLINE", font(9.5, 600), speed::ink_soft);
-        draw_right(painter, right - 72.0, area.y + 18.0, "PRICE", font(9.5, 600), speed::ink_soft);
+        const double right = area.x + area.width - 18.0;
+        const double spark_x = area.x + 88.0;
+        const double spark_width = std::clamp(area.width - 88.0 - 200.0, 80.0, 220.0);
+        painter.draw_text_utf8(gf::Point{spark_x, area.y + 18.0}, "SPARKLINE", font(9.5, 600), speed::ink_soft);
+        draw_right(painter, right - 78.0, area.y + 18.0, "PRICE", font(9.5, 600), speed::ink_soft);
         draw_right(painter, right, area.y + 18.0, "24H", font(9.5, 600), speed::ink_soft);
 
-        constexpr double row_height = 24.0;
-        const double rows_top = area.y + 30.0;
-        const gf::Rect rows{area.x, rows_top, area.width, std::max(0.0, area.y + area.height - rows_top - 6.0)};
+        const double rows_top = area.y + 28.0;
+        rows_ = gf::Rect{area.x, rows_top, area.width, std::max(0.0, area.y + area.height - rows_top - 6.0)};
         painter.save();
-        painter.clip_rect(rows);
-        const double offset = model_.ticker_offset();
+        painter.clip_rect(rows_);
+        const double count = static_cast<double>(market_symbol_count);
+        double offset = std::fmod(model_.ticker_offset() + wheel_rows_, count);
+        if (offset < 0.0)
+            offset += count;
         const double whole = std::floor(offset);
         const double fraction = offset - whole;
-        const std::size_t visible = static_cast<std::size_t>(rows.height / row_height) + 2U;
+        const std::size_t visible = static_cast<std::size_t>(rows_.height / ticker_row_height) + 2U;
         Text price{};
         Text change{};
         const gf::FontSpec symbol_font = font(11.0, 700);
-        const gf::FontSpec number_font = font(11.0, 400);
+        const gf::FontSpec number_font = font(11.0, 500);
         for (std::size_t slot = 0U; slot < visible; ++slot) {
             const std::size_t index = (static_cast<std::size_t>(whole) + slot) % market_symbol_count;
-            const double y = rows_top + (static_cast<double>(slot) - fraction) * row_height;
-            const double baseline = y + 16.0;
-            painter.draw_text_utf8(gf::Point{area.x + 14.0, baseline}, model_.symbol(index), symbol_font,
-                                   speed::ink);
-            paint_spark(painter, index, gf::Rect{spark_x, y + 4.0, 120.0, row_height - 8.0});
-            const double move = model_.change(index);
+            const double y = rows_top + (static_cast<double>(slot) - fraction) * ticker_row_height;
+            if (index % 2U == 1U)
+                painter.fill_rect(gf::Rect{area.x + 6.0, y, area.width - 18.0, ticker_row_height}, speed::stripe);
+            const double baseline = y + 17.0;
+            painter.draw_text_utf8(gf::Point{area.x + 14.0, baseline}, model_.symbol(index), symbol_font, speed::ink);
+            paint_spark(painter, index, gf::Rect{spark_x, y + 4.0, spark_width, ticker_row_height - 8.0});
+            // The price flashes in the tick's colour and fades over 0.6 s.
+            const double flash = std::max(0.0, 1.0 - model_.since_tick(index) / 0.6);
+            const gf::Color tick_colour = model_.ticked_up(index) ? speed::up : speed::down;
             std::snprintf(price.data(), price.size(), "$%.2f", model_.price(index));
+            if (flash > 0.0) {
+                const double width = painter.measure_text_utf8(price.data(), number_font).width;
+                painter.fill_rounded_rect(gf::Rect{right - 78.0 - width - 5.0, y + 3.0, width + 10.0,
+                                                   ticker_row_height - 6.0},
+                                          3.0, gf::Color::rgba(tick_colour.red, tick_colour.green, tick_colour.blue,
+                                                               static_cast<std::uint8_t>(70.0 * flash)));
+            }
+            draw_right(painter, right - 78.0, baseline, price.data(), number_font,
+                       speed::mixed(speed::ink, tick_colour, 0.8 * flash));
+            const double move = model_.change(index);
             std::snprintf(change.data(), change.size(), "%+.2f%%", move);
-            draw_right(painter, right - 72.0, baseline, price.data(), number_font, speed::ink);
             draw_right(painter, right, baseline, change.data(), number_font, move >= 0.0 ? speed::up : speed::down);
         }
         painter.restore();
+        // The scroll thumb: where the view stands in the 32 symbols.
+        const gf::Rect track{area.x + area.width - 8.0, rows_.y + 2.0, 4.0, std::max(0.0, rows_.height - 4.0)};
+        const double thumb = track.height * std::min(1.0, rows_.height / ticker_row_height / count);
+        const double thumb_y = track.y + (track.height - thumb) * (offset / count);
+        painter.fill_rounded_rect(gf::Rect{track.x, thumb_y, track.width, thumb}, 2.0, speed::track);
     }
 
+    // A sparkline: the price as a smooth line sliding left between samples,
+    // shaded beneath, with a bright dot at the live end.
     void paint_spark(gf::Painter &painter, std::size_t index, gf::Rect area) {
         double low = model_.spark(index, 0U);
         double high = low;
-        for (std::size_t bar = 1U; bar < market_spark_bars; ++bar) {
-            low = std::min(low, model_.spark(index, bar));
-            high = std::max(high, model_.spark(index, bar));
+        for (std::size_t point = 1U; point < market_spark_points; ++point) {
+            low = std::min(low, model_.spark(index, point));
+            high = std::max(high, model_.spark(index, point));
         }
-        const double span = std::max(high - low, 1e-9);
-        const double bar_width = area.width / static_cast<double>(market_spark_bars);
-        const bool rising = model_.spark(index, market_spark_bars - 1U) >= model_.spark(index, 0U);
+        const double span = std::max(high - low, high * 1e-4);
+        const double step = area.width / static_cast<double>(market_spark_points - 2U);
+        const double phase = model_.spark_phase();
+        line_.clear();
+        for (std::size_t point = 0U; point + 1U < market_spark_points; ++point) {
+            const double x = area.x + (static_cast<double>(point) - phase) * step;
+            line_.push_back(gf::Point{x, area.y + area.height * (1.0 - (model_.spark(index, point) - low) / span)});
+        }
+        const gf::Point lead{area.x + area.width,
+                             area.y + area.height * (1.0 - (model_.spark(index, market_spark_points - 1U) - low) / span)};
+        line_.push_back(lead);
+        const bool rising = model_.spark(index, market_spark_points - 1U) >= model_.spark(index, 0U);
         const gf::Color colour = rising ? speed::up : speed::down;
-        for (std::size_t bar = 0U; bar < market_spark_bars; ++bar) {
-            const double level = 0.2 + 0.8 * (model_.spark(index, bar) - low) / span;
-            const double height = area.height * level;
-            painter.fill_rect(gf::Rect{area.x + static_cast<double>(bar) * bar_width,
-                                       area.y + area.height - height, bar_width - 2.0, height},
-                              colour);
+
+        // The shading: the area under the line, filled with a fading gradient.
+        verbs_.clear();
+        outline_.clear();
+        verbs_.push_back(gf::PaintPathVerb::move_to);
+        outline_.push_back(gf::Point{line_.front().x, area.y + area.height});
+        for (const gf::Point &point : line_) {
+            verbs_.push_back(gf::PaintPathVerb::line_to);
+            outline_.push_back(point);
         }
+        verbs_.push_back(gf::PaintPathVerb::line_to);
+        outline_.push_back(gf::Point{lead.x, area.y + area.height});
+        verbs_.push_back(gf::PaintPathVerb::close);
+        painter.save();
+        painter.clip_rect(gf::Rect{area.x, area.y - 3.0, area.width + 6.0, area.height + 3.0});
+        painter.clip_path(gf::PaintPathView{verbs_, outline_}, gf::PolygonFillRule::nonzero);
+        const std::array<gf::GradientStop, 2> shade{{
+            gf::GradientStop{0.0, gf::Color::rgba(colour.red, colour.green, colour.blue, 110)},
+            gf::GradientStop{1.0, gf::Color::rgba(colour.red, colour.green, colour.blue, 0)},
+        }};
+        painter.fill_linear_gradient(gf::Rect{area.x, area.y - 3.0, area.width, area.height + 3.0},
+                                     gf::Point{area.x, area.y}, gf::Point{area.x, area.y + area.height}, shade);
+        painter.restore();
+
+        painter.save();
+        painter.clip_rect(gf::Rect{area.x, area.y - 3.0, area.width + 6.0, area.height + 6.0});
+        gf::StrokeStyle stroke{};
+        stroke.color = colour;
+        stroke.width = 1.6;
+        stroke.join = gf::StrokeJoin::round;
+        stroke.cap = gf::StrokeCap::round;
+        painter.stroke_polyline(line_, stroke);
+        painter.restore();
+        // The lead: a soft halo and a bright dot.
+        painter.fill_rounded_rect(gf::Rect{lead.x - 4.5, lead.y - 4.5, 9.0, 9.0}, 4.5,
+                                  gf::Color::rgba(colour.red, colour.green, colour.blue, 80));
+        painter.fill_rounded_rect(gf::Rect{lead.x - 2.2, lead.y - 2.2, 4.4, 4.4}, 2.2,
+                                  speed::mixed(colour, gf::Color::rgba(255, 255, 255), 0.6));
     }
 
     void paint_book(gf::Painter &painter, gf::Rect area) {
@@ -315,6 +421,14 @@ class Board final : public gf::Control {
     }
 
     MarketModel model_{};
+    // The ticker's rows, kept from the last paint for the wheel, and how far
+    // the wheel has moved it.
+    gf::Rect rows_{};
+    double wheel_rows_{};
+    // The sparklines' scratch, kept so a frame allocates nothing once warm.
+    std::vector<gf::Point> line_{};
+    std::vector<gf::Point> outline_{};
+    std::vector<gf::PaintPathVerb> verbs_{};
 };
 
 class MarketBoard final : public gf::Panel, public FrameStep {

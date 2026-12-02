@@ -15,6 +15,7 @@ namespace gf = gui_forms;
 inline constexpr gf::Color ground = gf::Color::rgba(14, 17, 23);
 inline constexpr gf::Color panel = gf::Color::rgba(30, 32, 36);
 inline constexpr gf::Color panel_raised = gf::Color::rgba(38, 41, 46);
+inline constexpr gf::Color stripe = gf::Color::rgba(35, 38, 43);
 inline constexpr gf::Color card = gf::Color::rgba(34, 36, 40);
 inline constexpr gf::Color rule = gf::Color::rgba(56, 60, 66);
 inline constexpr gf::Color track = gf::Color::rgba(70, 74, 80);

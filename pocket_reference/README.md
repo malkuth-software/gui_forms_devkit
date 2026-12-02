@@ -29,8 +29,8 @@ opens the other interfaces, each in its own window:
 - **Mockups**: `chat-stress` (a 10,000,000-message timeline on
   VirtualRowsView), three speed mockups that repaint every frame and show
   their frame rate (`market-board`, a trading dashboard; `card-stream`,
-  100,000 cards from one card sub-form; `tile-sweep`, a wall of recoloured
-  tiles) and, in the devkit, `mockup-factory`.
+  100,000 cards from one card sub-form; `tile-sweep`, 10,000 flowed boxes
+  recoloured every frame); each shows the window's own frame cost and, in the devkit, `mockup-factory`.
 - **Showcase Views**, in the devkit: `process-control`, `data-workbench`,
   `touch-start`, `correspondence` and `code-zoom` (with its font sandbox).
 
