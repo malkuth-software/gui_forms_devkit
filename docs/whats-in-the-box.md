@@ -155,6 +155,19 @@ add `mockups/<name>.form` (and, if it wants them, `<name>.fixture` and
 without a build. GUI.Forms' [Mockups](https://gui-forms.readthedocs.io/en/latest/user/mockups.html)
 page describes the fixture format and the library API (`FormMockup`).
 
+While it runs:
+
+- A refused file is shown in the window with its file, line, column and
+  code; the last good mockup stays on screen.
+- The Theme menu switches the base (windows-professional by default,
+  gui-forms), the mockup's sheet on or off, or a familiar theme; the Scheme
+  menu the system's, light or dark colour scheme. `--base`, `--no-sheet`,
+  `--familiar-theme` and `--scheme` choose them at start.
+- Declared handlers (`on-click="save_claim"`) and bound commands record
+  each time they run: the status line, a JSON line on standard output, and
+  over MCP (`--mcp-shared` or `--mcp-fcfs`) the tools `mockup_list`, `mockup_open`,
+  `mockup_reload`, `mockup_check` and `mockup_events`.
+- 
 ## Packaging and the program tests
 
 `programs/tools/package_programs.py` packages the built programs for one
