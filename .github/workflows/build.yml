@@ -148,6 +148,12 @@ jobs:
           mkdir -p .ci
           ccache --print-stats > .ci/ccache-stats.txt
           ccache --show-stats
+      # Every linked Mach-O must list each function offset once in its
+      # __unwind_info (harness/harness/check_unwind_unique.py,
+      # harness/docs/patched-linker.md); also after a failed build.
+      - name: Check the macOS unwind tables
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: python -B harness/harness/check_unwind_unique.py "$BUILD_DIR"
       # The program suites that moved from gui_forms_tests (tests/), headless;
       # Linux gives them a virtual display.
       - name: Run the program tests
