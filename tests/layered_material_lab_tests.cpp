@@ -144,25 +144,31 @@ void test_lab_trace_inspection_and_complexity() {
     require(watercolor && office && graphite && studio && live,
             "material lab must retain every named reference specimen");
     // A material within the bake budget is one raster from the material
-    // kernel (one rasteriser, stage T4); past it, its layers.
+    // kernel (one rasteriser, stage T4); past it, its layers. On a rounded
+    // box (watercolor's corners are 5) each keyline is the inset rounded
+    // ring clipped to its edge's half, so it follows the corners
+    // (gui_forms f2c349873, "Material: keylines meet at the corners"), not
+    // a straight line.
     require((*watercolor).authored_material &&
                 (*(*watercolor).authored_material).keylines.size() == 2U &&
                 (baked(*watercolor) ||
                  (operation_count(*watercolor,
                                   VisualPaintOperation::fill_radial_gradient) == 3U &&
                   operation_count(*watercolor,
-                                  VisualPaintOperation::draw_line) == 2U)),
+                                  VisualPaintOperation::stroke_rounded_rect) == 2U)),
             "Watercolor inspection must expose authored layers and committed keylines");
     const std::vector<const VisualPaintOperationSnapshot*> watercolor_lines =
-        operations(*watercolor, VisualPaintOperation::draw_line);
+        operations(*watercolor, VisualPaintOperation::stroke_rounded_rect);
+    // The outer keyline (inset 0, width 1) is the ring half a unit in, its
+    // corners 4.5; the inset shine (inset 2) the ring 2.5 in, corners 2.5.
     require(baked(*watercolor) || (watercolor_lines.size() == 2U &&
                 (*watercolor_lines[0]).color == Color::rgba(23, 45, 105) &&
-                (*watercolor_lines[0]).first == Point{0.0, 165.5} &&
-                (*watercolor_lines[0]).second == Point{380.0, 165.5} &&
+                (*watercolor_lines[0]).rect == Rect{0.5, 0.5, 379.0, 165.0} &&
+                (*watercolor_lines[0]).scalar == 4.5 &&
                 (*watercolor_lines[1]).color ==
                     Color::rgba(215, 242, 255, 196) &&
-                (*watercolor_lines[1]).first == Point{2.0, 163.5} &&
-                (*watercolor_lines[1]).second == Point{378.0, 163.5} &&
+                (*watercolor_lines[1]).rect == Rect{2.5, 2.5, 375.0, 161.0} &&
+                (*watercolor_lines[1]).scalar == 2.5 &&
                 (*watercolor_lines[0]).command_index <
                     (*watercolor_lines[1]).command_index),
             "committed command inspection must preserve outer-before-inset authored keyline order and distinct geometry");
@@ -180,7 +186,7 @@ void test_lab_trace_inspection_and_complexity() {
                  (operation_count(*graphite,
                       VisualPaintOperation::fill_linear_gradient_spread) == 2U &&
                   operation_count(*graphite,
-                      VisualPaintOperation::draw_line) == 4U)),
+                      VisualPaintOperation::stroke_rounded_rect) == 4U)),
             "Graphite inspection must expose its texture and edge-specific chassis keylines");
     require((*studio).authored_material &&
                 (*(*studio).authored_material).fills.front().image_mode ==
