@@ -174,7 +174,13 @@ class Wall final : public SpeedStage {
     void on_paint(gf::Painter &painter, gf::Rect local_damage) override {
         static_cast<void>(local_damage);
         painter.fill_rect(client_rectangle(), speed::ground);
+        // The ground is opaque over the whole wall, so the surface root
+        // skips the backplane and anything beneath it in every damaged
+        // rectangle.
+        report_opaque_cover(painter, client_rectangle());
     }
+    // The wall fills its own ground: no themed surface material beneath it.
+    void on_paint_background(gf::PaintEventArgs &arguments) override { static_cast<void>(arguments); }
 
   protected:
     void step(double seconds) override {

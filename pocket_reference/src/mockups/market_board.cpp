@@ -9,6 +9,7 @@
 #include <gui_forms/controls/numeric_up_down.hpp>
 #include <gui_forms/controls/panel.hpp>
 #include <gui_forms/surface_root/sub_surface/sub_surface_host.hpp>
+#include <gui_forms/surface_root/surface_root.hpp>
 #include <gui_forms/event/event/event.hpp>
 #include <gui_forms/events/mouse_events/mouse_events.hpp>
 #include <gui_forms/types/paint_marks/paint_marks.hpp>
@@ -188,6 +189,10 @@ class Board final : public SpeedStage {
 
     [[nodiscard]] MarketModel &model() noexcept { return model_; }
 
+    // The board fills its own ground: no themed surface material beneath it,
+    // which the base would composite into every damaged rectangle each frame.
+    void on_paint_background(gf::PaintEventArgs &arguments) override { static_cast<void>(arguments); }
+
     void command(std::uint32_t kind, double value) override {
         if (kind == market_rate)
             set_rate(value);
@@ -225,6 +230,10 @@ class Board final : public SpeedStage {
         static_cast<void>(local_damage);
         const gf::Rect client = client_rectangle();
         painter.fill_rect(client, speed::ground);
+        // The ground is opaque over the whole board, so the surface root
+        // skips the backplane and anything beneath it in every damaged
+        // rectangle.
+        report_opaque_cover(painter, client);
         const Areas areas = areas_of(client);
         paint_figures(painter, areas.figures);
         paint_ticker(painter, areas.ticker);
