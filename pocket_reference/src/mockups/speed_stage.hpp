@@ -37,6 +37,9 @@ class SpeedStage : public gui_forms::Control {
     // called on the sub-surface's thread once the root is attached.
     void start_clock();
     void set_running(bool running);
+    // Steps (and so frames published) per second: the clock's interval is
+    // one second divided by `rate`, between 1 and 240.
+    void set_rate(double rate);
     [[nodiscard]] bool running() const noexcept { return running_; }
     // A command from the toolbar, run on the sub-surface's thread.
     virtual void command(std::uint32_t kind, double value) = 0;
@@ -55,6 +58,7 @@ class SpeedStage : public gui_forms::Control {
     void tick(gui_forms::FrameTime now);
 
     gui_forms::FrameRequestToken clock_{};
+    gui_forms::FrameInterval interval_{};
     gui_forms::FrameTime last_{};
     bool has_last_{};
     bool running_{true};

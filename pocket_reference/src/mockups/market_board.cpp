@@ -6,8 +6,10 @@
 #include "speed_palette.hpp"
 #include "speed_stage.hpp"
 
+#include <gui_forms/controls/numeric_up_down.hpp>
 #include <gui_forms/controls/panel.hpp>
 #include <gui_forms/surface_root/sub_surface/sub_surface_host.hpp>
+#include <gui_forms/event/event/event.hpp>
 #include <gui_forms/events/mouse_events/mouse_events.hpp>
 #include <gui_forms/types/paint_marks/paint_marks.hpp>
 #include <gui_forms/types/paint_path/paint_path.hpp>
@@ -37,6 +39,10 @@ constexpr double ticker_rows_per_second = 1.6;
 // Price volatility per square-root second, and the heatmap's drift.
 constexpr double price_sigma = 0.018;
 constexpr double heat_sigma = 1.4;
+
+// The chance that something happening `per_second` times a second happens
+// within `span` seconds (near enough for a frame's span).
+double chance_in(double per_second, double span) noexcept { return std::min(1.0, per_second * span); }
 
 std::uint64_t split_mix(std::uint64_t &state) noexcept {
     std::uint64_t value = (state += 0x9E3779B97F4A7C15ULL);
@@ -80,7 +86,7 @@ void MarketModel::step(double seconds) {
     const double root = std::sqrt(std::max(seconds, 0.0));
     // Each price ticks at random moments, about ticks_per_second times a
     // second, by a step sized to the time since its last tick.
-    const double chance = std::min(1.0, ticks_per_second * std::max(seconds, 0.0));
+    const double chance = chance_in(ticks_per_second, std::max(seconds, 0.0));
     for (std::size_t index = 0U; index < market_symbol_count; ++index) {
         since_tick_[index] += seconds;
         if (next_unit() >= chance)
@@ -103,17 +109,39 @@ void MarketModel::step(double seconds) {
     ticker_offset_ = std::fmod(ticker_offset_ + seconds * ticker_rows_per_second,
                                static_cast<double>(market_symbol_count));
 
-    mid_ = std::clamp(mid_ + 0.4 * root * (next_unit() - 0.5), 120.0, 165.0);
+    // The rest change at random moments, each about as often as its rate
+    // below, by a step sized to the gap, and say so for the board's damage.
+    const double span = std::max(seconds, 0.0);
+    book_moved_ = next_unit() < chance_in(1.0, span);
+    if (book_moved_)
+        mid_ = std::clamp(mid_ + 0.05 * (next_unit() < 0.5 ? -1.0 : 1.0), 120.0, 165.0);
     for (std::size_t level = 0U; level < market_book_levels; ++level) {
-        ask_size_[level] = std::clamp(ask_size_[level] + 900.0 * root * (next_unit() - 0.5), 300.0, 3200.0);
-        bid_size_[level] = std::clamp(bid_size_[level] + 900.0 * root * (next_unit() - 0.5), 300.0, 3200.0);
+        ask_changed_[level] = next_unit() < chance_in(3.0, span);
+        if (ask_changed_[level])
+            ask_size_[level] = std::clamp(ask_size_[level] + 700.0 * (next_unit() - 0.5), 300.0, 3200.0);
+        bid_changed_[level] = next_unit() < chance_in(3.0, span);
+        if (bid_changed_[level])
+            bid_size_[level] = std::clamp(bid_size_[level] + 700.0 * (next_unit() - 0.5), 300.0, 3200.0);
     }
-    for (double &cell : heat_)
-        cell = std::clamp(cell + heat_sigma * root * (next_unit() - 0.5) * 2.0, -6.0, 6.0);
-    volume_ = std::max(1.0, volume_ + 0.2 * root * (next_unit() - 0.5));
-    orders_ = std::clamp(orders_ + 1600.0 * root * (next_unit() - 0.5), 9000.0, 26000.0);
-    volatility_ = std::clamp(volatility_ + 0.8 * root * (next_unit() - 0.5), 8.0, 40.0);
-    spread_ = std::clamp(spread_ + 0.05 * root * (next_unit() - 0.5), 0.2, 1.2);
+    for (std::size_t cell = 0U; cell < heat_.size(); ++cell) {
+        heat_changed_[cell] = next_unit() < chance_in(1.2, span);
+        if (heat_changed_[cell])
+            heat_[cell] = std::clamp(heat_[cell] + 1.2 * (next_unit() - 0.5), -6.0, 6.0);
+    }
+    for (std::size_t figure = 0U; figure < figure_changed_.size(); ++figure)
+        figure_changed_[figure] = next_unit() < chance_in(2.0, span);
+    if (figure_changed_[0])
+        volume_ = std::max(1.0, volume_ + 0.12 * (next_unit() - 0.5));
+    if (figure_changed_[1])
+        orders_ = std::clamp(orders_ + 900.0 * (next_unit() - 0.5), 9000.0, 26000.0);
+    if (figure_changed_[2])
+        volatility_ = std::clamp(volatility_ + 0.5 * (next_unit() - 0.5), 8.0, 40.0);
+    if (figure_changed_[3])
+        spread_ = std::clamp(spread_ + 0.03 * (next_unit() - 0.5), 0.2, 1.2);
+}
+
+bool MarketModel::book_level_changed(std::size_t level, bool ask) const noexcept {
+    return book_moved_ || (ask ? ask_changed_[level] : bid_changed_[level]);
 }
 
 std::string_view MarketModel::symbol(std::size_t index) const noexcept {
@@ -146,6 +174,11 @@ namespace {
 
 using Text = std::array<char, 40>;
 
+// The toolbar's command to the board: its steps per second.
+constexpr std::uint32_t market_rate = 1U;
+constexpr double market_default_rate = 60.0;
+constexpr double market_toolbar_height = 40.0;
+
 // The board: everything below the frame meter, drawn by one control.
 // The board: everything below the frame meter, drawn by one control on the
 // sub-surface's thread, which steps its model each frame.
@@ -156,14 +189,33 @@ class Board final : public SpeedStage {
     [[nodiscard]] MarketModel &model() noexcept { return model_; }
 
     void command(std::uint32_t kind, double value) override {
-        static_cast<void>(kind);
-        static_cast<void>(value);
+        if (kind == market_rate)
+            set_rate(value);
     }
 
   protected:
     void step(double seconds) override {
         model_.step(seconds);
-        invalidate(gf::Dirty::paint);
+        // The ticker moves every step; the rest only where the model says
+        // it changed. Few items change in one step, so the damage stays
+        // well under the window's 64 rectangles; the book's rows tile
+        // exactly and join into one.
+        const Areas areas = areas_of(client_rectangle());
+        invalidate(areas.ticker);
+        for (std::size_t index = 0U; index < 4U; ++index) {
+            if (model_.figure_changed(index))
+                invalidate(figure_tile(areas.figures, index));
+        }
+        for (std::size_t line = 0U; line < 2U * market_book_levels; ++line) {
+            const bool ask = line < market_book_levels;
+            const std::size_t level = ask ? market_book_levels - 1U - line : line - market_book_levels;
+            if (model_.book_level_changed(level, ask))
+                invalidate(book_row(areas.book, line));
+        }
+        for (std::size_t cell = 0U; cell < market_heat_rows * market_heat_columns; ++cell) {
+            if (model_.heat_changed(cell))
+                invalidate(heat_cell(areas.heat, cell));
+        }
     }
 
   public:
@@ -173,20 +225,11 @@ class Board final : public SpeedStage {
         static_cast<void>(local_damage);
         const gf::Rect client = client_rectangle();
         painter.fill_rect(client, speed::ground);
-        constexpr double pad = 10.0;
-        constexpr double gap = 8.0;
-        constexpr double figures_height = 50.0;
-        const gf::Rect figures{pad, pad, client.width - 2.0 * pad, figures_height};
-        paint_figures(painter, figures);
-        const double top = figures.y + figures.height + gap;
-        const double height = std::max(0.0, client.height - top - pad);
-        const double left_width = std::floor((client.width - 2.0 * pad - gap) * 0.55);
-        paint_ticker(painter, gf::Rect{pad, top, left_width, height});
-        const double right_x = pad + left_width + gap;
-        const double right_width = client.width - pad - right_x;
-        const double book_height = std::floor(height * 0.5);
-        paint_book(painter, gf::Rect{right_x, top, right_width, book_height});
-        paint_heat(painter, gf::Rect{right_x, top + book_height + gap, right_width, height - book_height - gap});
+        const Areas areas = areas_of(client);
+        paint_figures(painter, areas.figures);
+        paint_ticker(painter, areas.ticker);
+        paint_book(painter, areas.book);
+        paint_heat(painter, areas.heat);
     }
 
     // The wheel scrolls the ticker when the pointer is over it.
@@ -209,6 +252,52 @@ class Board final : public SpeedStage {
   private:
     static constexpr double ticker_row_height = 26.0;
 
+    // The four areas of the board at `client`, and each item's rectangle in
+    // them: painting and damage use the same arithmetic.
+    struct Areas final {
+        gf::Rect figures{};
+        gf::Rect ticker{};
+        gf::Rect book{};
+        gf::Rect heat{};
+    };
+    static Areas areas_of(gf::Rect client) {
+        constexpr double pad = 10.0;
+        constexpr double gap = 8.0;
+        constexpr double figures_height = 50.0;
+        Areas areas{};
+        areas.figures = gf::Rect{pad, pad, client.width - 2.0 * pad, figures_height};
+        const double top = areas.figures.y + areas.figures.height + gap;
+        const double height = std::max(0.0, client.height - top - pad);
+        const double left_width = std::floor((client.width - 2.0 * pad - gap) * 0.55);
+        areas.ticker = gf::Rect{pad, top, left_width, height};
+        const double right_x = pad + left_width + gap;
+        const double right_width = client.width - pad - right_x;
+        const double book_height = std::floor(height * 0.5);
+        areas.book = gf::Rect{right_x, top, right_width, book_height};
+        areas.heat = gf::Rect{right_x, top + book_height + gap, right_width, height - book_height - gap};
+        return areas;
+    }
+    static gf::Rect figure_tile(gf::Rect area, std::size_t index) {
+        constexpr double gap = 8.0;
+        const double width = (area.width - 3.0 * gap) / 4.0;
+        return gf::Rect{area.x + static_cast<double>(index) * (width + gap), area.y, width, area.height};
+    }
+    static gf::Rect book_row(gf::Rect area, std::size_t line) {
+        const double row_height = std::max(8.0, (area.height - 34.0) / static_cast<double>(2U * market_book_levels));
+        return gf::Rect{area.x, area.y + 28.0 + static_cast<double>(line) * row_height, area.width, row_height};
+    }
+    static gf::Rect heat_cell(gf::Rect area, std::size_t cell) {
+        constexpr double gap = 3.0;
+        const double cell_width = (area.width - 20.0 - gap * static_cast<double>(market_heat_columns - 1U)) /
+                                  static_cast<double>(market_heat_columns);
+        const double cell_height = (area.height - 36.0 - gap * static_cast<double>(market_heat_rows - 1U)) /
+                                   static_cast<double>(market_heat_rows);
+        const std::size_t row = cell / market_heat_columns;
+        const std::size_t column = cell % market_heat_columns;
+        return gf::Rect{area.x + 10.0 + static_cast<double>(column) * (cell_width + gap),
+                        area.y + 28.0 + static_cast<double>(row) * (cell_height + gap), cell_width, cell_height};
+    }
+
     static gf::FontSpec font(double size, std::uint16_t weight = 400) {
         return drawn_font(gf::FontRole::control, size, weight);
     }
@@ -226,13 +315,11 @@ class Board final : public SpeedStage {
     }
 
     void paint_figures(gf::Painter &painter, gf::Rect area) {
-        constexpr double gap = 8.0;
-        const double width = (area.width - 3.0 * gap) / 4.0;
         Text value{};
         Text delta{};
         const std::array<std::string_view, 4> captions{{"24H VOLUME", "ORDERS / SEC", "VOLATILITY", "SPREAD BPS"}};
         for (std::size_t index = 0U; index < captions.size(); ++index) {
-            const gf::Rect tile{area.x + static_cast<double>(index) * (width + gap), area.y, width, area.height};
+            const gf::Rect tile = figure_tile(area, index);
             painter.fill_rounded_rect(tile, 4.0, speed::panel);
             double change = 0.0;
             switch (index) {
@@ -390,8 +477,6 @@ class Board final : public SpeedStage {
 
     void paint_book(gf::Painter &painter, gf::Rect area) {
         panel(painter, area, "ORDER BOOK   NVDA / USD");
-        const double rows_top = area.y + 28.0;
-        const double row_height = std::max(8.0, (area.height - 34.0) / static_cast<double>(2U * market_book_levels));
         const double depth_width = area.width * 0.45;
         const double right = area.x + area.width - 10.0;
         Text price{};
@@ -400,7 +485,9 @@ class Board final : public SpeedStage {
         for (std::size_t line = 0U; line < 2U * market_book_levels; ++line) {
             const bool ask = line < market_book_levels;
             const std::size_t level = ask ? market_book_levels - 1U - line : line - market_book_levels;
-            const double y = rows_top + static_cast<double>(line) * row_height;
+            const gf::Rect row = book_row(area, line);
+            const double y = row.y;
+            const double row_height = row.height;
             const double amount = model_.book_size(level, ask);
             const double bar = depth_width * amount / 3200.0;
             painter.fill_rect(gf::Rect{right - bar, y + 1.0, bar, row_height - 2.0},
@@ -416,12 +503,6 @@ class Board final : public SpeedStage {
 
     void paint_heat(gf::Painter &painter, gf::Rect area) {
         panel(painter, area, "SECTOR HEATMAP");
-        constexpr double gap = 3.0;
-        const double grid_top = area.y + 28.0;
-        const double cell_width =
-            (area.width - 20.0 - gap * static_cast<double>(market_heat_columns - 1U)) / static_cast<double>(market_heat_columns);
-        const double cell_height =
-            (area.height - 36.0 - gap * static_cast<double>(market_heat_rows - 1U)) / static_cast<double>(market_heat_rows);
         Text change{};
         const gf::FontSpec name_font = font(9.5, 700);
         const gf::FontSpec number_font = font(8.5, 400);
@@ -430,8 +511,7 @@ class Board final : public SpeedStage {
                 const std::size_t cell = row * market_heat_columns + column;
                 const double move = model_.heat(cell);
                 const double strength = std::min(std::abs(move) / 5.0, 1.0);
-                const gf::Rect tile{area.x + 10.0 + static_cast<double>(column) * (cell_width + gap),
-                                    grid_top + static_cast<double>(row) * (cell_height + gap), cell_width, cell_height};
+                const gf::Rect tile = heat_cell(area, cell);
                 painter.fill_rect(tile, speed::mixed(speed::panel_raised, move >= 0.0 ? speed::up_deep : speed::down_deep,
                                                      0.35 + 0.65 * strength));
                 painter.draw_text_utf8(gf::Point{tile.x + 6.0, tile.y + 14.0}, model_.symbol(cell), name_font,
@@ -470,26 +550,46 @@ class MarketBoard final : public gf::Panel, public FrameStep {
     void build() {
         const double width = market_board_size.width;
         const double height = market_board_size.height;
-        (*this).back_color = stxlib::Optional<gf::Color>::of(speed::ground);
         meter_ = gf::make_control<FrameMeter>(gf::StableId("market.meter"), "GUI.Forms");
         (*meter_).anchor = anchor_top_wide;
         add_at(*this, meter_, gf::Rect{0.0, 0.0, width, frame_meter_height});
+
+        std::shared_ptr<gf::Panel> tools = gf::make_control<gf::Panel>(gf::StableId("market.tools"));
+        (*tools).anchor = anchor_top_wide;
+        add_at(*this, tools, gf::Rect{0.0, frame_meter_height, width, market_toolbar_height});
+        add_at(*tools, make_label("market.rate.caption", "Rate", 12.0), gf::Rect{14.0, 10.0, 36.0, 20.0});
+        rate_ = gf::make_control<gf::NumericUpDown>(gf::StableId("market.rate"));
+        (*rate_).accessible_name = "Frames the board steps and publishes each second";
+        (*rate_).minimum = 15.0;
+        (*rate_).maximum = 240.0;
+        (*rate_).increment = 15.0;
+        (*rate_).value = market_default_rate;
+        add_at(*tools, rate_, gf::Rect{52.0, 6.0, 76.0, 26.0});
+        add_at(*tools,
+               make_label("market.rate.note",
+                          "frames a second, stepped and published on the board's own thread whatever the window does",
+                          11.5),
+               gf::Rect{138.0, 10.0, width - 152.0, 20.0});
+
+        const double top = frame_meter_height + market_toolbar_height;
         host_ = gf::make_control<gf::SubSurfaceHost>(gf::StableId("market.live"));
         (*host_).anchor = anchor_all;
-        add_at(*this, host_, gf::Rect{0.0, frame_meter_height, width, height - frame_meter_height});
+        add_at(*this, host_, gf::Rect{0.0, top, width, height - top});
+        gf::on((*rate_).value_changed(), *this, &MarketBoard::on_rate);
         (*meter_).set_host(host_);
         (*meter_).set_step(this);
     }
 
     // The sub-surface's content, given on the meter's first step, once the
     // window is on screen (see tile_sweep.cpp: the framebuffer arrives only
-    // with the host's painter).
+    // with the host's painter), with the rate the toolbar shows.
     void step(double seconds) override {
         static_cast<void>(seconds);
         if (content_started_)
             return;
         content_started_ = true;
-        (*host_).set_content(std::make_unique<SpeedContent>(MakeBoard{}, std::make_shared<StageSlot>()), true);
+        (*host_).set_content(std::make_unique<SpeedContent>(MakeBoard{}, slot_), true);
+        post_stage_command((*host_).dispatcher(), slot_, market_rate, (*rate_).value.read());
     }
 
   protected:
@@ -500,8 +600,12 @@ class MarketBoard final : public gf::Panel, public FrameStep {
     }
 
   private:
+    void on_rate(double value) { post_stage_command((*host_).dispatcher(), slot_, market_rate, value); }
+
     std::shared_ptr<FrameMeter> meter_{};
+    std::shared_ptr<gf::NumericUpDown> rate_{};
     std::shared_ptr<gf::SubSurfaceHost> host_{};
+    std::shared_ptr<StageSlot> slot_ = std::make_shared<StageSlot>();
     bool content_started_{};
 };
 

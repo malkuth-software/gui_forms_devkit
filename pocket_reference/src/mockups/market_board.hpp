@@ -57,6 +57,13 @@ class MarketModel final {
     [[nodiscard]] double volatility() const noexcept { return volatility_; }
     [[nodiscard]] double spread() const noexcept { return spread_; }
     [[nodiscard]] std::uint64_t steps() const noexcept { return steps_; }
+    // What changed in the last step, so the board damages only that: the
+    // figure tiles, the order book's levels (all of them when the mid price
+    // moved) and the heatmap cells. The ticker moves every step.
+    [[nodiscard]] bool figure_changed(std::size_t index) const noexcept { return figure_changed_[index]; }
+    [[nodiscard]] bool book_level_changed(std::size_t level, bool ask) const noexcept;
+    [[nodiscard]] bool book_moved() const noexcept { return book_moved_; }
+    [[nodiscard]] bool heat_changed(std::size_t cell) const noexcept { return heat_changed_[cell]; }
 
   private:
     double next_unit() noexcept;
@@ -74,6 +81,11 @@ class MarketModel final {
     std::array<double, market_book_levels> ask_size_{};
     std::array<double, market_book_levels> bid_size_{};
     std::array<double, market_heat_rows * market_heat_columns> heat_{};
+    std::array<bool, 4> figure_changed_{};
+    std::array<bool, market_book_levels> ask_changed_{};
+    std::array<bool, market_book_levels> bid_changed_{};
+    std::array<bool, market_heat_rows * market_heat_columns> heat_changed_{};
+    bool book_moved_{};
     double volume_{46.85};
     double orders_{17200.0};
     double volatility_{19.3};

@@ -21,7 +21,19 @@ constexpr double longest_step = 0.1;
 
 } // namespace
 
-SpeedStage::SpeedStage(gf::StableId stable_id) : gf::Control(std::move(stable_id)) {}
+SpeedStage::SpeedStage(gf::StableId stable_id) : gf::Control(std::move(stable_id)), interval_(stage_interval) {}
+
+void SpeedStage::set_rate(double rate) {
+    rate = std::clamp(rate, 1.0, 240.0);
+    const auto interval = std::chrono::duration_cast<gf::FrameInterval>(std::chrono::duration<double>(1.0 / rate));
+    if (interval == interval_)
+        return;
+    interval_ = interval;
+    if (clock_.connected()) {
+        clock_.disconnect();
+        start_clock();
+    }
+}
 
 SpeedStage::~SpeedStage() { clock_.disconnect(); }
 
@@ -32,7 +44,7 @@ void SpeedStage::start_clock() {
     if (root == nullptr)
         return;
     has_last_ = false;
-    clock_ = (*root).schedule_ui_timer(*this, stage_interval, gf::FrameClock::now(),
+    clock_ = (*root).schedule_ui_timer(*this, interval_, gf::FrameClock::now(),
                                        Tick{std::static_pointer_cast<SpeedStage>(shared_from_this())});
 }
 
