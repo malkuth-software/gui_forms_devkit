@@ -346,6 +346,10 @@ class TileSweep final : public gf::Panel, public FrameStep {
         gf::on((*count_).value_changed(), *this, &TileSweep::on_count);
         gf::on((*animate_).checked_changed(), *this, &TileSweep::on_animate);
         gf::on((*all_).checked_changed(), *this, &TileSweep::on_all);
+        // The content is given at construction (see market_board.cpp); the
+        // wall starts at the count the toolbar shows,
+        // tile_sweep_default_boxes.
+        (*host_).set_content(std::make_unique<SpeedContent>(MakeWall{stats_}, slot_), true);
         (*meter_).set_host(host_);
         (*meter_).set_step(this);
     }
@@ -353,7 +357,6 @@ class TileSweep final : public gf::Panel, public FrameStep {
     // The meter's step on the window's thread: the statistics line, at most
     // twice a second, from the wall's counters.
     void step(double seconds) override {
-        start_content();
         statistics_clock_ += seconds;
         if (statistics_clock_ < 0.5)
             return;
@@ -384,17 +387,6 @@ class TileSweep final : public gf::Panel, public FrameStep {
     }
 
   private:
-    // The sub-surface's content, given once the window is on screen: the
-    // window makes a sub-surface's framebuffer only once its host has
-    // installed a painter, and the host sends a new framebuffer only on a
-    // size change, so content given earlier would never publish.
-    void start_content() {
-        if (content_started_)
-            return;
-        content_started_ = true;
-        (*host_).set_content(std::make_unique<SpeedContent>(MakeWall{stats_}, slot_), true);
-        post_stage_command((*host_).dispatcher(), slot_, wall_count, (*count_).value.read());
-    }
     void send(std::uint32_t kind, double value) { post_stage_command((*host_).dispatcher(), slot_, kind, value); }
     void on_count(double value) { send(wall_count, value); }
     void on_animate(bool checked) { send(wall_running, checked ? 1.0 : 0.0); }
@@ -411,7 +403,6 @@ class TileSweep final : public gf::Panel, public FrameStep {
     std::size_t steps_seen_{};
     std::size_t changed_seen_{};
     double statistics_clock_{};
-    bool content_started_{};
 };
 
 } // namespace

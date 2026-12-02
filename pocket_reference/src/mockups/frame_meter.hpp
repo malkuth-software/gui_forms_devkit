@@ -53,10 +53,28 @@ class FrameMeter final : public gui_forms::Control {
     [[nodiscard]] bool running() const noexcept { return running_; }
     // Frames painted in the last whole second.
     [[nodiscard]] std::uint32_t frames_per_second() const noexcept { return shown_rate_; }
+    // Shows a window frame cost of `milliseconds` (what each reading does,
+    // from the window's metrics) and lays the readings out again.
+    void show_frame_cost(double milliseconds);
+    // Where the readings are, in the meter's client coordinates: the title's
+    // right edge (the left margin when it is left out), the rate's span, and
+    // the cost's span (empty when it is left out).
+    struct ReadingSpans final {
+        double title_right{};
+        double rate_left{};
+        double rate_right{};
+        double cost_left{};
+        double cost_right{};
+        bool title_elided{};
+        bool cost_shown{};
+        bool cost_brief{};
+    };
+    [[nodiscard]] ReadingSpans reading_spans() const noexcept;
 
     void on_attached_to_window() override;
     void on_detached_from_window() noexcept override;
     [[nodiscard]] bool paint_depends_on_size() const noexcept override { return true; }
+    void on_layout() override;
     void on_paint(gui_forms::Painter &painter, gui_forms::Rect local_damage) override;
 
   private:
@@ -67,10 +85,31 @@ class FrameMeter final : public gui_forms::Control {
     gui_forms::AnimationTickResult tick(gui_forms::FrameTime now);
     void start_clock();
     void read_frame_cost();
+    // Places the title, the rate and the cost so that none overlaps another,
+    // for the strip's width and the texts it shows: run when either changes
+    // (a layout pass, a reading, a pause), never per frame. The rate always
+    // shows; the cost falls back to its short form and then is left out; the
+    // title is elided last.
+    void lay_out_readings();
+
+    // Where on_paint draws the readings (lay_out_readings).
+    enum class CostForm : std::uint8_t { none, whole, brief };
+    struct Readings final {
+        std::string title;
+        double title_width{};
+        double rate_x{};
+        double rate_width{};
+        CostForm cost{CostForm::none};
+        double cost_x{};
+        double cost_width{};
+    };
+    Readings readings_{};
 
     std::string title_;
     std::string rate_text_;
     std::string cost_text_;
+    // The cost's short form ("4.20 ms") for a narrow strip.
+    std::string cost_short_;
     std::uint64_t frames_seen_{};
     std::uint64_t present_seen_{};
     bool has_cost_baseline_{};
