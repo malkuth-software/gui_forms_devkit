@@ -1,0 +1,65 @@
+# A devkit build against any GUI.Forms commit, for comparisons: a pull
+# request's head (`504` or `#504`), a branch, a tag or a commit. Runs only by
+# hand (Run workflow). It builds and packages like the lockstep and uploads
+# pocket-reference-<platform>-gf<sha12> and gallery-<platform>-gf<sha12>
+# (build.yml), kept 3 days, so the Windows x64 Pocket Reference and Gallery
+# of that GUI.Forms commit run on a machine that does not build (COLDSTONE).
+#
+# A commit with a green build (build-<sha>) takes that build's SDK; a pull
+# request head has none, so each platform takes the SDK installed in that
+# head's CI run (its gui-forms-test-cache-<platform> artifact, which a pull
+# request run builds from the pull request merged into its base). Nothing is
+# published, no cache is filled for later runs, and the build guard's hit
+# rate only warns, as in a lockstep advance.
+name: gui-forms head
+on:
+  workflow_dispatch:
+    inputs:
+      gui_forms_ref:
+        description: a GUI.Forms pull request (504 or \#504), branch, tag or commit
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: devkit-gui-forms-head-${{ inputs.gui_forms_ref }}
+  cancel-in-progress: true
+jobs:
+  pin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GUI_FORMS_REF: ${{ inputs.gui_forms_ref }}
+    outputs:
+      revision: ${{ steps.pin.outputs.revision }}
+      devkit_version: ${{ steps.pin.outputs.devkit_version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: Name the GUI.Forms commit
+        id: pin
+        run: |
+          revision="$(python -B harness/harness/resolve_gui_forms.py ref --ref "$GUI_FORMS_REF")"
+          echo "GUI.Forms $GUI_FORMS_REF is $revision" >> "$GITHUB_STEP_SUMMARY"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import re
+          text = open('CMakeLists.txt').read()
+          print('devkit_version=' + re.search(r'project\(gui_forms_devkit VERSION ([0-9.]+)', text).group(1))
+          PY
+
+  build:
+    needs: pin
+    uses: ./.github/workflows/build.yml
+    secrets: inherit
+    with:
+      revision: ${{ needs.pin.outputs.revision }}
+      package: true
+      version: ${{ needs.pin.outputs.devkit_version }}
+      advance: true
+      head: true
+      artifact-days: 3
