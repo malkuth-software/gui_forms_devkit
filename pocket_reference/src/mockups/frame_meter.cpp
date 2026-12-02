@@ -91,8 +91,13 @@ gf::AnimationTickResult FrameMeter::tick(gf::FrameTime now) {
         frames_in_window_ = 0U;
         window_start_ = now;
         read_frame_cost();
+        // The readings changed: the whole strip.
+        invalidate(gf::Dirty::paint);
+    } else {
+        // Only the bar moves between readings.
+        const gf::Rect client = client_rectangle();
+        invalidate(gf::Rect{client.x, client.y + client.height - 16.0, client.width, 12.0});
     }
-    invalidate(gf::Dirty::paint);
     return gf::AnimationTickResult::damaged;
 }
 

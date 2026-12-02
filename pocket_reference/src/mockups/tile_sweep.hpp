@@ -7,9 +7,12 @@
 // flow, through the sectors, so the whole wall changes every frame and a
 // dropped frame shows as a jolt in the runs.
 //
-// The flow (where each box sits) is worked out only when the width or the
-// box count changes; a frame recolours and repaints the boxes in view, one
-// control drawing them all, stepped by the frame clock (frame_meter.hpp).
+// Retained, not rebuilt: the flow (where each box sits) is worked out only
+// when the size or the box count changes, and the numbers are a layer of
+// their own, recorded once per flow. Each frame the wall works out which
+// boxes changed colour and damages only those, so the window rasterises a
+// few dozen boxes, not the wall; "Repaint every box" repaints all of them
+// every frame instead, as an immediate-mode wall would, for comparison.
 #include <gui_forms/types/geometry/geometry.hpp>
 #include <gui_forms/types/paint_types/paint_types.hpp>
 #include <gui_forms/window/window.hpp>

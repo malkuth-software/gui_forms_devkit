@@ -273,11 +273,12 @@ class Board final : public gf::Control {
         for (std::size_t slot = 0U; slot < visible; ++slot) {
             const std::size_t index = (static_cast<std::size_t>(whole) + slot) % market_symbol_count;
             const double y = rows_top + (static_cast<double>(slot) - fraction) * ticker_row_height;
+            const gf::Color row_ground = index % 2U == 1U ? speed::stripe : speed::panel;
             if (index % 2U == 1U)
                 painter.fill_rect(gf::Rect{area.x + 6.0, y, area.width - 18.0, ticker_row_height}, speed::stripe);
             const double baseline = y + 17.0;
             painter.draw_text_utf8(gf::Point{area.x + 14.0, baseline}, model_.symbol(index), symbol_font, speed::ink);
-            paint_spark(painter, index, gf::Rect{spark_x, y + 4.0, spark_width, ticker_row_height - 8.0});
+            paint_spark(painter, index, gf::Rect{spark_x, y + 4.0, spark_width, ticker_row_height - 8.0}, row_ground);
             // The price flashes in the tick's colour and fades over 0.6 s.
             const double flash = std::max(0.0, 1.0 - model_.since_tick(index) / 0.6);
             const gf::Color tick_colour = model_.ticked_up(index) ? speed::up : speed::down;
@@ -305,7 +306,7 @@ class Board final : public gf::Control {
 
     // A sparkline: the price as a smooth line sliding left between samples,
     // shaded beneath, with a bright dot at the live end.
-    void paint_spark(gf::Painter &painter, std::size_t index, gf::Rect area) {
+    void paint_spark(gf::Painter &painter, std::size_t index, gf::Rect area, gf::Color ground) {
         double low = model_.spark(index, 0U);
         double high = low;
         for (std::size_t point = 1U; point < market_spark_points; ++point) {
@@ -326,7 +327,7 @@ class Board final : public gf::Control {
         const bool rising = model_.spark(index, market_spark_points - 1U) >= model_.spark(index, 0U);
         const gf::Color colour = rising ? speed::up : speed::down;
 
-        // The shading: the area under the line, filled with a fading gradient.
+        // The area under the line, as a path.
         verbs_.clear();
         outline_.clear();
         verbs_.push_back(gf::PaintPathVerb::move_to);
@@ -338,19 +339,23 @@ class Board final : public gf::Control {
         verbs_.push_back(gf::PaintPathVerb::line_to);
         outline_.push_back(gf::Point{lead.x, area.y + area.height});
         verbs_.push_back(gf::PaintPathVerb::close);
-        painter.save();
-        painter.clip_rect(gf::Rect{area.x, area.y - 3.0, area.width + 6.0, area.height + 3.0});
-        painter.clip_path(gf::PaintPathView{verbs_, outline_}, gf::PolygonFillRule::nonzero);
-        const std::array<gf::GradientStop, 2> shade{{
-            gf::GradientStop{0.0, gf::Color::rgba(colour.red, colour.green, colour.blue, 110)},
-            gf::GradientStop{1.0, gf::Color::rgba(colour.red, colour.green, colour.blue, 0)},
-        }};
-        painter.fill_linear_gradient(gf::Rect{area.x, area.y - 3.0, area.width, area.height + 3.0},
-                                     gf::Point{area.x, area.y}, gf::Point{area.x, area.y + area.height}, shade);
-        painter.restore();
-
+        const gf::Rect shade_box{area.x, area.y - 3.0, area.width, area.height + 3.0};
         painter.save();
         painter.clip_rect(gf::Rect{area.x, area.y - 3.0, area.width + 6.0, area.height + 6.0});
+        {
+            // The shade without a clip (a path clip costs Skia an
+            // anti-aliased mask per sparkline): the area filled solid, then
+            // the row's own ground laid over it fading in towards the foot,
+            // so the shade fades out as a gradient fill would.
+            painter.fill_path(gf::PaintPathView{verbs_, outline_},
+                              gf::Color::rgba(colour.red, colour.green, colour.blue, 110), gf::PolygonFillRule::nonzero);
+            const std::array<gf::GradientStop, 2> fade{{
+                gf::GradientStop{0.0, gf::Color::rgba(ground.red, ground.green, ground.blue, 0)},
+                gf::GradientStop{1.0, ground},
+            }};
+            painter.fill_linear_gradient(shade_box, gf::Point{area.x, area.y}, gf::Point{area.x, area.y + area.height},
+                                         fade);
+        }
         gf::StrokeStyle stroke{};
         stroke.color = colour;
         stroke.width = 1.6;

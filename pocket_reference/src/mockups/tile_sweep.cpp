@@ -15,6 +15,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <span>
 #include <stxlib/optional.hpp>
 #include <string>
 #include <utility>
@@ -39,7 +40,9 @@ constexpr std::array<gf::Color, 9> box_hues{{
     gf::Color::rgba(176, 106, 40), gf::Color::rgba(98, 118, 40), gf::Color::rgba(164, 58, 72),
     gf::Color::rgba(58, 70, 90),  gf::Color::rgba(126, 88, 58), gf::Color::rgba(36, 120, 150),
 }};
-constexpr gf::Color lit_tint = gf::Color::rgba(126, 178, 255);
+// Lit boxes turn this blue, deep enough that the white numbers keep at least
+// 4.5:1 on it, so the numbers never change colour and never repaint.
+constexpr gf::Color lit_blue = gf::Color::rgba(52, 116, 214);
 
 std::uint64_t mix(std::uint64_t value) noexcept {
     value += 0x9E3779B97F4A7C15ULL;
@@ -58,89 +61,192 @@ bool tile_lit(std::size_t index, double travel) noexcept {
 
 gf::Color tile_colour(std::size_t index, bool lit) noexcept {
     const gf::Color hue = box_hues[static_cast<std::size_t>(mix(index) % box_hues.size())];
-    return lit ? speed::mixed(hue, lit_tint, 0.86) : hue;
+    return lit ? lit_blue : hue;
 }
 
 namespace {
 
+// Where every box sits and what colour it is, shared by the wall and its
+// rows. The flow is worked out again only when the size or the count
+// changed.
+struct Flow final {
+    std::vector<std::string> numbers{};
+    std::vector<gf::Rect> boxes{};
+    std::vector<gf::Color> colours{};
+    std::vector<std::uint8_t> lit{};
+    // The first box of each row, and one past the last box in view.
+    std::vector<std::size_t> row_starts{};
+    std::size_t count{tile_sweep_default_boxes};
+    std::size_t in_view{};
+};
+
+// One row of the wall: its boxes and their numbers, recorded again only when
+// one of its boxes changes colour, and rasterised only where it did.
+class Row final : public gf::Control {
+  public:
+    Row(gf::StableId stable_id, std::shared_ptr<Flow> flow, std::size_t first, std::size_t end)
+        : gf::Control(std::move(stable_id)), flow_(std::move(flow)), first_(first), end_(end) {}
+
+    [[nodiscard]] std::size_t first() const noexcept { return first_; }
+    [[nodiscard]] std::size_t end() const noexcept { return end_; }
+
+    void on_paint(gf::Painter &painter, gf::Rect local_damage) override {
+        static_cast<void>(local_damage);
+        const Flow &flow = *flow_;
+        const double top = requested_bounds().y;
+        local_.clear();
+        for (std::size_t index = first_; index < end_; ++index) {
+            gf::Rect box = flow.boxes[index];
+            box.y -= top;
+            local_.push_back(box);
+        }
+        painter.fill_rects_each(local_, std::span<const gf::Color>(flow.colours.data() + first_, end_ - first_));
+        const gf::FontSpec number_font = drawn_font(gf::FontRole::control, 9.0, 600);
+        for (std::size_t index = first_; index < end_; ++index) {
+            const gf::Rect &box = local_[index - first_];
+            painter.draw_text_utf8(gf::Point{box.x + box_padding, box.y + 11.0}, flow.numbers[index], number_font,
+                                   speed::ink_strong);
+        }
+    }
+
+  private:
+    std::shared_ptr<Flow> flow_;
+    std::size_t first_{};
+    std::size_t end_{};
+    std::vector<gf::Rect> local_{};
+};
+
+// The wall: lays the boxes out into rows when its size or the count changes,
+// and each frame damages only the boxes that changed colour, in their rows.
 class Wall final : public gf::Control {
   public:
-    explicit Wall(gf::StableId stable_id) : gf::Control(std::move(stable_id)) {}
+    explicit Wall(gf::StableId stable_id) : gf::Control(std::move(stable_id)), flow_(std::make_shared<Flow>()) {}
 
-    [[nodiscard]] bool paint_depends_on_size() const noexcept override { return true; }
-    [[nodiscard]] std::size_t box_count() const noexcept { return count_; }
-    [[nodiscard]] std::size_t boxes_in_view() const noexcept { return in_view_; }
+    [[nodiscard]] std::size_t box_count() const noexcept { return (*flow_).count; }
+    [[nodiscard]] std::size_t boxes_in_view() const noexcept { return (*flow_).in_view; }
+    [[nodiscard]] std::size_t changed_last_frame() const noexcept { return changed_; }
+    // Every box repainted every frame, as an immediate-mode wall would be.
+    void set_repaint_all(bool all) noexcept { repaint_all_ = all; }
 
     void set_box_count(std::size_t count) {
         count = std::clamp<std::size_t>(count, 100U, 100'000U);
-        if (count == count_)
+        if (count == (*flow_).count)
             return;
-        count_ = count;
-        flow_width_ = -1.0;
-        invalidate(gf::Dirty::paint);
+        (*flow_).count = count;
+        flowed_size_ = gf::Size{};
+    }
+
+    void on_paint(gf::Painter &painter, gf::Rect local_damage) override {
+        static_cast<void>(local_damage);
+        painter.fill_rect(client_rectangle(), speed::ground);
     }
 
     void advance(double seconds) {
         travel_ += seconds * travel_per_second;
         if (travel_ > 1.0e9)
             travel_ = 0.0;
-        invalidate(gf::Dirty::paint);
+        reflow();
+        Flow &flow = *flow_;
+        changed_ = 0U;
+        // Each row damages one span, from its first changed box to its last:
+        // the window keeps at most DamageRegion::maximum_rectangles (64)
+        // rectangles a frame and joins only rectangles that tile exactly, so
+        // a rectangle per box (about 80 when the runs step) would collapse
+        // to the whole wall. A span per row stays under that.
+        for (std::size_t row = 0U; row < rows_.size(); ++row) {
+            Row &strip = *rows_[row];
+            double left = 0.0;
+            double right = -1.0;
+            for (std::size_t index = strip.first(); index < strip.end(); ++index) {
+                const bool lit = tile_lit(index, travel_);
+                if (lit == (flow.lit[index] != 0U))
+                    continue;
+                flow.lit[index] = lit ? 1U : 0U;
+                flow.colours[index] = tile_colour(index, lit);
+                ++changed_;
+                const gf::Rect &box = flow.boxes[index];
+                if (right < left) {
+                    left = box.x;
+                    right = box.x + box.width;
+                } else {
+                    left = std::min(left, box.x);
+                    right = std::max(right, box.x + box.width);
+                }
+            }
+            if (repaint_all_)
+                strip.invalidate(gf::Dirty::paint);
+            else if (right > left)
+                strip.invalidate(gf::Rect{left, 0.0, right - left, box_height});
+        }
     }
 
-    void on_paint(gf::Painter &painter, gf::Rect local_damage) override {
-        static_cast<void>(local_damage);
+    // The flow and the rows for this size: made again only when the size or
+    // the count changed (retained mode: lay out on change). Called when the
+    // window is first laid out and then before each frame's step.
+    void reflow() {
         const gf::Rect client = client_rectangle();
-        painter.fill_rect(client, speed::ground);
-        make_flow(painter, client);
+        const gf::Size size{client.width, client.height};
+        if (!(size.width > 0.0) || (size.width == flowed_size_.width && size.height == flowed_size_.height))
+            return;
+        flowed_size_ = size;
+        Flow &flow = *flow_;
         const gf::FontSpec number_font = drawn_font(gf::FontRole::control, 9.0, 600);
-        for (std::size_t index = 0U; index < in_view_; ++index) {
-            const gf::Rect box = boxes_[index];
+        // Digits share one advance in the UI face, so a box's width is its
+        // digit count times that advance.
+        const double digit = measure_text_extent_utf8("0123456789", number_font).logical_size.width / 10.0;
+        flow.numbers.resize(flow.count);
+        flow.boxes.resize(flow.count);
+        flow.row_starts.clear();
+        double x = wall_margin;
+        double y = wall_margin;
+        flow.in_view = flow.count;
+        flow.row_starts.push_back(0U);
+        for (std::size_t index = 0U; index < flow.count; ++index) {
+            if (flow.numbers[index].empty())
+                flow.numbers[index] = std::to_string(index);
+            const double width = std::ceil(digit * static_cast<double>(flow.numbers[index].size()) + 2.0 * box_padding);
+            if (x > wall_margin && x + width > client.width - wall_margin) {
+                x = wall_margin;
+                y += box_height + box_gap;
+                if (y + box_height > client.height) {
+                    flow.in_view = index;
+                    break;
+                }
+                flow.row_starts.push_back(index);
+            }
+            flow.boxes[index] = gf::Rect{x, y, width, box_height};
+            x += width + box_gap;
+        }
+        flow.row_starts.push_back(flow.in_view);
+        flow.lit.assign(flow.in_view, 0U);
+        flow.colours.resize(flow.in_view);
+        for (std::size_t index = 0U; index < flow.in_view; ++index) {
             const bool lit = tile_lit(index, travel_);
-            painter.fill_rect(box, tile_colour(index, lit));
-            painter.draw_text_utf8(gf::Point{box.x + box_padding, box.y + 11.0}, numbers_[index], number_font,
-                                   lit ? gf::Color::rgba(14, 22, 40) : speed::ink_strong);
+            flow.lit[index] = lit ? 1U : 0U;
+            flow.colours[index] = tile_colour(index, lit);
+        }
+        for (const std::shared_ptr<Row> &row : rows_)
+            static_cast<void>(remove_child((*row).runtime_id()));
+        rows_.clear();
+        for (std::size_t row = 0U; row + 1U < flow.row_starts.size(); ++row) {
+            const std::size_t first = flow.row_starts[row];
+            const std::size_t end = flow.row_starts[row + 1U];
+            if (first >= end)
+                continue;
+            std::shared_ptr<Row> strip = gf::make_control<Row>(gf::StableId("tiles.row." + std::to_string(row)),
+                                                               flow_, first, end);
+            add_at(*this, strip, gf::Rect{0.0, flow.boxes[first].y, client.width, box_height});
+            rows_.push_back(std::move(strip));
         }
     }
 
   private:
-    // Where every box sits: worked out again only when the width or the
-    // count changed.
-    void make_flow(gf::Painter &painter, gf::Rect client) {
-        if (client.width == flow_width_ && client.height == flow_height_)
-            return;
-        flow_width_ = client.width;
-        flow_height_ = client.height;
-        const gf::FontSpec number_font = drawn_font(gf::FontRole::control, 9.0, 600);
-        // Digits share one advance in the UI face, so a box's width is its
-        // digit count times that advance.
-        const double digit = painter.measure_text_utf8("0123456789", number_font).width / 10.0;
-        numbers_.resize(count_);
-        boxes_.resize(count_);
-        double x = wall_margin;
-        double y = wall_margin;
-        in_view_ = count_;
-        for (std::size_t index = 0U; index < count_; ++index) {
-            if (numbers_[index].empty())
-                numbers_[index] = std::to_string(index);
-            const double width = std::ceil(digit * static_cast<double>(numbers_[index].size()) + 2.0 * box_padding);
-            if (x > wall_margin && x + width > client.width - wall_margin) {
-                x = wall_margin;
-                y += box_height + box_gap;
-            }
-            if (y + box_height > client.height && in_view_ == count_)
-                in_view_ = index;
-            boxes_[index] = gf::Rect{x, y, width, box_height};
-            x += width + box_gap;
-        }
-    }
-
-    std::vector<std::string> numbers_{};
-    std::vector<gf::Rect> boxes_{};
-    std::size_t count_{tile_sweep_default_boxes};
-    std::size_t in_view_{};
-    double flow_width_{-1.0};
-    double flow_height_{-1.0};
+    std::shared_ptr<Flow> flow_;
+    std::vector<std::shared_ptr<Row>> rows_{};
+    gf::Size flowed_size_{};
+    std::size_t changed_{};
     double travel_{};
+    bool repaint_all_{};
 };
 
 class TileSweep final : public gf::Panel, public FrameStep {
@@ -170,7 +276,10 @@ class TileSweep final : public gf::Panel, public FrameStep {
         add_at(*tools, count_, gf::Rect{150.0, 6.0, 96.0, 26.0});
         statistics_ = make_label("tiles.statistics", "", 11.5);
         (*statistics_).anchor = anchor_top_wide;
-        add_at(*tools, statistics_, gf::Rect{266.0, 10.0, width - 280.0, 20.0});
+        add_at(*tools, statistics_, gf::Rect{428.0, 10.0, width - 442.0, 20.0});
+
+        all_ = gf::make_control<gf::CheckBox>(gf::StableId("tiles.all"), "Repaint every box");
+        add_at(*tools, all_, gf::Rect{262.0, 8.0, 150.0, 24.0});
 
         wall_ = gf::make_control<Wall>(gf::StableId("tiles.wall"));
         (*wall_).anchor = anchor_all;
@@ -179,21 +288,31 @@ class TileSweep final : public gf::Panel, public FrameStep {
 
         gf::on((*count_).value_changed(), *this, &TileSweep::on_count);
         gf::on((*animate_).checked_changed(), *this, &TileSweep::on_animate);
+        gf::on((*all_).checked_changed(), *this, &TileSweep::on_all);
         (*meter_).set_step(this);
     }
 
+    // The wall's rows, once the window has laid it out.
+    void prime() { (*wall_).reflow(); }
+
     void step(double seconds) override {
         (*wall_).advance(seconds);
-        // The counts change only with the size or the box count.
-        if ((*wall_).boxes_in_view() != shown_in_view_ || (*wall_).box_count() != shown_count_) {
-            shown_in_view_ = (*wall_).boxes_in_view();
-            shown_count_ = (*wall_).box_count();
-            std::array<char, 160> text{};
-            std::snprintf(text.data(), text.size(),
-                          "%zu boxes with text, flowed once per size; the %zu in view recoloured every frame",
-                          shown_count_, shown_in_view_);
-            (*statistics_).text = std::string(text.data());
-        }
+        changed_total_ += (*wall_).changed_last_frame();
+        ++frames_;
+        statistics_clock_ += seconds;
+        // The line changes at most twice a second.
+        if (statistics_clock_ < 0.5)
+            return;
+        std::array<char, 200> text{};
+        std::snprintf(text.data(), text.size(),
+                      "%zu boxes flowed once per size; %zu in view; %.0f changed per frame, %s",
+                      (*wall_).box_count(), (*wall_).boxes_in_view(),
+                      frames_ > 0U ? static_cast<double>(changed_total_) / static_cast<double>(frames_) : 0.0,
+                      (*all_).checked.read() ? "every box repainted" : "only those repainted");
+        (*statistics_).text = std::string(text.data());
+        statistics_clock_ = 0.0;
+        changed_total_ = 0U;
+        frames_ = 0U;
     }
 
   protected:
@@ -208,14 +327,17 @@ class TileSweep final : public gf::Panel, public FrameStep {
         (*wall_).set_box_count(static_cast<std::size_t>(std::max(0.0, std::round(value))));
     }
     void on_animate(bool checked) { (*meter_).set_running(checked); }
+    void on_all(bool checked) { (*wall_).set_repaint_all(checked); }
 
     std::shared_ptr<FrameMeter> meter_{};
     std::shared_ptr<gf::CheckBox> animate_{};
     std::shared_ptr<gf::NumericUpDown> count_{};
     std::shared_ptr<gf::Label> statistics_{};
+    std::shared_ptr<gf::CheckBox> all_{};
     std::shared_ptr<Wall> wall_{};
-    std::size_t shown_count_{};
-    std::size_t shown_in_view_{};
+    std::size_t changed_total_{};
+    std::size_t frames_{};
+    double statistics_clock_{};
 };
 
 } // namespace
@@ -224,6 +346,8 @@ std::unique_ptr<gf::Window> make_tile_sweep() {
     std::shared_ptr<TileSweep> root = gf::make_control<TileSweep>(gf::StableId("tiles.root"));
     (*root).build();
     std::unique_ptr<gf::Window> window = std::make_unique<gf::Window>(root, tile_sweep_size);
+    (*window).perform_layout();
+    (*root).prime();
     (*window).perform_layout();
     return window;
 }
