@@ -10,5 +10,7 @@ nav:
   - What's in the box: whats-in-the-box.md
   - Using it with a product: using-with-a-product.md
   - The lockstep and releases: lockstep-and-releases.md
+  - Building the programs by hand: building-the-programs.md
   - Troubleshooting: troubleshooting.md
   - Reference: reference.md
+  - Where the code came from: history.md
