@@ -80,7 +80,7 @@ add_library(pocket_reference_interfaces STATIC
   src/exhibits/signal_model.cpp src/exhibits/signal_analyser.cpp
   src/exhibits/claim_rules.cpp src/exhibits/claim_form.cpp
   src/exhibits/node_dataflow.cpp src/exhibits/node_graph_exhibit.cpp
-  src/mockups/chat_stress.cpp src/mockups/frame_meter.cpp src/mockups/market_board.cpp
+  src/mockups/chat_stress.cpp src/mockups/frame_meter.cpp src/mockups/speed_stage.cpp src/mockups/market_board.cpp
   src/mockups/card_stream.cpp src/mockups/tile_sweep.cpp
   src/interfaces/interface_catalogue.cpp src/interfaces/interface_launcher.cpp)
 target_compile_features(pocket_reference_interfaces PUBLIC cxx_std_20)

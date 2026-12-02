@@ -5,6 +5,7 @@
 #include "speed_palette.hpp"
 
 #include <gui_forms/metrics/types/metrics_types.hpp>
+#include <gui_forms/live_surface.hpp>
 #include <gui_forms/window/window.hpp>
 
 #include <algorithm>
@@ -88,6 +89,17 @@ gf::AnimationTickResult FrameMeter::tick(gf::FrameTime now) {
     if (elapsed >= 1.0) {
         shown_rate_ = static_cast<std::uint32_t>(std::lround(static_cast<double>(frames_in_window_) / elapsed));
         rate_text_ = std::to_string(shown_rate_) + " fps";
+        // With a sub-surface, the frames of it the window showed.
+        if (host_) {
+            const std::shared_ptr<gf::LiveSurface> surface = (*host_).live_surface();
+            const std::uint64_t presents = surface ? (*surface).presentation_record().presents : 0U;
+            const double shown = static_cast<double>(presents - presents_seen_) / elapsed;
+            presents_seen_ = presents;
+            shown_rate_ = static_cast<std::uint32_t>(std::lround(shown));
+            std::array<char, 64> text{};
+            std::snprintf(text.data(), text.size(), "%.0f fps", shown);
+            rate_text_ = text.data();
+        }
         frames_in_window_ = 0U;
         window_start_ = now;
         read_frame_cost();
@@ -123,7 +135,7 @@ void FrameMeter::read_frame_cost() {
     const double milliseconds = static_cast<double>(nanoseconds) / static_cast<double>(frames) / 1.0e6;
     std::array<char, 96> text{};
     if (milliseconds > 0.0)
-        std::snprintf(text.data(), text.size(), "frame %.2f ms  \u00b7  room for %.0f fps", milliseconds,
+        std::snprintf(text.data(), text.size(), "window frame %.2f ms  \u00b7  room for %.0f fps", milliseconds,
                       1000.0 / milliseconds);
     else
         std::snprintf(text.data(), text.size(), "frame under 0.01 ms");

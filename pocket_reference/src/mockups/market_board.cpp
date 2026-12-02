@@ -4,8 +4,10 @@
 #include "../exhibits/exhibit_parts.hpp"
 #include "frame_meter.hpp"
 #include "speed_palette.hpp"
+#include "speed_stage.hpp"
 
 #include <gui_forms/controls/panel.hpp>
+#include <gui_forms/surface_root/sub_surface/sub_surface_host.hpp>
 #include <gui_forms/events/mouse_events/mouse_events.hpp>
 #include <gui_forms/types/paint_marks/paint_marks.hpp>
 #include <gui_forms/types/paint_path/paint_path.hpp>
@@ -14,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <stxlib/optional.hpp>
 #include <utility>
 #include <vector>
 
@@ -144,11 +147,26 @@ namespace {
 using Text = std::array<char, 40>;
 
 // The board: everything below the frame meter, drawn by one control.
-class Board final : public gf::Control {
+// The board: everything below the frame meter, drawn by one control on the
+// sub-surface's thread, which steps its model each frame.
+class Board final : public SpeedStage {
   public:
-    explicit Board(gf::StableId stable_id) : gf::Control(std::move(stable_id)) {}
+    explicit Board(gf::StableId stable_id) : SpeedStage(std::move(stable_id)) {}
 
     [[nodiscard]] MarketModel &model() noexcept { return model_; }
+
+    void command(std::uint32_t kind, double value) override {
+        static_cast<void>(kind);
+        static_cast<void>(value);
+    }
+
+  protected:
+    void step(double seconds) override {
+        model_.step(seconds);
+        invalidate(gf::Dirty::paint);
+    }
+
+  public:
     [[nodiscard]] bool paint_depends_on_size() const noexcept override { return true; }
 
     void on_paint(gf::Painter &painter, gf::Rect local_damage) override {
@@ -436,6 +454,15 @@ class Board final : public gf::Control {
     std::vector<gf::PaintPathVerb> verbs_{};
 };
 
+// Makes the board on the sub-surface's thread.
+struct MakeBoard final {
+    std::shared_ptr<SpeedStage> operator()() const {
+        return gf::make_control<Board>(gf::StableId("market.board"));
+    }
+};
+
+// The window's side: the frame meter, and the host the board's sub-surface
+// is composed into.
 class MarketBoard final : public gf::Panel, public FrameStep {
   public:
     explicit MarketBoard(gf::StableId stable_id) : gf::Panel(std::move(stable_id)) {}
@@ -443,18 +470,26 @@ class MarketBoard final : public gf::Panel, public FrameStep {
     void build() {
         const double width = market_board_size.width;
         const double height = market_board_size.height;
+        (*this).back_color = stxlib::Optional<gf::Color>::of(speed::ground);
         meter_ = gf::make_control<FrameMeter>(gf::StableId("market.meter"), "GUI.Forms");
         (*meter_).anchor = anchor_top_wide;
         add_at(*this, meter_, gf::Rect{0.0, 0.0, width, frame_meter_height});
-        board_ = gf::make_control<Board>(gf::StableId("market.board"));
-        (*board_).anchor = anchor_all;
-        add_at(*this, board_, gf::Rect{0.0, frame_meter_height, width, height - frame_meter_height});
+        host_ = gf::make_control<gf::SubSurfaceHost>(gf::StableId("market.live"));
+        (*host_).anchor = anchor_all;
+        add_at(*this, host_, gf::Rect{0.0, frame_meter_height, width, height - frame_meter_height});
+        (*meter_).set_host(host_);
         (*meter_).set_step(this);
     }
 
+    // The sub-surface's content, given on the meter's first step, once the
+    // window is on screen (see tile_sweep.cpp: the framebuffer arrives only
+    // with the host's painter).
     void step(double seconds) override {
-        (*board_).model().step(seconds);
-        (*board_).invalidate(gf::Dirty::paint);
+        static_cast<void>(seconds);
+        if (content_started_)
+            return;
+        content_started_ = true;
+        (*host_).set_content(std::make_unique<SpeedContent>(MakeBoard{}, std::make_shared<StageSlot>()), true);
     }
 
   protected:
@@ -466,7 +501,8 @@ class MarketBoard final : public gf::Panel, public FrameStep {
 
   private:
     std::shared_ptr<FrameMeter> meter_{};
-    std::shared_ptr<Board> board_{};
+    std::shared_ptr<gf::SubSurfaceHost> host_{};
+    bool content_started_{};
 };
 
 } // namespace

@@ -10,11 +10,13 @@
 // damages what they paint.
 #include <gui_forms/animation/animation_timer/animation_timer.hpp>
 #include <gui_forms/control/control/control.hpp>
+#include <gui_forms/surface_root/sub_surface/sub_surface_host.hpp>
 #include <gui_forms/types/painter/painter.hpp>
 
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
 
 namespace pocket_reference::exhibits {
 
@@ -42,6 +44,10 @@ class FrameMeter final : public gui_forms::Control {
     // The mockup stepped each frame; it outlives the meter (both belong to
     // the mockup's root).
     void set_step(FrameStep *step) noexcept { step_ = step; }
+    // A threaded sub-surface whose frames the meter counts instead of its
+    // own paints: the frames the window put on the screen from its
+    // LiveSurface each second.
+    void set_host(std::shared_ptr<gui_forms::SubSurfaceHost> host) noexcept { host_ = std::move(host); }
     // Runs or pauses the frame clock.
     void set_running(bool running);
     [[nodiscard]] bool running() const noexcept { return running_; }
@@ -69,6 +75,8 @@ class FrameMeter final : public gui_forms::Control {
     std::uint64_t present_seen_{};
     bool has_cost_baseline_{};
     FrameStep *step_{};
+    std::shared_ptr<gui_forms::SubSurfaceHost> host_{};
+    std::uint64_t presents_seen_{};
     gui_forms::AnimationTimer timer_{};
     gui_forms::FrameTime last_tick_{};
     gui_forms::FrameTime window_start_{};

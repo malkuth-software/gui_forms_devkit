@@ -4,20 +4,24 @@
 #include "../exhibits/exhibit_parts.hpp"
 #include "frame_meter.hpp"
 #include "speed_palette.hpp"
+#include "speed_stage.hpp"
 
 #include <gui_forms/controls/check_box.hpp>
 #include <gui_forms/controls/numeric_up_down.hpp>
 #include <gui_forms/controls/panel.hpp>
+#include <gui_forms/surface_root/sub_surface/sub_surface_host.hpp>
 #include <gui_forms/event/event/event.hpp>
 #include <gui_forms/types/painter/painter.hpp>
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <span>
 #include <stxlib/optional.hpp>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -118,9 +122,40 @@ class Row final : public gf::Control {
 
 // The wall: lays the boxes out into rows when its size or the count changes,
 // and each frame damages only the boxes that changed colour, in their rows.
-class Wall final : public gf::Control {
+// What the window's thread reads of the wall, written on the sub-surface's
+// thread.
+struct WallStats final {
+    std::atomic<std::size_t> count{tile_sweep_default_boxes};
+    std::atomic<std::size_t> in_view{};
+    std::atomic<std::size_t> changed{};
+    std::atomic<std::size_t> steps{};
+};
+
+// The toolbar's commands to the wall.
+enum WallCommand : std::uint32_t { wall_count = 1U, wall_repaint_all = 2U, wall_running = 3U };
+
+// The wall, the root of the sub-surface: lays the boxes out into rows on
+// change and steps on the sub-surface's own clock.
+class Wall final : public SpeedStage {
   public:
-    explicit Wall(gf::StableId stable_id) : gf::Control(std::move(stable_id)), flow_(std::make_shared<Flow>()) {}
+    Wall(gf::StableId stable_id, std::shared_ptr<WallStats> stats)
+        : SpeedStage(std::move(stable_id)), flow_(std::make_shared<Flow>()), stats_(std::move(stats)) {}
+
+    void command(std::uint32_t kind, double value) override {
+        switch (kind) {
+        case wall_count:
+            set_box_count(static_cast<std::size_t>(std::max(0.0, std::round(value))));
+            break;
+        case wall_repaint_all:
+            repaint_all_ = value != 0.0;
+            break;
+        case wall_running:
+            set_running(value != 0.0);
+            break;
+        default:
+            break;
+        }
+    }
 
     [[nodiscard]] std::size_t box_count() const noexcept { return (*flow_).count; }
     [[nodiscard]] std::size_t boxes_in_view() const noexcept { return (*flow_).in_view; }
@@ -141,6 +176,17 @@ class Wall final : public gf::Control {
         painter.fill_rect(client_rectangle(), speed::ground);
     }
 
+  protected:
+    void step(double seconds) override {
+        advance(seconds);
+        WallStats &stats = *stats_;
+        stats.count.store((*flow_).count, std::memory_order_relaxed);
+        stats.in_view.store((*flow_).in_view, std::memory_order_relaxed);
+        stats.changed.fetch_add(changed_, std::memory_order_relaxed);
+        stats.steps.fetch_add(1U, std::memory_order_relaxed);
+    }
+
+  private:
     void advance(double seconds) {
         travel_ += seconds * travel_per_second;
         if (travel_ > 1.0e9)
@@ -242,6 +288,7 @@ class Wall final : public gf::Control {
 
   private:
     std::shared_ptr<Flow> flow_;
+    std::shared_ptr<WallStats> stats_;
     std::vector<std::shared_ptr<Row>> rows_{};
     gf::Size flowed_size_{};
     std::size_t changed_{};
@@ -249,6 +296,17 @@ class Wall final : public gf::Control {
     bool repaint_all_{};
 };
 
+// Makes the wall on the sub-surface's thread.
+struct MakeWall final {
+    std::shared_ptr<WallStats> stats;
+    std::shared_ptr<SpeedStage> operator()() const {
+        return gf::make_control<Wall>(gf::StableId("tiles.wall"), stats);
+    }
+};
+
+// The window's side: the frame meter, the toolbar and the host the wall's
+// sub-surface is composed into. The meter's step reads the wall's counters
+// for the statistics line; the toolbar posts commands to the wall.
 class TileSweep final : public gf::Panel, public FrameStep {
   public:
     explicit TileSweep(gf::StableId stable_id) : gf::Panel(std::move(stable_id)) {}
@@ -274,45 +332,48 @@ class TileSweep final : public gf::Panel, public FrameStep {
         (*count_).increment = 1000.0;
         (*count_).value = static_cast<double>(tile_sweep_default_boxes);
         add_at(*tools, count_, gf::Rect{150.0, 6.0, 96.0, 26.0});
+        all_ = gf::make_control<gf::CheckBox>(gf::StableId("tiles.all"), "Repaint every box");
+        add_at(*tools, all_, gf::Rect{262.0, 8.0, 150.0, 24.0});
         statistics_ = make_label("tiles.statistics", "", 11.5);
         (*statistics_).anchor = anchor_top_wide;
         add_at(*tools, statistics_, gf::Rect{428.0, 10.0, width - 442.0, 20.0});
 
-        all_ = gf::make_control<gf::CheckBox>(gf::StableId("tiles.all"), "Repaint every box");
-        add_at(*tools, all_, gf::Rect{262.0, 8.0, 150.0, 24.0});
-
-        wall_ = gf::make_control<Wall>(gf::StableId("tiles.wall"));
-        (*wall_).anchor = anchor_all;
         const double top = frame_meter_height + toolbar_height;
-        add_at(*this, wall_, gf::Rect{0.0, top, width, height - top});
+        host_ = gf::make_control<gf::SubSurfaceHost>(gf::StableId("tiles.live"));
+        (*host_).anchor = anchor_all;
+        add_at(*this, host_, gf::Rect{0.0, top, width, height - top});
 
         gf::on((*count_).value_changed(), *this, &TileSweep::on_count);
         gf::on((*animate_).checked_changed(), *this, &TileSweep::on_animate);
         gf::on((*all_).checked_changed(), *this, &TileSweep::on_all);
+        (*meter_).set_host(host_);
         (*meter_).set_step(this);
     }
 
-    // The wall's rows, once the window has laid it out.
-    void prime() { (*wall_).reflow(); }
-
+    // The meter's step on the window's thread: the statistics line, at most
+    // twice a second, from the wall's counters.
     void step(double seconds) override {
-        (*wall_).advance(seconds);
-        changed_total_ += (*wall_).changed_last_frame();
-        ++frames_;
+        start_content();
         statistics_clock_ += seconds;
-        // The line changes at most twice a second.
         if (statistics_clock_ < 0.5)
             return;
+        statistics_clock_ = 0.0;
+        const WallStats &stats = *stats_;
+        const std::size_t steps = stats.steps.load(std::memory_order_relaxed);
+        const std::size_t changed = stats.changed.load(std::memory_order_relaxed);
+        const double per_step =
+            steps > steps_seen_ ? static_cast<double>(changed - changed_seen_) / static_cast<double>(steps - steps_seen_)
+                                : 0.0;
+        steps_seen_ = steps;
+        changed_seen_ = changed;
         std::array<char, 200> text{};
         std::snprintf(text.data(), text.size(),
-                      "%zu boxes flowed once per size; %zu in view; %.0f changed per frame, %s",
-                      (*wall_).box_count(), (*wall_).boxes_in_view(),
-                      frames_ > 0U ? static_cast<double>(changed_total_) / static_cast<double>(frames_) : 0.0,
-                      (*all_).checked.read() ? "every box repainted" : "only those repainted");
-        (*statistics_).text = std::string(text.data());
-        statistics_clock_ = 0.0;
-        changed_total_ = 0U;
-        frames_ = 0U;
+                      "%zu boxes on a sub-surface thread; %zu in view; %.0f changed per frame, %s",
+                      stats.count.load(std::memory_order_relaxed), stats.in_view.load(std::memory_order_relaxed),
+                      per_step, (*all_).checked.read() ? "every box repainted" : "only those repainted");
+        const std::string_view shown(text.data());
+        if ((*statistics_).text.read() != shown)
+            (*statistics_).text = std::string(shown);
     }
 
   protected:
@@ -323,21 +384,34 @@ class TileSweep final : public gf::Panel, public FrameStep {
     }
 
   private:
-    void on_count(double value) {
-        (*wall_).set_box_count(static_cast<std::size_t>(std::max(0.0, std::round(value))));
+    // The sub-surface's content, given once the window is on screen: the
+    // window makes a sub-surface's framebuffer only once its host has
+    // installed a painter, and the host sends a new framebuffer only on a
+    // size change, so content given earlier would never publish.
+    void start_content() {
+        if (content_started_)
+            return;
+        content_started_ = true;
+        (*host_).set_content(std::make_unique<SpeedContent>(MakeWall{stats_}, slot_), true);
+        post_stage_command((*host_).dispatcher(), slot_, wall_count, (*count_).value.read());
     }
-    void on_animate(bool checked) { (*meter_).set_running(checked); }
-    void on_all(bool checked) { (*wall_).set_repaint_all(checked); }
+    void send(std::uint32_t kind, double value) { post_stage_command((*host_).dispatcher(), slot_, kind, value); }
+    void on_count(double value) { send(wall_count, value); }
+    void on_animate(bool checked) { send(wall_running, checked ? 1.0 : 0.0); }
+    void on_all(bool checked) { send(wall_repaint_all, checked ? 1.0 : 0.0); }
 
     std::shared_ptr<FrameMeter> meter_{};
     std::shared_ptr<gf::CheckBox> animate_{};
     std::shared_ptr<gf::NumericUpDown> count_{};
-    std::shared_ptr<gf::Label> statistics_{};
     std::shared_ptr<gf::CheckBox> all_{};
-    std::shared_ptr<Wall> wall_{};
-    std::size_t changed_total_{};
-    std::size_t frames_{};
+    std::shared_ptr<gf::Label> statistics_{};
+    std::shared_ptr<gf::SubSurfaceHost> host_{};
+    std::shared_ptr<WallStats> stats_ = std::make_shared<WallStats>();
+    std::shared_ptr<StageSlot> slot_ = std::make_shared<StageSlot>();
+    std::size_t steps_seen_{};
+    std::size_t changed_seen_{};
     double statistics_clock_{};
+    bool content_started_{};
 };
 
 } // namespace
@@ -346,8 +420,6 @@ std::unique_ptr<gf::Window> make_tile_sweep() {
     std::shared_ptr<TileSweep> root = gf::make_control<TileSweep>(gf::StableId("tiles.root"));
     (*root).build();
     std::unique_ptr<gf::Window> window = std::make_unique<gf::Window>(root, tile_sweep_size);
-    (*window).perform_layout();
-    (*root).prime();
     (*window).perform_layout();
     return window;
 }

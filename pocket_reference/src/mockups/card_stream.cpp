@@ -4,10 +4,12 @@
 #include "../exhibits/exhibit_parts.hpp"
 #include "frame_meter.hpp"
 #include "speed_palette.hpp"
+#include "speed_stage.hpp"
 
 #include <gui_forms/controls/check_box.hpp>
 #include <gui_forms/controls/numeric_up_down.hpp>
 #include <gui_forms/controls/panel.hpp>
+#include <gui_forms/surface_root/sub_surface/sub_surface_host.hpp>
 #include <gui_forms/controls/virtual_rows_view.hpp>
 #include <gui_forms/event/delegate/delegate.hpp>
 #include <gui_forms/event/event/event.hpp>
@@ -15,9 +17,11 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <stxlib/optional.hpp>
+#include <string_view>
 #include <utility>
 
 namespace pocket_reference::exhibits {
@@ -296,7 +300,132 @@ constexpr double toolbar_height = 40.0;
 // The statistics line changes at most this often.
 constexpr double statistics_interval = 0.5;
 
-class CardStream final : public gf::Panel, public FrameStep, public CardTextMeasure {
+// What the window's thread reads of the stream, written on the sub-surface's
+// thread.
+struct StreamStats final {
+    std::atomic<std::size_t> first_row{};
+    std::atomic<std::size_t> parts{};
+    std::atomic<std::uint64_t> layouts{};
+    std::atomic<std::uint32_t> depth{2U};
+};
+
+enum StreamCommand : std::uint32_t { stream_scroll = 1U, stream_depth = 2U };
+
+// The stream, the root of the sub-surface: the virtual list of cards, the one
+// card template, and the scroll that moves every frame, all on the
+// sub-surface's thread.
+class CardStage final : public SpeedStage, public CardTextMeasure {
+  public:
+    CardStage(gf::StableId stable_id, std::shared_ptr<StreamStats> stats)
+        : SpeedStage(std::move(stable_id)), stats_(std::move(stats)) {}
+
+    void build() {
+        view_ = gf::make_control<gf::VirtualRowsView>(gf::StableId("cards.stream"));
+        (*view_).accessible_name = "Cards";
+        (*view_).back_color = stxlib::Optional<gf::Color>::of(speed::ground);
+        add_at(*this, view_, gf::Rect{0.0, 0.0, 0.0, 0.0});
+        gf::VirtualRowsCallbacks callbacks{};
+        callbacks.measure = gf::Delegate<gf::VirtualRowMeasure &>::bind<CardStage, &CardStage::measure_row>(*this);
+        callbacks.paint = gf::Delegate<gf::VirtualRowPaint &>::bind<CardStage, &CardStage::paint_row>(*this);
+        callbacks.describe =
+            gf::Delegate<gf::VirtualRowDescription &>::bind<CardStage, &CardStage::describe_row>(*this);
+        (*view_).set_row_callbacks(callbacks);
+        (*view_).set_estimated_row_height(300.0);
+        (*view_).reset_rows(card_stream_rows);
+    }
+
+    // CardTextMeasure: the view's own text measurement.
+    double width(std::string_view text, const gf::FontSpec &spec) override {
+        return (*view_).measure_text_extent_utf8(text, spec).logical_size.width;
+    }
+
+    void command(std::uint32_t kind, double value) override {
+        if (kind == stream_scroll) {
+            scrolling_ = value != 0.0;
+        } else if (kind == stream_depth) {
+            const auto depth = static_cast<std::uint32_t>(
+                std::clamp(std::round(value), 0.0, static_cast<double>(card_stream_max_depth)));
+            if (depth == depth_)
+                return;
+            depth_ = depth;
+            // A new depth changes every card's height: measure them again.
+            const gf::VirtualRowIndex first = (*view_).first_visible_row();
+            (*view_).reset_rows(card_stream_rows);
+            (*view_).scroll_to_row(first, gf::VirtualRowAlignment::start);
+        }
+    }
+
+  protected:
+    void step(double seconds) override {
+        // The list fills the stage; sized again only when the stage's size
+        // changed (the sub-surface's region was resized).
+        const gf::Rect client = client_rectangle();
+        if (client.width != sized_.width || client.height != sized_.height) {
+            sized_ = gf::Size{client.width, client.height};
+            (*view_).set_requested_bounds(client);
+        }
+        if (scrolling_) {
+            const double wanted = (*view_).scroll_offset() + scroll_speed * seconds;
+            (*view_).scroll_to_offset(wanted);
+            // At the end the offset stops short: start again from the top.
+            if ((*view_).scroll_offset() + 1.0 < wanted)
+                (*view_).scroll_to_offset(0.0);
+        }
+        StreamStats &stats = *stats_;
+        stats.first_row.store((*view_).first_visible_row().value, std::memory_order_relaxed);
+        stats.parts.store(template_.part_count(), std::memory_order_relaxed);
+        stats.layouts.store(template_.layouts(), std::memory_order_relaxed);
+        stats.depth.store(depth_, std::memory_order_relaxed);
+    }
+
+    void on_dispose() noexcept override {
+        if (view_)
+            (*view_).set_row_callbacks(gf::VirtualRowsCallbacks{});
+        SpeedStage::on_dispose();
+    }
+
+  private:
+    // Every card has the template's height; the template is laid out again
+    // only when the width or the depth changed.
+    void measure_row(gf::VirtualRowMeasure &measure) {
+        template_.layout(std::max(120.0, measure.width - 2.0 * card_margin_x), depth_, *this);
+        measure.height = template_.height() + 2.0 * card_margin_y;
+    }
+
+    void paint_row(gf::VirtualRowPaint &row) {
+        if (row.painter == nullptr)
+            return;
+        template_.layout(std::max(120.0, row.bounds.width - 2.0 * card_margin_x), depth_, *this);
+        template_.paint(*row.painter, gf::Point{row.bounds.x + card_margin_x, row.bounds.y + card_margin_y},
+                        row.row.value);
+    }
+
+    void describe_row(gf::VirtualRowDescription &description) {
+        description.name = "Card " + std::to_string(description.row.value);
+        description.value = CardTemplate::open(description.row.value) ? "Open" : "Closed";
+    }
+
+    std::shared_ptr<StreamStats> stats_;
+    std::shared_ptr<gf::VirtualRowsView> view_{};
+    CardTemplate template_{};
+    gf::Size sized_{};
+    std::uint32_t depth_{2U};
+    bool scrolling_{true};
+};
+
+// Makes the stream on the sub-surface's thread.
+struct MakeStream final {
+    std::shared_ptr<StreamStats> stats;
+    std::shared_ptr<SpeedStage> operator()() const {
+        std::shared_ptr<CardStage> stage = gf::make_control<CardStage>(gf::StableId("cards.stage"), stats);
+        (*stage).build();
+        return stage;
+    }
+};
+
+// The window's side: the frame meter, the toolbar and the host the stream's
+// sub-surface is composed into.
+class CardStream final : public gf::Panel, public FrameStep {
   public:
     explicit CardStream(gf::StableId stable_id) : gf::Panel(std::move(stable_id)) {}
 
@@ -325,109 +454,68 @@ class CardStream final : public gf::Panel, public FrameStep, public CardTextMeas
         (*statistics_).anchor = anchor_top_wide;
         add_at(*tools, statistics_, gf::Rect{246.0, 10.0, width - 260.0, 20.0});
 
-        view_ = gf::make_control<gf::VirtualRowsView>(gf::StableId("cards.stream"));
-        (*view_).accessible_name = "Cards";
-        (*view_).anchor = anchor_all;
-        (*view_).back_color = stxlib::Optional<gf::Color>::of(speed::ground);
         const double top = frame_meter_height + toolbar_height;
-        add_at(*this, view_, gf::Rect{0.0, top, width, height - top});
+        host_ = gf::make_control<gf::SubSurfaceHost>(gf::StableId("cards.live"));
+        (*host_).anchor = anchor_all;
+        add_at(*this, host_, gf::Rect{0.0, top, width, height - top});
 
-        gf::VirtualRowsCallbacks callbacks{};
-        callbacks.measure = gf::Delegate<gf::VirtualRowMeasure &>::bind<CardStream, &CardStream::measure_row>(*this);
-        callbacks.paint = gf::Delegate<gf::VirtualRowPaint &>::bind<CardStream, &CardStream::paint_row>(*this);
-        callbacks.describe =
-            gf::Delegate<gf::VirtualRowDescription &>::bind<CardStream, &CardStream::describe_row>(*this);
-        (*view_).set_row_callbacks(callbacks);
-        (*view_).set_estimated_row_height(300.0);
-        (*view_).reset_rows(card_stream_rows);
-
+        gf::on((*scroll_).checked_changed(), *this, &CardStream::on_scroll);
         gf::on((*depth_).value_changed(), *this, &CardStream::on_depth);
+        (*meter_).set_host(host_);
         (*meter_).set_step(this);
-        show_statistics();
     }
 
-    // CardTextMeasure: the view's own text measurement.
-    double width(std::string_view text, const gf::FontSpec &spec) override {
-        return (*view_).measure_text_extent_utf8(text, spec).logical_size.width;
-    }
-
+    // The meter's step on the window's thread: the statistics line, at most
+    // twice a second, from the stream's counters.
     void step(double seconds) override {
+        start_content();
         statistics_clock_ += seconds;
-        if (statistics_clock_ >= statistics_interval) {
-            statistics_clock_ = 0.0;
-            show_statistics();
-        }
-        if (!(*scroll_).checked.read())
+        if (statistics_clock_ < statistics_interval)
             return;
-        const double wanted = (*view_).scroll_offset() + scroll_speed * seconds;
-        (*view_).scroll_to_offset(wanted);
-        // At the end the offset stops short: start again from the top.
-        if ((*view_).scroll_offset() + 1.0 < wanted)
-            (*view_).scroll_to_offset(0.0);
+        statistics_clock_ = 0.0;
+        const StreamStats &stats = *stats_;
+        std::array<char, 200> text{};
+        std::snprintf(text.data(), text.size(),
+                      "Card %zu of %zu  ·  one card template, %zu parts, laid out %llu times  ·  depth %u  "
+                      "·  on a sub-surface thread",
+                      stats.first_row.load(std::memory_order_relaxed), card_stream_rows,
+                      stats.parts.load(std::memory_order_relaxed),
+                      static_cast<unsigned long long>(stats.layouts.load(std::memory_order_relaxed)),
+                      stats.depth.load(std::memory_order_relaxed));
+        const std::string_view shown(text.data());
+        if ((*statistics_).text.read() != shown)
+            (*statistics_).text = std::string(shown);
     }
 
   protected:
     void on_dispose() noexcept override {
         if (meter_)
             (*meter_).set_step(nullptr);
-        if (view_)
-            (*view_).set_row_callbacks(gf::VirtualRowsCallbacks{});
         gf::Panel::on_dispose();
     }
 
   private:
-    [[nodiscard]] std::uint32_t depth() const {
-        return static_cast<std::uint32_t>(std::clamp(std::round((*depth_).value.read()), 0.0,
-                                                     static_cast<double>(card_stream_max_depth)));
-    }
-
-    // Every card has the template's height; the template is laid out again
-    // only when the width or the depth changed.
-    void measure_row(gf::VirtualRowMeasure &measure) {
-        template_.layout(std::max(120.0, measure.width - 2.0 * card_margin_x), depth(), *this);
-        measure.height = template_.height() + 2.0 * card_margin_y;
-    }
-
-    void paint_row(gf::VirtualRowPaint &row) {
-        if (row.painter == nullptr)
+    // The sub-surface's content, given once the window is on screen (see
+    // tile_sweep.cpp: the framebuffer arrives only with the host's painter).
+    void start_content() {
+        if (content_started_)
             return;
-        template_.layout(std::max(120.0, row.bounds.width - 2.0 * card_margin_x), depth(), *this);
-        template_.paint(*row.painter, gf::Point{row.bounds.x + card_margin_x, row.bounds.y + card_margin_y},
-                        row.row.value);
+        content_started_ = true;
+        (*host_).set_content(std::make_unique<SpeedContent>(MakeStream{stats_}, slot_), true);
     }
-
-    void describe_row(gf::VirtualRowDescription &description) {
-        description.name = "Card " + std::to_string(description.row.value);
-        description.value = CardTemplate::open(description.row.value) ? "Open" : "Closed";
-    }
-
-    void on_depth(double value) {
-        static_cast<void>(value);
-        // A new depth changes every card's height: measure them again.
-        const gf::VirtualRowIndex first = (*view_).first_visible_row();
-        (*view_).reset_rows(card_stream_rows);
-        (*view_).scroll_to_row(first, gf::VirtualRowAlignment::start);
-        show_statistics();
-    }
-
-    void show_statistics() {
-        std::array<char, 160> text{};
-        std::snprintf(text.data(), text.size(),
-                      "Card %zu of %zu  ·  one card template, %zu parts, laid out %llu times  ·  depth %u",
-                      (*view_).first_visible_row().value, card_stream_rows, template_.part_count(),
-                      static_cast<unsigned long long>(template_.layouts()), depth());
-        const std::string_view shown(text.data());
-        if ((*statistics_).text.read() != shown)
-            (*statistics_).text = std::string(shown);
-    }
+    void send(std::uint32_t kind, double value) { post_stage_command((*host_).dispatcher(), slot_, kind, value); }
+    void on_scroll(bool checked) { send(stream_scroll, checked ? 1.0 : 0.0); }
+    void on_depth(double value) { send(stream_depth, value); }
 
     std::shared_ptr<FrameMeter> meter_{};
     std::shared_ptr<gf::CheckBox> scroll_{};
     std::shared_ptr<gf::NumericUpDown> depth_{};
     std::shared_ptr<gf::Label> statistics_{};
-    std::shared_ptr<gf::VirtualRowsView> view_{};
-    CardTemplate template_{};
+    std::shared_ptr<gf::SubSurfaceHost> host_{};
+    std::shared_ptr<StreamStats> stats_ = std::make_shared<StreamStats>();
+    std::shared_ptr<StageSlot> slot_ = std::make_shared<StageSlot>();
     double statistics_clock_{};
+    bool content_started_{};
 };
 
 } // namespace
