@@ -32,6 +32,16 @@ path-for-path copy.
   moved to the prebuilt SDK (`devkit.toml`, `build.py`), so the source-SDK
   fetch (`fetch_sdk.py`, `ci_build.py`, `gui_forms.lock`) is gone.
 
+- Resynced from template_harness `claude/pinned-lld` 676ceac0
+  (2026-12-02): the lld rules and the pinned, patched macOS linker:
+  `harness/cmake/llvm22.cmake`, `llvm22-lld-name.cmake`,
+  `llvm22-check-linker.cmake`, `harness/pinned_lld.py`,
+  `harness/toolchain.lock`, `harness/check_unwind_unique.py`,
+  `harness/compiler_identity.py`, their tests and fixtures
+  (`test_pinned_lld.py`, `test_check_unwind_unique.py`, `test_lld_name.py`,
+  `test_compiler_identity.py`, `testdata/`) and `docs/patched-linker.md`,
+  path for path.
+
 ## What is kept
 
 | Kept | Why |
