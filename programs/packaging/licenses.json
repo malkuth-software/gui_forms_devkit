@@ -16,7 +16,6 @@
     {"name": "stx_zlib-puff.txt", "source": "$GUI_FORMS_SDK/stx_zlib-LICENSE-puff.txt", "component": "stx_zlib (the owned zlib codec)"},
     {"name": "stx_zlib-zlib.txt", "source": "$GUI_FORMS_SDK/stx_zlib-LICENSE-zlib.txt", "component": "stx_zlib (the owned zlib codec)"},
     {"name": "stx_png.txt", "source": "$GUI_FORMS_SDK/stx_png-LICENSE.txt", "component": "stx_png (the owned PNG codec)"},
-    {"name": "stx_conv.txt", "source": "$GUI_FORMS_SDK/stx_conv-LICENSE.txt", "component": "stx_conv (the owner's CONV resampler)"},
     {"name": "stx_raster3d.txt", "source": "$GUI_FORMS_SDK/stx_raster3d-LICENSE.txt", "component": "stx_raster3d (the 3D plot renderer, from conv-teapot)"},
     {"name": "stx_rtf2md.txt", "source": "$GUI_FORMS_SDK/stx_rtf2md-LICENSE.txt", "component": "stx_rtf2md (the owner's RTF and markdown converter)"},
     {"name": "STXlib.txt", "source": "$GUI_FORMS_SDK/stxlib-LICENSE.txt", "component": "STXlib (the boundary library: the row height index, the SIMD level, the worker threads and the atomic pool; its state is a static archive in each program)"},
