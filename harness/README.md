@@ -111,6 +111,15 @@ path-for-path copy.
 
 ## Open
 
+- No shared macOS runtime-bundling helper. `llvm22.cmake` links the C++
+  runtime statically when the runtime prefix holds the archives; a build
+  against a prefix with dylibs only needs its bundle to carry them
+  (`../docs/using-with-a-product.md`, "Run it on another Mac"). Plan Paint,
+  SwiftEdit, PlaySuite, Pocket Library and Pocket Reference each carry a
+  step of their own for that.
+- `build.py` and `devkit_build.py` take no SDK directory; a build against a
+  locally built SDK goes through CMake with `GUI_FORMS_DEVKIT_SDK`
+  (`../docs/using-with-a-product.md`, "Build against an SDK you built").
 - `templates/app/.github/workflows/ci.yml` and `new_app.py` still name
   template_harness as `{{harness_repository}}` and call its reusable
   workflows; they move to this harness once the devkit is published.

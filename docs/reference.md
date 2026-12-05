@@ -340,11 +340,14 @@ gui-forms-mockup [FILE.form] [--fixture FILE] [--sheet FILE.theme.css] [--mockup
 | `GUI_FORMS_DEVKIT_ALLOW_FULL_BUILD` | the build guard | `1` builds even when the guard objects |
 | `GUI_FORMS_DEVKIT_CHECKS` | `run_checks.py` | the default check profile |
 | `HARNESS_PROJECT`, `HARNESS_WORKSPACE` | the harness tools | the project file and workspace (set by `bootstrap.py` and `devkit_build.py`) |
+| `HARNESS_LLVM_RUNTIME` (`<HARNESS_ENV_PREFIX>_LLVM_RUNTIME` when `HARNESS_ENV_PREFIX` is set) | `llvm22.cmake` | the C++ runtime prefix on macOS and Linux; `.ci/local-build-env.sh` sets it. On macOS a prefix with the static archives gives a program that needs no bundled runtime ([Run it on another Mac](using-with-a-product.md#run-it-on-another-mac)) |
 | `GUI_FORMS_MOCKUPS` | `gui-forms-mockup` | the mockups folder |
 
 ## CMake options (the devkit's own build)
 
-`CMakeLists.txt`, `views/CMakeLists.txt`, `pocket_reference/CMakeLists.txt`
+`CMakeLists.txt`, `views/CMakeLists.txt`, `pocket_reference/CMakeLists.txt`,
+`harness/harness/cmake/DevkitBuildGuard.cmake` (the guard's options hold in
+an app too)
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -352,6 +355,8 @@ gui-forms-mockup [FILE.form] [--fixture FILE] [--sheet FILE.theme.css] [--mockup
 | `GUI_FORMS_DEVKIT_BUILD_POCKET_REFERENCE` | `ON` | build Pocket Reference |
 | `GUI_FORMS_DEVKIT_BUILD_TESTS` | `ON` | build the program suites (`tests/programs_tests.cmake`) |
 | `GUI_FORMS_DEVKIT_ALLOW_FULL_BUILD` | `OFF` | build even when the build guard objects |
+| `GUI_FORMS_DEVKIT_WORKSPACE` | the source directory | the workspace root, which holds `.sdk/gui-forms-sdk`, `.ccache` and the cache manifest |
+| `GUI_FORMS_DEVKIT_SDK` | `<workspace>/.sdk/gui-forms-sdk` | the GUI.Forms SDK the build guard puts first on the package path; name another to [build against an SDK you built](using-with-a-product.md#build-against-an-sdk-you-built) |
 | `GUI_FORMS_DEVKIT_CODE_ZOOM_SOURCE` | `views/code_zoom/code_sheet.cpp` | the file Code Zoom shows |
 | `POCKET_REFERENCE_DOCS` | the SDK's docs when it ships them | a GUI.Forms checkout of the same build, for Pocket Reference's pages |
 | `POCKET_REFERENCE_COMMIT` | empty | the GUI.Forms commit the docs must match |

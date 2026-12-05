@@ -31,6 +31,24 @@ follow the behaviour of the reference application code, GUI.Forms'
   `SubSurfaceHost` or a raw `LiveSurface`, and how. Worked examples: the
   devkit's Pocket Reference speed mockups, `pocket_reference/src/mockups/`
   (`speed_stage.hpp` is the smallest sub-surface pattern).
+- **Paint planes are per control.** A child does not take its parent's
+  plane. A child of an overlay-plane control (`PaintPlane::overlay`) that
+  sets no plane draws in the content plane, beneath its parent: call
+  `set_paint_plane` on every control that belongs above.
+- **Over live content,** put what must stay visible (a toolbar, a help
+  mark, a heads-up display over a game) in the overlay plane. A new live
+  frame is copied to the window without repainting the content plane.
+- **Size a live surface when its size changes, not on every arrange.**
+  `arrange` runs again when a child is shown or hidden. Compare the device
+  size before calling `LiveSurface::reconfigure`: it replaces the buffers
+  and starts the frame generations again.
+- **Layout sums must not go negative.** GUI.Forms stops the program on
+  child bounds that are negative or not finite; it does not repair them.
+  Clamp a subtraction from the available size at zero, and give the window
+  a `minimum_size` the layout works at.
+- **Look at a running program through its MCP** (`--mcp`; GUI.Forms
+  `docs/user/talk-to-a-program.md`), never by driving the screen. Measure
+  with the invalidation overlay off and no MCP session holding the window.
 - **Memory errors and undefined behaviour are defects,** tests included.
 
 ## Commands

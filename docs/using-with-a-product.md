@@ -169,6 +169,107 @@ python3 build.py --jobs 4
 `bump` rewrites the lock's commit to the ref's commit on GitHub; the next
 build checks `.devkit/` out at it. `lock.py show` prints the pin.
 
+## Build against an SDK you built
+
+`build.py` and `devkit_build.py` build against published GUI.Forms builds
+only. They resolve the pin and download that build's SDK, and no option of
+theirs names an SDK directory. To build against a GUI.Forms you built
+yourself (a branch that is not published yet, for example), configure with
+CMake directly.
+
+1. Build the SDK from the GUI.Forms checkout with
+   `tools/build_sdk.py --features all`
+   ([Consume the SDK](https://gui-forms.readthedocs.io/en/latest/user/consume-the-sdk.html)).
+   The install prefix GUI.Forms' own test build leaves in its build tree is
+   not a substitute: it is built without the optional components
+   (`AudioLoopTransport` among them), and a prefix that was installed into
+   more than once keeps the headers and libraries of the earlier builds.
+2. Run `python3 build.py --configure-only` once in the app if it never
+   built, so the toolchain, the C++ runtime and `.ci/local-build-env.sh`
+   exist, then load the environment: `. .ci/local-build-env.sh`.
+3. Configure and build in a build directory of its own:
+
+   ```sh
+   cmake -S . -B .build/local-sdk -G Ninja -DCMAKE_BUILD_TYPE=Release \
+       -DCMAKE_TOOLCHAIN_FILE=.devkit/harness/harness/cmake/llvm22.cmake \
+       -DGUI_FORMS_DEVKIT_SDK=<sdk> -DGUI_FORMS_DEVKIT_ALLOW_FULL_BUILD=ON
+   cmake --build .build/local-sdk
+   ```
+
+`GUI_FORMS_DEVKIT_SDK` is the SDK the build guard puts first on the package
+path (default `.sdk/gui-forms-sdk`). An SDK you built carries no download
+record and sits outside the workspace's `.sdk/`, so the guard objects
+(`sdk`, `sdk-path`), and `GUI_FORMS_DEVKIT_ALLOW_FULL_BUILD` is the
+intended answer. This is the one case for it. The devkit's own build takes
+the same two options.
+
+A product with its own CMake and no build guard takes the SDK as
+`-DCMAKE_PREFIX_PATH=<sdk>`. A project that sets or requires `GUIForms_DIR`
+does not look at `CMAKE_PREFIX_PATH`: give it
+`-DGUIForms_DIR=<sdk>/lib/cmake/GUIForms`.
+
+What to expect from such an SDK:
+
+- **Version.** The SDK accepts a `find_package(GUIForms <version> ...)` of
+  its own major version only. A 1.0.x SDK refuses a project that still asks
+  for `0.6`; ask for `1.0`.
+- **Components.** `find_package` fails at configure, naming the component,
+  when the app asks for one the SDK was built without.
+- **One SDK for several apps.** Keep each build directory inside its app and
+  make the SDK read-only, so no build writes into it. Files a build copies
+  out of a read-only SDK (the fonts, the licence notices) keep that mode: a
+  packaging step that later rewrites or deletes its staged copy must make
+  it writable first. Pocket Reference's `tools/package.py` does.
+- **Pocket Reference's pages** take the GUI.Forms commit they name from the
+  SDK's `share/GUIForms/docs/api/REVISION`
+  (`pocket_reference/tools/make_reference_text.py`). `build_sdk.py` writes
+  that file; an SDK installed another way may lack it.
+- **Source paths.** A library compiled without a prefix map carries the
+  build machine's source paths in its `__FILE__` strings, and they end up
+  in every app that links it. `build_sdk.py` maps them away; check a
+  hand-built SDK with `strings <library> | grep <build folder>`.
+
+## Run it on another Mac
+
+On macOS the toolchain file (`harness/harness/cmake/llvm22.cmake`) links
+the C++ runtime in one of two ways, by what the runtime prefix
+(`HARNESS_LLVM_RUNTIME`) holds:
+
+| The prefix's `lib/` holds | The program | `HARNESS_STATIC_CXX_RUNTIME` |
+|---|---|---|
+| `libc++.a`, `libc++abi.a` and `libunwind.a` | carries its C++ runtime and depends on system libraries only | `ON` |
+| the dylibs only | loads `libc++`, `libc++abi` and `libunwind` through an rpath into that prefix | `OFF` |
+
+A program of the second kind starts only on a machine that has that folder
+at that path. The runtime the devkit builds
+(`harness/harness/build_macos_runtimes.py`) holds both forms; a Homebrew
+LLVM or an older runtime tree may hold the dylibs only. The CMake cache
+says which a build got, and so does the program:
+
+```sh
+grep HARNESS_STATIC_CXX_RUNTIME .build/native-macos-arm64/CMakeCache.txt
+otool -L <program>                       # a static build lists no libc++ or libunwind
+otool -l <program> | grep -A2 LC_RPATH   # no path into a build machine's folders
+```
+
+Prefer the static runtime: point `HARNESS_LLVM_RUNTIME` at a prefix with
+the archives and nothing needs bundling. When a program must ship with the
+shared runtime, its bundle has to carry it:
+
+1. copy `libc++`, `libc++abi` and `libunwind` (and what they load through
+   `@rpath`) into `Contents/Frameworks`;
+2. delete every rpath that does not start with `@`, and keep
+   `@executable_path/../Frameworks`;
+3. sign the libraries and then the bundle ad hoc, and verify:
+   `codesign --verify --deep --strict <app>`.
+
+`pocket_reference/tools/package.py` (`--runtime`) is the worked example.
+Two things to know when writing your own: CMake's `fixup_bundle` deletes
+the `@executable_path/../Frameworks` rpath, so add it back afterwards; and
+any file copied into a bundle after signing breaks the signature, so the
+signing step runs last, on every build that changes the bundle. The app
+template has no bundling step of its own.
+
 ## Windows: the own runtime on its own
 
 `build.py` restores or builds GUI.Forms' own C++ runtime on Windows

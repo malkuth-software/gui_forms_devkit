@@ -81,6 +81,92 @@ full and much longer build, pass `--allow-full-build` to `build.py`, set
 - On Windows, `own_runtime_local` refuses to run on another host unless
   given `--allow-cross`: the own runtime is Windows'.
 
+## The app starts on the build machine only
+
+On macOS, `dyld` reports a missing `libc++.1.dylib` or `libunwind.1.dylib`
+on any other machine. The program was linked against a runtime prefix that
+holds only dylibs, so it loads the C++ runtime through an rpath into the
+build machine's folders. [Run it on another Mac](using-with-a-product.md#run-it-on-another-mac)
+has the check and the two ways out: the static runtime, or a bundle that
+carries the libraries.
+
+## The window's title bar differs from an older build of the same app
+
+On macOS the look of the window frame (the title bar's height, the size of
+the close, minimise and zoom buttons, where the title sits) follows the
+macOS SDK the program was linked against, not GUI.Forms and not the app's
+bundle. The toolchain file takes the SDK `xcrun --show-sdk-path` names,
+which is the newest one the selected Xcode has; it pins none. A program
+linked against the macOS 26 SDK gets the macOS 26 window design when it
+runs on macOS 26, and the same sources linked against a 15.x SDK keep the
+earlier one. To see which SDK a program was linked against:
+
+```sh
+otool -l <program> | grep -A4 LC_BUILD_VERSION
+```
+
+## A build stops after moving to a newer GUI.Forms
+
+What stopped the in-house apps when they moved to the December 2026 line,
+and the change each needed:
+
+| The build says | Cause | Change |
+|---|---|---|
+| `find_package` finds no GUIForms compatible with version `0.6` | the SDK accepts requests of its own major version only | ask for `GUIForms 1.0` |
+| `E924 control_expression_invalid: ... expected ',' or ')' in bind()` in a `.control` file | bound attributes (`text="bind(self.title, one_way)"`) were replaced by child elements | `<bind property="text" to="self.title" mode="one-way"/>` |
+| no `paint_button_content` takes a `Rect` | it takes the icon's and the label's `PartGeometry` | declare the content with `declare_content_drawn`, then pass both geometries |
+| no `has_value` on `Window::theme_fallback()` | it returns `stxlib::Optional` | `present()` or `absent()` |
+| no member `raster` in `PartLightPlanes` | the presenter keeps a lit part's composite; the control keeps no raster | remove the control's own raster (`views/process_control`'s lamp key is the example) |
+| a test expects a composite's `type_name()` with hyphens | `CompositeControl::type_name()` returns the registered snake-case name (`command_capsule`) | compare with the snake-case name |
+
+Read every error of one build, change them all, then build again.
+
+## The program stops in layout
+
+```text
+GUI.Forms child layout bounds must be finite and nonnegative
+```
+
+A control's `arrange` gave a child a negative or non-finite width or height.
+GUI.Forms does not repair the value: the program stops at once, and the
+report lists the frames it stopped under, the app's own among them. The
+usual cause is
+a subtraction from the available size (`bounds.height - 32`) at a window
+smaller than the layout was written for. Clamp such sums at zero, and give
+the window a `minimum_size` the layout works at. GUI.Forms builds before
+the December 2026 line also laid a minimised window out at 1×1 on Windows,
+which reached the same stop without any fault in the app; later builds keep
+a minimised window's size.
+
+## The program uses the processor while nothing changes
+
+Before looking for a cause in the app, rule out the two things that make a
+window paint by themselves:
+
+- **The invalidation overlay.** It outlines every area a window presents
+  again and labels it with the control's stable id, in capital letters
+  (a red `SETTINGS-ALPHA-COLOR` in a text box is that label, not a missing
+  string). It is on when `GUI_FORMS_DEBUG_INVALIDATION` is set, or after
+  holding D and pressing the secondary button on the business card's vendor
+  name; the same gesture turns it off. Measure with it off. GUI.Forms'
+  [Debugging redraws](https://gui-forms.readthedocs.io/en/latest/user/debugging.html)
+  describes it.
+- **A held MCP session.** A session that holds a window can keep it
+  painting (the control band's edge strips, a few passes a second). Read
+  the counters, release control, then sample.
+
+Then find what wakes the window, what each wake damages and where a paint's
+time goes: the counters card (wakes, timer ticks, paints, damage
+rectangles), and on macOS `sample <pid> 30` for the stacks. A cost found
+this way is fixed at its cause; turning the behaviour off (a caret that no
+longer blinks) only hides it.
+
+When two builds of one app are compared, bring both to the same state
+first, and compare private memory, not virtual size: virtual size is
+mostly reserved address space and says little about what a program holds.
+Two builds of one app share a bundle identifier, so tell them apart by
+path.
+
 ## Pocket Reference has no pages
 
 A local build of the devkit makes Pocket Reference's `reference.pack` only
@@ -97,6 +183,12 @@ are refused.
   `xvfb-run`; install `xvfb` and `xauth`.
 - The app's start test opens a real window (`--close-when-ready`); a headless
   machine needs a virtual display for it.
+- A test that opens a window or starts a program can run many times longer
+  on a machine that is building something else at the same moment (under a
+  second alone, minutes beside other builds). Run a timed-out test again on
+  its own before reading it as a failure, and do not raise its limit. Where
+  several tests start programs, give them one ctest `RESOURCE_LOCK` so they
+  take turns.
 
 ## Mockups
 
