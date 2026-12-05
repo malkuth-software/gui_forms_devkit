@@ -122,7 +122,6 @@ void LampKey::on_detached_from_window() noexcept {
     Button::on_detached_from_window();
     lamp_.finish();
     press_.finish();
-    raster_.release();
 }
 
 void LampKey::follow_press() {
@@ -183,8 +182,7 @@ void LampKey::on_paint(Painter& painter, Rect local_damage) {
     face.light_planes.set(PartLightPlanes{.planes = std::move(up),
                                           .down = std::move(down),
                                           .drive = drive,
-                                          .settings = settings,
-                                          .raster = &raster_});
+                                          .settings = settings});
     paint_part(painter, *this, face);
     PartPaint focus;
     focus.family = ControlVisualRole::button;
