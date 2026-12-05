@@ -135,6 +135,9 @@ jobs:
       run:
         shell: ${{ matrix.target.shell }}
     env:
+      # macOS builds use the macOS 15 SDK (owner ruling, 2026-12-04); the image's
+      # default Xcode may move to 26, so name Xcode 16.4 (SDK 15.5) explicitly.
+      DEVELOPER_DIR: ${{ startsWith(matrix.target.runner, 'macos') && '/Applications/Xcode_16.4.app/Contents/Developer' || '' }}
       GH_TOKEN: ${{ github.token }}
       BUILD_DIR: .build/devkit
       CC: clang
@@ -222,6 +225,9 @@ jobs:
       run:
         shell: ${{ matrix.target.shell }}
     env:
+      # macOS builds use the macOS 15 SDK (owner ruling, 2026-12-04); the image's
+      # default Xcode may move to 26, so name Xcode 16.4 (SDK 15.5) explicitly.
+      DEVELOPER_DIR: ${{ startsWith(matrix.target.runner, 'macos') && '/Applications/Xcode_16.4.app/Contents/Developer' || '' }}
       GH_TOKEN: ${{ github.token }}
       CACHE_REVISION: ${{ matrix.cache == 'current' && needs.rows.outputs.revision || needs.rows.outputs.previous-cache }}
     steps:

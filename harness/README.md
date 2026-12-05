@@ -63,6 +63,16 @@ path-for-path copy.
   use. The workflow step 5bfc229 adds to template_harness's bootstrap proof is
   not copied (the devkit has no bootstrap proof).
 
+- Resynced from template_harness claude/macos-sdk-15 0a6ec94 and its
+  follow-up (2026-12-05): the macOS 15 SDK pin (owner ruling, 2026-12-04),
+  path for path: `harness/cmake/llvm22.cmake`, `llvm22-macos-sdk.cmake`,
+  `harness/macos_sdk.py`, `build_macos_runtimes.py`, `compiler_identity.py`,
+  `macos_runtime_manifest.py`, `test_macos_sdk.py`,
+  `test_macos_runtime_manifest.py`, and the SDK check in
+  `build_environment.py` (the devkit's copy keeps its own other changes).
+  `cache_manifest.py` and `lockstep.py` are not in the devkit. The macOS CI
+  jobs name Xcode 16.4 (`DEVELOPER_DIR`), whose SDK is 15.5.
+
 ## What is kept
 
 | Kept | Why |

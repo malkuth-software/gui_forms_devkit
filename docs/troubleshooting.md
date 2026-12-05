@@ -151,11 +151,17 @@ carries the libraries.
 On macOS the look of the window frame (the title bar's height, the size of
 the close, minimise and zoom buttons, where the title sits) follows the
 macOS SDK the program was linked against, not GUI.Forms and not the app's
-bundle. The toolchain file takes the SDK `xcrun --show-sdk-path` names,
-which is the newest one the selected Xcode has; it pins none. A program
-linked against the macOS 26 SDK gets the macOS 26 window design when it
-runs on macOS 26, and the same sources linked against a 15.x SDK keep the
-earlier one. To see which SDK a program was linked against:
+bundle. A program linked against the macOS 26 SDK gets the macOS 26 window
+design when it runs on macOS 26, and the same sources linked against a 15.x
+SDK keep the earlier one. The toolchain file therefore pins the macOS 15
+SDK: it takes the newest `MacOSX15.x.sdk` in the Command Line Tools'
+`SDKs` folder or the selected Xcode's (`xcode-select -p`, or
+`DEVELOPER_DIR`), and stops when there is none, rather than falling back to
+a newer one. Install the Command Line Tools for macOS 15, or select an Xcode
+16 (`export DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer`).
+`HARNESS_MACOS_SDK=<SDK folder>` chooses another SDK deliberately. An older
+build linked against 26 shows the newer frame. To see which SDK a program
+was linked against:
 
 ```sh
 otool -l <program> | grep -A4 LC_BUILD_VERSION
