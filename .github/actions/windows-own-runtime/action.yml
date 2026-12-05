@@ -1,7 +1,8 @@
 # The Windows own runtime a devkit build links (GUI.Forms ships Windows on
-# x86_64-pc-windows-msvc with STXlib's runtime; owner, 2026-11-24), at the
+# x86_64-pc-windows-msvc with STXlib's runtime; owner, 2026-11-24; and on
+# aarch64-pc-windows-msvc, input `arch` arm64; owner, 2026-12-05), at the
 # resolved GUI.Forms revision. resolve_gui_forms.py fetch has already
-# extracted the build's gui-forms-runtime-windows-x64 asset (.ci/own-runtime)
+# extracted the build's gui-forms-runtime-<platform> asset (.ci/own-runtime)
 # when it publishes one; GUI.Forms' own_runtime.py, from a sparse checkout at
 # the same revision, reuses it when its stamp matches and builds it otherwise
 # (the fallback), then sets the three variables its toolchain reads.
@@ -21,6 +22,9 @@ inputs:
   revision:
     description: the resolved GUI.Forms commit (.ci/gui_forms-resolved.json)
     required: true
+  arch:
+    description: the Windows target, x64 or arm64 (own_runtime.py reads it as HARNESS_WINDOWS_ARCH)
+    default: x64
 outputs:
   toolchain:
     description: the Windows toolchain file of that revision
@@ -46,6 +50,7 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
+        HARNESS_WINDOWS_ARCH: ${{ inputs.arch }}
       run: |
         python -B .ci/gui_forms-tools/tools/own_runtime.py build --out .ci/own-runtime --jobs 4 --github-env
         toolchain="$GITHUB_WORKSPACE/.ci/gui_forms-tools/cmake/llvm22-windows-msvc.cmake"
@@ -55,8 +60,12 @@ runs:
     - name: Name the own runtime's configure options
       id: options
       shell: bash
+      env:
+        ARCH: ${{ inputs.arch }}
       run: |
         options="-DGUI_FORMS_MSVC_RUNTIME=OWN"
+        # windows-x64's options are unchanged; another target is named.
+        if [ "$ARCH" != x64 ]; then options="$options -DGUI_FORMS_WINDOWS_ARCH=$ARCH"; fi
         for name in GUI_FORMS_OWN_RUNTIME_SOURCE GUI_FORMS_OWN_RUNTIME_PREFIX GUI_FORMS_LIBCXX_PREFIX; do
           if [ -z "${!name:-}" ]; then
             echo "own_runtime.py set no $name; the toolchain cannot find the own runtime" >&2

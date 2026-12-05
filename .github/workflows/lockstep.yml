@@ -83,6 +83,8 @@ jobs:
       package: true
       version: ${{ needs.pin.outputs.devkit_version }}
       advance: true
+      # windows-arm64 by hand until green (D7); a GUI.Forms advance does not add it.
+      windows-arm64: ${{ github.event_name == 'workflow_dispatch' }}
 
   cache-proof:
     needs: pin

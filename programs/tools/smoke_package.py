@@ -42,7 +42,7 @@ from typing import Any
 import check_mcp_launch
 
 ROOT: Path = Path(__file__).resolve().parents[1]
-PLATFORMS: tuple[str, ...] = ("macos-arm64", "windows-x64", "linux-x64", "linux-arm64")
+PLATFORMS: tuple[str, ...] = ("macos-arm64", "windows-x64", "windows-arm64", "linux-x64", "linux-arm64")
 PASS_LINE: str = "GUI.Forms window smoke passed"
 
 
@@ -69,7 +69,12 @@ def detect_platform() -> str:
     if system == "Darwin":
         return "macos-arm64"
     if system == "Windows":
-        return "windows-x64"
+        # The named target first (HARNESS_WINDOWS_ARCH, as CI sets it): an x64 Python under emulation on an
+        # arm64 host reports AMD64. Then the machine.
+        named = os.environ.get("HARNESS_WINDOWS_ARCH", "").strip().lower()
+        if named in ("arm64", "x64"):
+            return "windows-" + named
+        return "windows-arm64" if arm else "windows-x64"
     return "linux-arm64" if arm else "linux-x64"
 
 

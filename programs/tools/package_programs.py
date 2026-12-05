@@ -52,7 +52,12 @@ SDK_NOTICES_PATH: str = "share/licenses/GUIForms"
 SDK_FONTS_PATH: str = "share/GUIForms/fonts"
 MANIFEST_PATH: Path = ROOT / "packaging/programs.json"
 LICENSES_PATH: Path = ROOT / "packaging/licenses.json"
-PLATFORMS: tuple[str, ...] = ("macos-arm64", "windows-x64", "linux-x64", "linux-arm64")
+PLATFORMS: tuple[str, ...] = ("macos-arm64", "windows-x64", "windows-arm64", "linux-x64", "linux-arm64")
+# windows-arm64 (aarch64-pc-windows-msvc; owner, 2026-12-05) builds the same
+# targets and executables as windows-x64, so a program without an entry of its
+# own packages from its windows-x64 entry (platform_entry). Its packages are
+# separate (not ARM64X), named by their platform.
+ENTRY_FALLBACK: dict[str, str] = {"windows-arm64": "windows-x64"}
 FONT_MODES: tuple[str, ...] = ("bundle-resources", "sibling")
 # Font face files, which no package carries: every program reads its faces from
 # the font pack compiled into GUI.Forms.
@@ -432,13 +437,22 @@ def locate_built(build_dir: Path, entry: PlatformEntry) -> Path | None:
     return None
 
 
+def platform_entry(program: Program, platform: str) -> PlatformEntry | None:
+    """The program's entry for platform: its own, else the one ENTRY_FALLBACK names (windows-arm64 takes
+    windows-x64's), else None."""
+    entry = program.platforms.get(platform)
+    if entry is None and platform in ENTRY_FALLBACK:
+        entry = program.platforms.get(ENTRY_FALLBACK[platform])
+    return entry
+
+
 def make_plan(manifest: Manifest, platform: str, build_dir: Path) -> list[Plan]:
     plans: list[Plan] = []
     for program in manifest.programs:
         if not program.enabled:
             plans.append(Plan(program, None, None, "disabled in packaging/programs.json (" + (program.status or "no status") + ")"))
             continue
-        entry = program.platforms.get(platform)
+        entry = platform_entry(program, platform)
         if entry is None:
             plans.append(Plan(program, None, None, f"no {platform} entry in the manifest"))
             continue
