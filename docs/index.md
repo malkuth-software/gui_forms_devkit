@@ -41,8 +41,10 @@ GUI.Forms publishes a green build (its SDK, its compiler cache and, where it
 has one, its C++ runtime) for every platform when its main branch advances.
 The devkit pins GUI.Forms by **major version with a floor**
 (`devkit.toml`), so a build takes the newest green GUI.Forms build in that
-range. GUI.Forms makes no breaking change within a major, so the devkit
-moves with it without a pin bump. [The lockstep and releases](lockstep-and-releases.md)
+range. From the 1.0.9 LTS on, GUI.Forms makes no breaking change within a
+major, so the devkit moves with it without a pin bump. The promise begins at
+1.0.9: the 1.0.x releases before it may break apps (see
+[Troubleshooting](troubleshooting.md) for the changes that did). [The lockstep and releases](lockstep-and-releases.md)
 explains the flow.
 
 [template_harness](https://github.com/malkuth-software/template_harness) is

@@ -107,8 +107,10 @@ otool -l <program> | grep -A4 LC_BUILD_VERSION
 
 ## A build stops after moving to a newer GUI.Forms
 
-What stopped the in-house apps when they moved to the December 2026 line,
-and the change each needed:
+GUI.Forms' promise of no breaking change within a major begins at the
+1.0.9 LTS; a 1.0.x release before it may break an app. What stopped the
+in-house apps when they moved to the December 2026 line, and the change
+each needed:
 
 | The build says | Cause | Change |
 |---|---|---|

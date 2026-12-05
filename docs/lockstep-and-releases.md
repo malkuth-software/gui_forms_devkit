@@ -5,6 +5,11 @@ floor, and its CI proves, for every GUI.Forms advance, that the devkit
 still builds, runs and hits its caches. This page explains that flow and
 what it means for an app.
 
+The major pin rests on GUI.Forms' promise of no breaking change within a
+major, and that promise begins at the 1.0.9 LTS. The 1.0.x releases before
+it may break apps; until then, build a release at an exact revision
+(`--revision <sha>`) and move it deliberately.
+
 ## The pin
 
 `devkit.toml`:

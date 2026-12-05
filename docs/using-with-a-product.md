@@ -153,8 +153,11 @@ python3 build.py --floor            # the build at the pin's minimum
 python3 build.py --revision <sha>   # that GUI.Forms commit's build exactly
 ```
 
-GUI.Forms makes no breaking change within a major, so `--resolve` is
-safe. When your code starts using newer API, raise `minimum` in
+From the 1.0.9 LTS on, GUI.Forms makes no breaking change within a major,
+so `--resolve` is safe. The promise begins at 1.0.9: a 1.0.x release before
+it may break an app, so until the LTS build a release with `--revision
+<sha>` (or `--floor`) at the commit you tested, and move to a newer one
+deliberately. When your code starts using newer API, raise `minimum` in
 `devkit.toml` in the same commit; `--floor` then proves the app builds at
 the new floor.
 
