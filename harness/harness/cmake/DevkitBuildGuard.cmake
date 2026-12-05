@@ -37,6 +37,10 @@ find_package(Python3 3.11 COMPONENTS Interpreter REQUIRED)
 function(_gui_forms_devkit_platform out)
     if(APPLE)
         set(platform "macos-arm64")
+    elseif(WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(ARM64|arm64|aarch64)$")
+        # GUI.Forms' toolchain file sets the processor from the target
+        # (cmake/llvm22-windows-msvc.cmake), never the emulated host's.
+        set(platform "windows-arm64")
     elseif(WIN32)
         set(platform "windows-x64")
     elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
