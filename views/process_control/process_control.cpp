@@ -15,7 +15,7 @@
 #include "gui_forms/event/event/event.hpp"
 #include "gui_forms/layout/style/layout_style.hpp"
 #include "gui_forms/resources/application_resources/application_resources.hpp"
-#include "gui_forms/theme/part_painting/part_painting.hpp"
+#include "gui_forms/engine/part_painting/part_painting.hpp"
 #include "gui_forms/types/paint_types/paint_types.hpp"
 #include "gui_forms/window/window.hpp"
 
