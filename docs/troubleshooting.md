@@ -21,15 +21,71 @@ the headline is tagged; the fix is printed under it.
 | `sources` | a GUI.Forms source tree is on the build's path | remove it from the build; the devkit only uses the SDK |
 | `compiler` | the compiler is not the one that filled the cache or built the SDK | use LLVM 22.1.8; load `.ci/local-build-env.sh` (or `.ps1`) before building outside `build.py` |
 | `launcher` | ccache is not installed or is not the compiler launcher | install ccache; let the devkit's CMake set the launcher |
-| `ccache` | `CCACHE_BASEDIR`, `CCACHE_DIR`, `CCACHE_COMPILERCHECK` or `CCACHE_SLOPPINESS` differ from the recorded ones | load the build environment, `. .ci/local-build-env.sh` |
+| `ccache` | `CCACHE_BASEDIR`, `CCACHE_DIR`, `CCACHE_COMPILERCHECK` or `CCACHE_SLOPPINESS` differ from the recorded ones, or `CCACHE_DIR` is not the [shared directory](#one-compiler-cache-for-several-workspaces) `GUI_FORMS_DEVKIT_SHARED_CCACHE` names | load the build environment, `. .ci/local-build-env.sh` |
 | `locale` | `LANG`, `LC_ALL`, `LC_CTYPE` or `LC_MESSAGES` differ (ccache hashes the locale) | load the build environment |
 | `runtime` | a warning only: no C++ runtime yet on macOS or Linux | none needed; the build builds it once (several minutes) |
-| `hit-rate` | too few of the objects to compile would hit the restored cache | usually one of the above; a lockstep advance only warns |
+| `hit-rate` | too few of the objects to compile would hit the restored cache | usually one of the above, or [no published cache for the revision you build](#no-published-cache-for-the-revision-you-build); a lockstep advance only warns |
 
 The guard runs the same way inside an IDE. To build anyway, expecting a
 full and much longer build, pass `--allow-full-build` to `build.py`, set
 `GUI_FORMS_DEVKIT_ALLOW_FULL_BUILD=1`, or configure with
 `-DGUI_FORMS_DEVKIT_ALLOW_FULL_BUILD=ON`.
+
+### No published cache for the revision you build
+
+The devkit publishes a compiler cache for each GUI.Forms main advance and
+each `checkpoint/*` branch it is run on ([checkpoint caches](lockstep-and-releases.md#caches-for-guiforms-checkpoints)),
+under `gf-<GUI.Forms sha>`. When none is published for the SDK you build
+against, the restore takes the newest, which was filled with other GUI.Forms
+headers, and the guard stops on `hit-rate`. Its fix says so:
+
+```text
+fix: no cache of this SDK's GUI.Forms 1a2b3c4d5e6f is restored (the restored cache is of GUI.Forms 9f8e7d6c5b4a): ...
+```
+
+Restore that revision's cache if it is published
+(`python3 -B harness/harness/devkit_cache.py restore --workspace . --platform <platform> --revision <sha>`).
+If none is, build once with `--allow-full-build`:
+
+```sh
+python3 build.py --allow-full-build
+```
+
+That build fills the workspace's cache, then stamps it as the expected cache
+of the SDK's revision (`devkit_cache.py stamp`: `.ci/devkit-deps.json` and a
+`cache-manifest.json` of kind `local`). Later builds at the same revision
+count against the stamp and are not stopped. A full build made another way
+(an IDE with `GUI_FORMS_DEVKIT_ALLOW_FULL_BUILD=ON`) is stamped with
+`python3 -B harness/harness/devkit_cache.py stamp --workspace . --platform <platform> --build-dir <build>`.
+The stamp records the compiler and settings the build used, so build with
+the restored toolchain and `.ci/local-build-env.sh`, not around them.
+Restoring a published cache later replaces the stamp. `build.py` without
+`--allow-full-build` turns the CMake override off again, so it does not
+stay in the build directory.
+
+### One compiler cache for several workspaces
+
+By default each workspace has its own cache in `.ccache`. Several workspaces
+of the same app (one per worker, or a checkout per branch) can share one
+cache directory instead:
+
+```sh
+python3 build.py --shared-ccache /path/to/shared-ccache
+# or, for every build and IDE configure:
+export GUI_FORMS_DEVKIT_SHARED_CCACHE=/path/to/shared-ccache
+```
+
+The directory must be absolute. `build.py` writes both
+`GUI_FORMS_DEVKIT_SHARED_CCACHE` and `CCACHE_DIR` into
+`.ci/local-build-env.*`, and the devkit's CMake launcher sets them for each
+compile. The guard then accepts `CCACHE_DIR` naming the shared directory
+(and stops when it names anything else). It still checks the rest:
+`CCACHE_BASEDIR` must be each workspace's own root, which is what lets one
+workspace's objects hit in another, and `CCACHE_COMPILERCHECK`,
+`CCACHE_SLOPPINESS` and the locale must match the recorded ones. A published
+cache is still restored into the workspace's `.ccache`, which a shared build
+does not read: the first build at a revision fills the shared directory, and
+the workspaces after it hit.
 
 ## The bootstrap cannot start
 
@@ -209,6 +265,10 @@ Each finding is printed as `<file>:<line>: <message>`.
 - **"Lockstep red at GUI.Forms <sha>"** issue: the lockstep failed against
   that GUI.Forms build and published nothing. The issue lists each job's
   result and links the run.
+- **A checkpoint build publishes nothing**: `gf-<sha>` already exists (the
+  lockstep's, or an earlier run's), and a checkpoint never replaces it; the
+  claim job's summary says so. Delete the release by hand only when it is a
+  stale checkpoint release.
 - **`HOUSE_STYLE.md differs from notes main`** warning: the copy has drifted;
   run `python3 -B harness/harness/sync_house_style.py` and commit the result.
 - **The docs job fails**: `mkdocs build --strict` turns every warning into a

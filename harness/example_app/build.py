@@ -2,7 +2,8 @@
 """Build and test the example app against the prebuilt GUI.Forms SDK; nothing of GUI.Forms is compiled here.
 
     python3 build.py [--devkit DIR] [--configure-only] [--no-tests] [--jobs N]
-                     [--resolve | --floor | --revision SHA] [--allow-full-build] [--dry-run]
+                     [--resolve | --floor | --revision SHA] [--allow-full-build] [--shared-ccache DIR]
+                     [--dry-run]
     python3 build.py check [--devkit DIR] [--profile consumer|strict]
 
 The devkit's harness does the work: build runs its

@@ -195,6 +195,8 @@ devkit (`GUI_FORMS_DEVKIT_BUILD_TESTS`, on by default) and run with `ctest`.
 | Workflow | What |
 |---|---|
 | `lockstep.yml` | builds, packages, smoke-launches and proves the devkit against each GUI.Forms advance, then publishes into `gf-<GUI.Forms sha>` |
+| `gui-forms-head.yml` | builds the devkit against any GUI.Forms commit by hand; for a `checkpoint/*` branch it publishes like the lockstep |
+| `publish-devkit-cache.yml` | the publish and prune jobs the lockstep and a checkpoint build share |
 | `cache-proof.yml` | proves the compiler caches keep hitting as GUI.Forms advances |
 | `pull-request.yml` | tests and checks every pull request and push to main |
 | `release.yml` | the devkit's own release of the programs |

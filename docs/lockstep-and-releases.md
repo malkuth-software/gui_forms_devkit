@@ -64,9 +64,11 @@ the commit. `.github/workflows/lockstep.yml` then:
 4. **cache-proof**: `cache-proof.yml` (below);
 5. **publish**: on success, publishes each platform's devkit compiler cache
    and packages into the pre-release `gf-<GUI.Forms sha>`, made on the
-   devkit commit (`publish_cache.py --tag gf-<sha> --no-toolchain --asset ...`);
+   devkit commit (`publish_cache.py --tag gf-<sha> --no-toolchain --asset ...`),
+   through `publish-devkit-cache.yml`;
 6. **prune**: keeps the five newest `gf-` pre-releases and any pinned
-   (`prune_cache_releases.py --tag-prefix gf- --apply`);
+   (`prune_cache_releases.py --tag-prefix gf- --apply`), in the same
+   workflow;
 7. **report**: on failure, nothing is published and one issue,
    "Lockstep red at GUI.Forms <sha>", names the GUI.Forms commit. A GUI.Forms
    checkpoint does not merge while the devkit is red at the previous one.
@@ -74,6 +76,22 @@ the commit. `.github/workflows/lockstep.yml` then:
 Runs never overlap (`concurrency: devkit-lockstep`). To run it by hand, use
 **Run workflow** with a GUI.Forms commit, or leave it empty for the newest
 green build in the major.
+
+### Caches for GUI.Forms checkpoints
+
+A consumer building against a GUI.Forms checkpoint (a `checkpoint/*`
+branch) needs the cache of that revision, not of the newest main advance.
+`.github/workflows/gui-forms-head.yml` builds the devkit against any
+GUI.Forms ref; for a `checkpoint/*` branch it then runs the same publish
+and prune jobs (`publish-devkit-cache.yml`), so the cache and packages land
+in `gf-<GUI.Forms sha>` under the same name, which
+`devkit_cache.py restore --revision <sha>` prefers. Start it with **Run
+workflow** and the branch name, or from GUI.Forms with `repository_dispatch`
+type `gui-forms-checkpoint` and `{"ref": "checkpoint/<name>"}`.
+
+A checkpoint's release is titled "Checkpoint cache". It never replaces an
+existing `gf-` release; the lockstep replaces it when that same commit
+advances main. Checkpoint releases count toward the five the prune keeps.
 
 ## The cache proof
 

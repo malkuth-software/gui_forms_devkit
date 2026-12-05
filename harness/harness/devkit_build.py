@@ -7,7 +7,7 @@ example app, and the devkit itself:
     python3 -B <devkit>/harness/harness/devkit_build.py [--app DIR] [--project FILE] [--platform P]
             [--resolve] [--floor | --revision SHA] [--restore-devkit-cache]
             [--configure-only] [--no-tests] [--jobs N] [--build-dir DIR]
-            [--allow-full-build] [--dry-run]
+            [--allow-full-build] [--shared-ccache DIR] [--dry-run]
 
 DIR (default: the current directory) is the app's checkout and its
 workspace: it holds devkit.toml (the GUI.Forms pin: major and floor) and
@@ -28,17 +28,25 @@ project file is --project, else DIR/harness.toml. In order:
    restored, else built), with harness/cmake/llvm22.cmake;
 4. with --restore-devkit-cache, the devkit's newest compiler cache
    (devkit_cache.py restore; the devkit's own smoke build);
-5. the build environment (restore_local.py env, with the Windows settings
-   and CMAKE_TOOLCHAIN_FILE), written to .ci/local-build-env.* and applied
-   to the steps below, so a later shell can `. .ci/local-build-env.sh`;
+5. the build environment (restore_local.py env, with the Windows settings,
+   CMAKE_TOOLCHAIN_FILE and, with --shared-ccache DIR or
+   GUI_FORMS_DEVKIT_SHARED_CCACHE in the environment, that variable and
+   CCACHE_DIR naming DIR: one ccache directory shared by workspaces, which
+   the build guard then accepts), written to .ci/local-build-env.* and
+   applied to the steps below, so a later shell can
+   `. .ci/local-build-env.sh`;
 6. configure: cmake -G Ninja into --build-dir (default
    DIR/.build/native-<platform>) with that toolchain file and, for a
    consumer, -DGUI_FORMS_DEVKIT_HARNESS_ROOT naming this harness, whose
    harness/cmake/DevkitBuildGuard.cmake the consumer's CMakeLists.txt
    includes: the build guard stops a configure that would build GUI.Forms
-   from source or miss the SDK (--allow-full-build overrides it);
-7. build, then ctest (under xvfb-run on Linux without a display), unless
-   --configure-only or --no-tests.
+   from source or miss the SDK (--allow-full-build overrides it; without
+   it the configure sets the override OFF again, so an earlier override
+   does not stay in the CMake cache);
+7. build, then, with --allow-full-build, stamp the cache it filled as the
+   expected cache of the SDK's revision (devkit_cache.py stamp), so later
+   builds at that revision are not stopped; then ctest (under xvfb-run on
+   Linux without a display), unless --configure-only or --no-tests.
 
 --dry-run prints every step and changes nothing.
 """
@@ -54,6 +62,7 @@ import subprocess
 import sys
 
 import build_environment
+import build_guard
 
 HARNESS: Path = Path(__file__).resolve().parent
 # The harness root: the directory holding harness/ (the devkit's harness/ directory).
@@ -90,6 +99,8 @@ class Options:
     jobs: int = 4
     build_dir: Path | None = None
     allow_full_build: bool = False
+    # The ccache directory shared across workspaces (build_guard.SHARED_VARIABLE); None: the workspace's .ccache.
+    shared_ccache: Path | None = None
     dry_run: bool = False
 
 
@@ -192,6 +203,9 @@ def environment_step(options: Options, settings: list[tuple[str, str]]) -> Step:
         if name != 'CMAKE_TOOLCHAIN_FILE':
             command.extend(['--set', name + '=' + value])
     command.extend(['--set', 'CMAKE_TOOLCHAIN_FILE=' + toolchain_file(settings)])
+    if options.shared_ccache is not None:
+        shared: str = options.shared_ccache.as_posix()
+        command.extend(['--set', build_guard.SHARED_VARIABLE + '=' + shared, '--set', 'CCACHE_DIR=' + shared])
     step: Step = Step('writing the build environment', command)
     return step
 
@@ -204,12 +218,14 @@ def build_steps(options: Options, settings: list[tuple[str, str]], display: bool
     configure.extend(own_runtime_options(options, settings))
     if not is_devkit(options):
         configure.append('-DGUI_FORMS_DEVKIT_HARNESS_ROOT=' + HARNESS_ROOT.as_posix())
-    if options.allow_full_build:
-        configure.append('-DGUI_FORMS_DEVKIT_ALLOW_FULL_BUILD=ON')
+    configure.append('-DGUI_FORMS_DEVKIT_ALLOW_FULL_BUILD=' + ('ON' if options.allow_full_build else 'OFF'))
     steps: list[Step] = [Step('configuring', configure)]
     if options.configure_only:
         return steps
     steps.append(Step('building', ['cmake', '--build', tree, '--parallel', str(options.jobs)]))
+    if options.allow_full_build:
+        steps.append(Step('stamping the workspace cache', tool('devkit_cache.py') + [
+            'stamp', '--workspace', str(options.app), '--platform', options.platform, '--build-dir', tree]))
     if options.tests:
         test: list[str] = ['ctest', '--test-dir', tree, '--output-on-failure', '--timeout', '300']
         if options.platform.startswith('linux') and not display:
@@ -294,6 +310,13 @@ def build(options: Options) -> None:
            + ' against the prebuilt GUI.Forms SDK (' + str(build_dir(options)) + ')'), flush=True)
 
 
+def shared_ccache(option: Path | None, environment: dict[str, str]) -> Path | None:
+    """The shared ccache directory: --shared-ccache, else the environment's, absolute; None for neither."""
+    named: str = str(option) if option is not None else environment.get(build_guard.SHARED_VARIABLE, '').strip()
+    directory: Path | None = Path(named).expanduser().resolve() if named else None
+    return directory
+
+
 def main(argv: list[str] | None = None) -> int:
     parser: argparse.ArgumentParser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -310,6 +333,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--jobs', type=int, default=4)
     parser.add_argument('--build-dir', type=Path, default=None)
     parser.add_argument('--allow-full-build', action='store_true', help='build even when the build guard objects')
+    parser.add_argument('--shared-ccache', type=Path, default=None,
+                        help='one ccache directory shared across workspaces (default: $'
+                        + build_guard.SHARED_VARIABLE + ', else the workspace\'s .ccache)')
     parser.add_argument('--dry-run', action='store_true', help='print every step; change nothing')
     args: argparse.Namespace = parser.parse_args(argv)
     app: Path = args.app.resolve()
@@ -318,7 +344,8 @@ def main(argv: list[str] | None = None) -> int:
         platform=args.platform or host_platform_name(), resolve=args.resolve, floor=args.floor,
         revision=args.revision, restore_devkit_cache=args.restore_devkit_cache, configure_only=args.configure_only,
         tests=not args.no_tests, jobs=args.jobs, build_dir=None if args.build_dir is None else args.build_dir.resolve(),
-        allow_full_build=args.allow_full_build, dry_run=args.dry_run)
+        allow_full_build=args.allow_full_build, shared_ccache=shared_ccache(args.shared_ccache, dict(os.environ)),
+        dry_run=args.dry_run)
     try:
         build(options)
     except BuildError as error:

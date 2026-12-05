@@ -8,9 +8,15 @@
 # A commit with a green build (build-<sha>) takes that build's SDK; a pull
 # request head has none, so each platform takes the SDK installed in that
 # head's CI run (its gui-forms-test-cache-<platform> artifact, which a pull
-# request run builds from the pull request merged into its base). Nothing is
-# published, no cache is filled for later runs, and the build guard's hit
-# rate only warns, as in a lockstep advance.
+# request run builds from the pull request merged into its base). The build
+# guard's hit rate only warns, as in a lockstep advance.
+#
+# For a GUI.Forms checkpoint/* branch the build is published like the
+# lockstep's, by the same job (publish-devkit-cache.yml) into
+# gf-<GUI.Forms sha>, so a consumer building against the checkpoint restores
+# the cache of that revision; GUI.Forms can start it with repository_dispatch
+# gui-forms-checkpoint {ref}. For any other ref nothing is published and no
+# cache is filled for later runs.
 name: gui-forms head
 on:
   workflow_dispatch:
@@ -19,11 +25,13 @@ on:
         description: a GUI.Forms pull request (504 or \#504), branch, tag or commit
         type: string
         required: true
+  repository_dispatch:
+    types: [gui-forms-checkpoint]
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: devkit-gui-forms-head-${{ inputs.gui_forms_ref }}
+  group: devkit-gui-forms-head-${{ inputs.gui_forms_ref || github.event.client_payload.ref }}
   cancel-in-progress: true
 jobs:
   pin:
@@ -31,10 +39,11 @@ jobs:
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
-      GUI_FORMS_REF: ${{ inputs.gui_forms_ref }}
+      GUI_FORMS_REF: ${{ inputs.gui_forms_ref || github.event.client_payload.ref }}
     outputs:
       revision: ${{ steps.pin.outputs.revision }}
       devkit_version: ${{ steps.pin.outputs.devkit_version }}
+      checkpoint: ${{ steps.pin.outputs.checkpoint }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
@@ -46,6 +55,10 @@ jobs:
           revision="$(python -B harness/harness/resolve_gui_forms.py ref --ref "$GUI_FORMS_REF")"
           echo "GUI.Forms $GUI_FORMS_REF is $revision" >> "$GITHUB_STEP_SUMMARY"
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          case "$GUI_FORMS_REF" in
+            checkpoint/*|refs/heads/checkpoint/*) echo "checkpoint=true" >> "$GITHUB_OUTPUT";;
+            *) echo "checkpoint=false" >> "$GITHUB_OUTPUT";;
+          esac
           python - <<'PY' >> "$GITHUB_OUTPUT"
           import re
           text = open('CMakeLists.txt').read()
@@ -63,3 +76,13 @@ jobs:
       advance: true
       head: true
       artifact-days: 3
+
+  publish:
+    needs: [pin, build]
+    if: needs.pin.outputs.checkpoint == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/publish-devkit-cache.yml
+    with:
+      revision: ${{ needs.pin.outputs.revision }}
+      checkpoint: true
