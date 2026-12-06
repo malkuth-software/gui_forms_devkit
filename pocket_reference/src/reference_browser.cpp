@@ -60,6 +60,25 @@ Run italic_run(std::string text) {
     return run;
 }
 
+Run code_run(std::string text) {
+    Run run = plain_run(std::move(text));
+    run.code = true;
+    return run;
+}
+
+void add_block(Page &page, BlockKind kind, std::vector<Run> runs) {
+    Block block{};
+    block.kind = kind;
+    block.runs = std::move(runs);
+    page.blocks.push_back(std::move(block));
+}
+
+// The About page's card column: the card's width on the page and the
+// margin around it.
+constexpr double about_card_width = 300.0;
+constexpr double about_card_margin = 16.0;
+constexpr std::string_view about_id = "about";
+
 bool outside_the_book(std::string_view target) noexcept {
     return target.starts_with("http://") || target.starts_with("https://") || target.starts_with("mailto:") ||
            target.starts_with("docs:");
@@ -104,6 +123,18 @@ void ReferenceBrowser::attach(std::string_view start) {
     seam.minimum_hit_target = 12.0;
     (*split).splitter_geometry = seam;
     (*split).collapse_panel = gf::SplitFixedPanel::first;
+    // The About page's card: a page card in a column docked at the page
+    // pane's right, behind the find bar and the page (inserted at the back,
+    // index child_count(); index 0 is the front) so it is docked first and
+    // the page fills what is left: Dock takes children backmost first. A
+    // plain panel in the normal plane, like the page beside it.
+    about_column_ = gf::make_control<gf::Panel>(gf::StableId("about.column"));
+    (*about_column_).dock = gf::DockStyle::right;
+    (*about_column_).set_requested_bounds(gf::Rect{0.0, 0.0, about_card_width + 2.0 * about_card_margin, 10.0});
+    (*about_column_).visible = false;
+    about_card_ = gf::make_control<gf::BusinessCard>(gf::StableId("about.card"), gf::BusinessCardPresentation::page);
+    (*about_column_).add_child(about_card_);
+    (*page_pane_).insert_child(about_column_, (*page_pane_).child_count());
     (*(*page_pane_).page_find_bar).visible = false;
 
     build_menus();
@@ -424,6 +455,48 @@ Page ReferenceBrowser::search_page(std::string_view query, bool names_only) cons
     return page;
 }
 
+Page ReferenceBrowser::about_page() const {
+    // Every sentence here is one the devkit already says: its README (the
+    // GUI.Forms family), Pocket Reference's README and LICENSE, and the
+    // business card's own description of its gesture.
+    const Book &book = (*content_).book;
+    Page page{};
+    page.id = std::string(about_id);
+    page.title = "About Pocket Reference";
+    page.crumbs.push_back(Crumb{"home", "GUI.Forms " + book.version()});
+    page.crumbs.push_back(Crumb{page.id, page.title});
+    add_block(page, BlockKind::heading1, {plain_run("About Pocket Reference")});
+    add_block(page, BlockKind::paragraph,
+        {plain_run("Pocket Reference is the book of GUI.Forms as a desktop program: the user guide, how GUI.Forms "
+                   "works, the API reference, the STXC proof, STXlib's pages, building, development and the release "
+                   "notes, in one window and through four agent tools. It reads one file, "),
+         code_run("reference.pack"), plain_run(", made at build time from the docs of exactly the GUI.Forms build it links.")});
+    add_block(page, BlockKind::paragraph, {plain_run("This pack: GUI.Forms " + book.version() + " · " + book.commit() + " · " +
+                                         std::to_string(book.page_count()) + " pages · " +
+                                         std::to_string((*content_).index.section_count()) + " addresses.")});
+    add_block(page, BlockKind::heading2, {plain_run("Malkuthsoft")});
+    add_block(page, BlockKind::paragraph,
+        {plain_run("Pocket Reference is made by Malkuthsoft, with GUI.Forms, the toolkit it documents. Malkuthsoft "
+                   "publishes the GUI.Forms family as "),
+         code_run("malkuth-software"), plain_run(" on GitHub:")});
+    add_block(page, BlockKind::list_item, {code_run("gui_forms"), plain_run(": the toolkit: controls, hosts, the CPU renderer, the C ABI and the SDK.")});
+    add_block(page, BlockKind::list_item, {code_run("gui_forms_devkit"), plain_run(": where applications are built: the devkit harness and app template, Pocket Reference, the Gallery and the demonstrators.")});
+    add_block(page, BlockKind::list_item, {code_run("stxlib"), plain_run(": the boundary library between GUI.Forms and the host: platform services, algorithms and the allocator.")});
+    add_block(page, BlockKind::list_item, {code_run("stx"), plain_run(": small self-contained C++20 packages: zlib, PNG, the CPU Skia derivative and others.")});
+    add_block(page, BlockKind::list_item, {code_run("template_harness"), plain_run(": the shared build harness: the pinned toolchain, caches, checkers and reusable CI.")});
+    add_block(page, BlockKind::list_item, {code_run("gui_forms_tests"), plain_run(": GUI.Forms' tests, built against the test cache its CI publishes.")});
+    add_block(page, BlockKind::list_item, {code_run("pyguiforms"), plain_run(": Python over the C ABI.")});
+    add_block(page, BlockKind::paragraph, {plain_run("Pocket Reference is MIT licensed: Copyright (c) 2026 Malkuth Software.")});
+    add_block(page, BlockKind::heading2, {plain_run("The business card")});
+    add_block(page, BlockKind::paragraph,
+        {plain_run("Beside this page lies Malkuthsoft's business card, the one every GUI.Forms program carries. Click "
+                   "it, or press Enter or Space on it, to hold it in the hand; there its website opens the Malkuthsoft "
+                   "site, and Escape puts it away. Holding D while pressing the secondary button on the card's vendor "
+                   "name turns the diagnostic overlay on, and again off: the invalidation outlines and the counters "
+                   "card over every window.")});
+    return page;
+}
+
 bool ReferenceBrowser::go_to_address(std::string_view address) {
     const std::size_t section = (*content_).index.section_at(address);
     if (section == no_section)
@@ -461,7 +534,9 @@ void ReferenceBrowser::navigate(std::string_view target, bool record) {
         update_commands();
         return;
     }
-    if (page_id.starts_with(search_prefix))
+    if (page_id == about_id)
+        show_page(about_page(), anchor);
+    else if (page_id.starts_with(search_prefix))
         show_page(search_page(page_id.substr(search_prefix.size()), false), anchor);
     else if (page_id.starts_with(names_prefix))
         show_page(search_page(page_id.substr(names_prefix.size()), true), anchor);
@@ -472,6 +547,14 @@ void ReferenceBrowser::navigate(std::string_view target, bool record) {
 
 void ReferenceBrowser::show_page(Page page, std::string_view anchor) {
     current_page_ = page.id;
+    const bool about = current_page_ == about_id;
+    if ((*about_column_).visible.read() != about) {
+        (*about_column_).visible = about;
+        if (about) {
+            const gf::Size card = (*about_card_).measure(gf::Size{about_card_width, 100000.0});
+            (*about_card_).set_requested_bounds(gf::Rect{about_card_margin, about_card_margin, card.width, card.height});
+        }
+    }
     // Segment ids are stable IDs, which page ids are not: a segment is
     // named by its place, and crumb_targets_ holds the page it opens.
     std::vector<gf::BreadcrumbSegment> segments;
@@ -623,8 +706,10 @@ void ReferenceBrowser::on_command(const gf::CommandInvocation &invocation) {
         go_back();
     else if (id == "forward")
         go_forward();
-    else if (id == "home" || id == "about")
+    else if (id == "home")
         navigate("home", true);
+    else if (id == "about")
+        navigate(about_id, true);
     else if (id == "copy" || id == "select-all")
         edit_focused(id == "copy");
     else if (id == "find")

@@ -201,6 +201,8 @@ gui_forms_add_form(pocket-reference forms/contents_pane.form CLASS ContentsPane 
 gui_forms_add_form(pocket-reference forms/page_pane.form CLASS PagePane NAMESPACE pocket_reference DERIVED
                    TYPES "reference_page,pocket_reference::ReferencePage,scrollable_control,reference_page.hpp")
 target_include_directories(pocket-reference PRIVATE src)
+# The version the business card names.
+target_compile_definitions(pocket-reference PRIVATE POCKET_REFERENCE_VERSION="${PROJECT_VERSION}")
 gui_forms_add_theme(pocket-reference themes/pocket_reference FUNCTION pocket_reference_theme
                     NAMESPACE pocket_reference
                     FORMS forms/reference_window.form forms/contents_pane.form forms/page_pane.form)

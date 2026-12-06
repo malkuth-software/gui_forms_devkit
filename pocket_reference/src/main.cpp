@@ -40,6 +40,7 @@
 
 #include <gui_forms/capture/offscreen_raster/offscreen_raster.hpp>
 #include <gui_forms/capture/specimen_states/specimen_states.hpp>
+#include <gui_forms/components/business_card/business_card.hpp>
 
 #include <array>
 #include <cstdint>
@@ -308,6 +309,16 @@ int main(int argc, char **argv) {
         } else if (reference_main) {
             content = pocket_reference::make_reference_content(pocket_reference::Book::open(options.pack));
         }
+        // The identity the business card shows (the About page, Help >
+        // About): Malkuthsoft's, as Plan Paint and PlaySuite give it, with
+        // Pocket Reference's own licence line.
+        gf::ProgramIdentity identity{};
+        identity.product = "Pocket Reference";
+        identity.version = POCKET_REFERENCE_VERSION;
+        identity.vendor = "Malkuthsoft";
+        identity.website = "https://malkuthsoft.com";
+        identity.copyright = "Copyright (c) 2026 Malkuth Software";
+        gf::set_program_identity(identity);
         // The application first: its theme is the windows-professional base
         // with Pocket Reference's package, which may name the page's parts.
         gf::ApplicationConfig config{};

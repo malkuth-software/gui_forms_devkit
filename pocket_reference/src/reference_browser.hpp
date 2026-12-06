@@ -23,6 +23,8 @@
 #include "reference_window_form.hpp"  // generated from forms/reference_window.form
 
 #include <gui_forms/component/component/component.hpp>
+#include <gui_forms/components/business_card/business_card.hpp>
+#include <gui_forms/controls/panel.hpp>
 
 #include <cstddef>
 #include <memory>
@@ -85,6 +87,9 @@ class ReferenceBrowser final : public gui_forms::Component, public ReferencePage
     void select_in_tree(std::string_view page_id);
     void show_page(Page page, std::string_view anchor);
     [[nodiscard]] Page search_page(std::string_view query, bool names_only) const;
+    // The About page: Pocket Reference and Malkuthsoft, beside Malkuthsoft's
+    // business card.
+    [[nodiscard]] Page about_page() const;
     // Opens the place an address names, when one does; false otherwise.
     bool go_to_address(std::string_view address);
     void run_find();
@@ -98,6 +103,10 @@ class ReferenceBrowser final : public gui_forms::Component, public ReferencePage
     std::shared_ptr<ContentsPane> contents_;
     std::shared_ptr<PagePane> page_pane_;
     std::shared_ptr<ReferencePage> page_view_;
+    // The About page's column at the page's right, holding the business
+    // card on the page; shown only while the About page is.
+    std::shared_ptr<gui_forms::Panel> about_column_;
+    std::shared_ptr<gui_forms::BusinessCard> about_card_;
     std::vector<std::shared_ptr<gui_forms::Command>> commands_;
     std::vector<gui_forms::AcceleratorToken> accelerators_;
     std::shared_ptr<gui_forms::ImageList> tree_images_;
