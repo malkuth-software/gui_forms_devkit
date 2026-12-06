@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: MIT
-# Pocket Reference: GUI.Forms' API reference as a program. Its pages are
-# generated from GUI.Forms' reference docs (POCKET_REFERENCE_DOCS: a GUI.Forms
-# checkout, or an installed SDK that ships them under share/GUIForms), each
-# control page's figure is that control's stock specimen rendered through
-# the SDK, and the whole is coded into reference.pack with the coder in
-# pack_coder/ (copied from Pocket Library).
+# Pocket Reference: the book of GUI.Forms as a program. Its pages are
+# generated from GUI.Forms' docs (POCKET_REFERENCE_DOCS: a GUI.Forms checkout,
+# which gives the whole book, or an installed SDK, which ships only the API
+# reference under share/GUIForms), and from STXlib's pages when
+# POCKET_REFERENCE_STXLIB_DOCS names them; each control page's figure is that
+# control's stock specimen rendered through the SDK, and the whole is coded
+# into reference.pack with the coder in pack_coder/ (copied from Pocket
+# Library).
 cmake_minimum_required(VERSION 3.25)
 project(PocketReference VERSION 0.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
@@ -59,6 +61,8 @@ if(POCKET_REFERENCE_DOCS AND NOT IS_ABSOLUTE "${POCKET_REFERENCE_DOCS}")
 endif()
 set(POCKET_REFERENCE_COMMIT "" CACHE STRING
     "The GUI.Forms commit the program is built against, which the pages name (the docs checkout's HEAD by default)")
+set(POCKET_REFERENCE_STXLIB_DOCS "" CACHE PATH
+    "A folder of STXlib's pages (an STXlib checkout's docs/) the book takes as its STXlib part; empty for none")
 
 add_library(pocket_reference_coder STATIC pack_coder/lz_coder.cpp pack_coder/sha256.cpp)
 target_compile_features(pocket_reference_coder PUBLIC cxx_std_20)
@@ -118,7 +122,7 @@ if(pocket_reference_has_devkit_views)
 endif()
 
 set(pocket_reference_sources src/main.cpp src/reference_document.cpp src/reference_page.cpp
-                             src/reference_browser.cpp)
+                             src/reference_browser.cpp src/reference_index.cpp src/reference_tools.cpp)
 if(APPLE)
   add_executable(pocket-reference MACOSX_BUNDLE ${pocket_reference_sources})
   set_target_properties(pocket-reference PROPERTIES
@@ -149,6 +153,17 @@ add_executable(pocket-reference-page-tests tests/reference_page_tests.cpp src/re
 target_include_directories(pocket-reference-page-tests PRIVATE src)
 target_link_libraries(pocket-reference-page-tests PRIVATE GUIForms::Application stxlib::algorithms
                                                           pocket_reference_coder)
+# The book's engine and its four agent tools, held to the golden replies
+# tools/reference_oracle.py writes over tests/fixtures/reference_fixture.txt
+# (regenerate them with `reference_oracle.py golden` when the oracle or the
+# fixture changes; tools/test_reference_oracle.py checks they are current).
+add_executable(pocket-reference-index-tests tests/reference_index_tests.cpp src/reference_document.cpp
+                                            src/reference_index.cpp src/reference_tools.cpp)
+target_include_directories(pocket-reference-index-tests PRIVATE src)
+target_compile_definitions(pocket-reference-index-tests PRIVATE
+                           POCKET_REFERENCE_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+target_link_libraries(pocket-reference-index-tests PRIVATE GUIForms::Application stxlib::algorithms
+                                                           pocket_reference_coder)
 # The round Back and Forward buttons drawn off screen in every state at 1x
 # and 2x through the program's theme: one continuous, concentric ring
 # inside the button.
@@ -168,6 +183,7 @@ gui_forms_use_library_allocator(pocket-reference-interface-tests)
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   enable_testing()
   add_test(NAME pocket_reference_page_tests COMMAND pocket-reference-page-tests)
+  add_test(NAME pocket_reference_index_tests COMMAND pocket-reference-index-tests)
   add_test(NAME pocket_reference_nav_button_tests COMMAND pocket-reference-nav-button-tests)
   add_test(NAME pocket_reference_interface_tests COMMAND pocket-reference-interface-tests)
 endif()
@@ -220,11 +236,25 @@ if(POCKET_REFERENCE_DOCS)
   endif()
   file(GLOB pocket_reference_rst CONFIGURE_DEPENDS "${pocket_reference_api}/*.rst"
        "${pocket_reference_api}/generated/*.rst")
+  # The written books of a checkout (docs/*/**.md, and what they include),
+  # and STXlib's pages when given.
+  set(pocket_reference_book_sources "")
+  if(EXISTS "${POCKET_REFERENCE_DOCS}/docs/user")
+    file(GLOB_RECURSE pocket_reference_book_sources CONFIGURE_DEPENDS "${POCKET_REFERENCE_DOCS}/docs/user/*.md"
+         "${POCKET_REFERENCE_DOCS}/docs/dev/*.md" "${POCKET_REFERENCE_DOCS}/docs/building/*.md"
+         "${POCKET_REFERENCE_DOCS}/docs/release/*.md" "${POCKET_REFERENCE_DOCS}/docs/integrity/STXC.md")
+  endif()
+  if(POCKET_REFERENCE_STXLIB_DOCS)
+    list(APPEND pocket_reference_build_arguments --stxlib "${POCKET_REFERENCE_STXLIB_DOCS}")
+    file(GLOB_RECURSE pocket_reference_stxlib_pages CONFIGURE_DEPENDS "${POCKET_REFERENCE_STXLIB_DOCS}/*.md")
+    list(APPEND pocket_reference_book_sources ${pocket_reference_stxlib_pages})
+  endif()
   add_custom_command(OUTPUT "${pocket_reference_text}"
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tools/make_reference_text.py"
             --gui-forms "${POCKET_REFERENCE_DOCS}" ${pocket_reference_build_arguments} --out "${pocket_reference_text}"
-    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tools/make_reference_text.py" ${pocket_reference_rst}
-            "${pocket_reference_registry}"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tools/make_reference_text.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/make_book_text.py" "${CMAKE_CURRENT_SOURCE_DIR}/tools/reference_oracle.py"
+            ${pocket_reference_rst} ${pocket_reference_book_sources} "${pocket_reference_registry}"
     COMMENT "Pocket Reference: writing the page text"
     VERBATIM)
   set(pocket_reference_figures_tool pocket-reference-figures)

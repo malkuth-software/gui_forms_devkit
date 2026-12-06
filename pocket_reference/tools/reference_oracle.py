@@ -580,12 +580,24 @@ TOOLS = {
     "reference_symbol": ("name",),
 }
 REQUIRED = {"reference_read": "address", "reference_search": "query", "reference_symbol": "name"}
+TYPES = {"address": str, "depth": int, "offset": int, "budget": int, "deep": bool, "query": str, "scope": str,
+         "group": str, "cursor": str, "limit": int, "name": str}
+TYPE_WORDS = {str: "a string", int: "an integer", bool: "true or false"}
 
 
 def call(ref: Reference, name: str, a: dict):
-    """One tool call, as the program's tool dispatch makes it."""
+    """One tool call, as the program's tool dispatch makes it: an argument
+    given as null is one not given; an argument the tool does not take, or
+    of the wrong type, is refused."""
     if name not in TOOLS:
         return ref.fail("no such tool: " + name, [])
+    a = {k: v for k, v in a.items() if v is not None}
+    for k, v in a.items():
+        if k not in TOOLS[name]:
+            return ref.fail(f"no argument {k}; {name} takes {', '.join(TOOLS[name])}", [])
+        wanted = TYPES[k]
+        if (wanted is bool) != isinstance(v, bool) or not isinstance(v, wanted):
+            return ref.fail(f"the argument {k} must be {TYPE_WORDS[wanted]}", [])
     needed = REQUIRED.get(name)
     if needed is not None and not a.get(needed):
         return ref.fail(f"the argument {needed} is required", [])
@@ -616,6 +628,9 @@ GOLDEN_CALLS: list[tuple[str, dict]] = [
     ("reference_read", {"address": "gui.forms.stxc"}),
     ("reference_read", {"address": "LiveSurfase"}),
     ("reference_read", {}),
+    ("reference_read", {"address": "gui.forms", "budget": "large"}),
+    ("reference_symbol", {"name": "LiveSurface", "deep": True}),
+    ("reference_outline", {"address": None, "depth": 1}),
     ("reference_search", {"query": "LiveSurface"}),
     ("reference_search", {"query": "gui_forms::LiveSurface::try_acquire_write"}),
     ("reference_search", {"query": "gui.forms.guide.painting-and-damage.the-frame"}),

@@ -125,6 +125,22 @@ error	no such address: LiveSurfase
 generation	1.0.9+abcdef012345
 error	the argument address is required
 @@json	{"rows":[["generation","1.0.9+abcdef012345"],["error","the argument address is required"]]}
+@@call	reference_read	{"address":"gui.forms","budget":"large"}
+generation	1.0.9+abcdef012345
+error	the argument budget must be an integer
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["error","the argument budget must be an integer"]]}
+@@call	reference_symbol	{"name":"LiveSurface","deep":true}
+generation	1.0.9+abcdef012345
+error	no argument deep; reference_symbol takes name
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["error","no argument deep; reference_symbol takes name"]]}
+@@call	reference_outline	{"address":null,"depth":1}
+generation	1.0.9+abcdef012345
+at	gui.forms	GUI.Forms 1.0.9	GUI.Forms 1.0.9
+child	1	gui.forms.guide	User guide	6	1437
+child	1	gui.forms.controls	Controls	10	1195
+child	1	gui.forms.stxc	STXC	1	235
+ok	outline
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["at","gui.forms","GUI.Forms 1.0.9","GUI.Forms 1.0.9"],["child","1","gui.forms.guide","User guide","6","1437"],["child","1","gui.forms.controls","Controls","10","1195"],["child","1","gui.forms.stxc","STXC","1","235"],["ok","outline"]]}
 @@call	reference_search	{"query":"LiveSurface"}
 generation	1.0.9+abcdef012345
 query	LiveSurface	scope everything

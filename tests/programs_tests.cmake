@@ -98,6 +98,11 @@ endif()
 if(TARGET pocket-reference-page-tests)
     add_test(NAME pocket_reference_page_tests COMMAND pocket-reference-page-tests)
 endif()
+# Its book: the engine and the four agent tools against the oracle's golden
+# replies over a fixture.
+if(TARGET pocket-reference-index-tests)
+    add_test(NAME pocket_reference_index_tests COMMAND pocket-reference-index-tests)
+endif()
 # Its interfaces: --list-interfaces names every one, each lays out and
 # draws at its default size, and the exhibits' models behave.
 if(TARGET pocket-reference-interface-tests)

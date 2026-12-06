@@ -3,6 +3,10 @@
 // Pocket Reference's pages: the book of pages a pack holds, and one page
 // parsed into blocks and runs for ReferencePage to lay out. The markup is
 // written by tools/make_reference_text.py, which documents it.
+//
+// A Book is immutable once made: every member is const and keeps no cache,
+// so one book may be read from several threads at once (the agent tools
+// read it off the UI thread, src/reference_tools.hpp).
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -36,20 +40,27 @@ enum class BlockKind : std::uint8_t {
     table_row,
     figure,
     card,
+    list_item,
+    note,
+    image,
 };
 
 // One block. `depth` is how many signatures hold it. A signature's or a
 // code block's text is in `lines` (a signature has one line); a table row's
 // cells and a card's purpose are in `cells`; a card's title is `runs` and
-// its page `target`.
+// its page `target`. A list item's `level` is how deep its list nests (0
+// outermost); a note's kind (note, tip, warning, quote, ...) and an image's
+// file are its `target`, an image's caption its `runs`.
 struct Block final {
     BlockKind kind{BlockKind::paragraph};
     std::size_t depth{};
+    std::size_t level{};
     std::string anchor;
     std::vector<Run> runs;
     std::vector<std::vector<Run>> cells;
     std::vector<std::string> lines;
-    // A card's page, or a figure's control id.
+    // A card's page, a figure's control id, a note's kind or an image's
+    // file.
     std::string target;
 };
 
@@ -84,13 +95,26 @@ struct ContentsRow final {
     std::string icon;
 };
 
-// A search hit: the page, its title, and how many times the query occurs in
-// its text.
-struct SearchHit final {
-    std::string id;
+// A row of the address table (@@addresses): one section of the book, in
+// reading order. A page's row has no anchor; `symbol` is the C++ qualified
+// name a symbol's section documents, empty for any other section. Its
+// parent is the nearest row above it whose depth is one less.
+struct AddressRow final {
+    std::size_t depth{};
+    std::string address;
+    std::string page;
+    std::string anchor;
+    std::string kind;
     std::string title;
-    std::size_t count{};
-    bool in_title{};
+    std::string symbol;
+};
+
+// A row of the phrasing table (@@phrasing): words people bring, the address
+// where GUI.Forms speaks of them, and what says so.
+struct PhrasingRow final {
+    std::string say;
+    std::string means;
+    std::string via;
 };
 
 // The pages of one pack, held as their markup; a page is parsed when it is
@@ -106,15 +130,16 @@ class Book final {
     [[nodiscard]] const std::string &version() const noexcept { return version_; }
     [[nodiscard]] const std::string &commit() const noexcept { return commit_; }
     [[nodiscard]] const std::vector<ContentsRow> &contents() const noexcept { return contents_; }
+    [[nodiscard]] const std::vector<AddressRow> &addresses() const noexcept { return addresses_; }
+    [[nodiscard]] const std::vector<PhrasingRow> &phrasing() const noexcept { return phrasing_; }
+    // The page ids in the order the text holds them.
+    [[nodiscard]] const std::vector<std::string> &page_order() const noexcept { return page_order_; }
     [[nodiscard]] std::size_t page_count() const noexcept { return entries_.size(); }
     [[nodiscard]] std::size_t text_size() const noexcept { return text_.size(); }
     [[nodiscard]] bool has_page(std::string_view id) const noexcept;
     [[nodiscard]] std::string_view title_of(std::string_view id) const noexcept;
     // The page `id`, parsed; a page saying it is missing when there is none.
     [[nodiscard]] Page page(std::string_view id) const;
-    // Pages whose title or text holds `query`, ignoring ASCII case: title
-    // matches first, then by count. At most `limit`.
-    [[nodiscard]] std::vector<SearchHit> search(std::string_view query, std::size_t limit) const;
     // The figures' images: each control id at densities 1 and 2.
     [[nodiscard]] const std::vector<FigureImage> &figures() const noexcept { return figures_; }
 
@@ -131,6 +156,9 @@ class Book final {
     std::string version_;
     std::string commit_;
     std::vector<ContentsRow> contents_;
+    std::vector<AddressRow> addresses_;
+    std::vector<PhrasingRow> phrasing_;
+    std::vector<std::string> page_order_;
     std::vector<FigureImage> figures_;
     // Sorted by id.
     std::vector<Entry> entries_;
