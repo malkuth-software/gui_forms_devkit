@@ -474,7 +474,7 @@ def main() -> int:
 
     arguments.out.parent.mkdir(parents=True, exist_ok=True)
     text: str = "\n".join(out) + "\n"
-    arguments.out.write_text(text, encoding="utf-8")
+    arguments.out.write_text(text, encoding="utf-8", newline="\n")
     print(f"{arguments.out}: {len(text.encode()):,} bytes, {len(type_files)} type pages, {len(topics)} topics")
     return 0
 
