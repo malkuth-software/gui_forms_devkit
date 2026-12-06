@@ -1,0 +1,165 @@
+@@pack	1.0.9	abcdef012345
+@@tree
+0	home	GUI.Forms 1.0.9	root
+1	group/guide	User guide	book
+2	doc/guide/painting-and-damage	Painting and damage	page
+2	doc/guide/live-surfaces	Live surfaces and pacing	page
+1	group/controls	Controls	book
+2	group/category/Drawing	Drawing	book
+3	type/DrawingSurface	DrawingSurface	control
+3	type/LiveSurface	LiveSurface	control
+1	doc/stxc	STXC	page
+@@addresses
+0	gui.forms	home		book	GUI.Forms 1.0.9	
+1	gui.forms.guide	group/guide		book	User guide	
+2	gui.forms.guide.painting-and-damage	doc/guide/painting-and-damage		page	Painting and damage	
+3	gui.forms.guide.painting-and-damage.the-frame	doc/guide/painting-and-damage	the-frame	heading	The frame	
+4	gui.forms.guide.painting-and-damage.the-frame.presenting	doc/guide/painting-and-damage	presenting	heading	Presenting	
+3	gui.forms.guide.painting-and-damage.for-windows-forms-developers	doc/guide/painting-and-damage	for-windows-forms-developers	heading	For Windows Forms developers	
+2	gui.forms.guide.live-surfaces	doc/guide/live-surfaces		page	Live surfaces and pacing	
+3	gui.forms.guide.live-surfaces.choose-a-pacing	doc/guide/live-surfaces	choose-a-pacing	heading	Choose a pacing	
+1	gui.forms.controls	group/controls		group	Controls	
+2	gui.forms.controls.drawing	group/category/Drawing		group	Drawing	
+3	gui_forms::DrawingSurface	type/DrawingSurface		class	DrawingSurface	gui_forms::DrawingSurface
+4	gui_forms::DrawingSurface::set_paint_callback	type/DrawingSurface	set_paint_callback	function	set_paint_callback	gui_forms::DrawingSurface::set_paint_callback
+3	gui_forms::LiveSurface	type/LiveSurface		class	LiveSurface	gui_forms::LiveSurface
+4	gui.forms.types.livesurface.properties	type/LiveSurface	properties	heading	Properties	
+4	gui.forms.types.livesurface.methods	type/LiveSurface	methods	heading	Methods	
+5	gui_forms::LiveSurface::create	type/LiveSurface	create	function	create	gui_forms::LiveSurface::create
+5	gui_forms::LiveSurface::create-2	type/LiveSurface	create-2	function	create	gui_forms::LiveSurface::create
+5	gui_forms::LiveSurface::try_acquire_write	type/LiveSurface	try_acquire_write	function	try_acquire_write	gui_forms::LiveSurface::try_acquire_write
+5	gui_forms::LiveSurface::acquire_latest	type/LiveSurface	acquire_latest	function	acquire_latest	gui_forms::LiveSurface::acquire_latest
+1	gui.forms.stxc	doc/stxc		page	STXC	
+2	gui.forms.stxc.claims	doc/stxc	claims	heading	Claims	
+@@phrasing
+phrase	Invalidate	gui.forms.guide.painting-and-damage.for-windows-forms-developers	porting table, For Windows Forms developers
+phrase	OnPaint	gui.forms.guide.painting-and-damage.for-windows-forms-developers	porting table, For Windows Forms developers
+phrase	PictureBox	gui_forms::DrawingSurface	control registry: the Windows Forms counterpart of DrawingSurface
+@@page	home
+title	GUI.Forms 1.0.9
+crumb	home	GUI.Forms 1.0.9
+h1	The book of GUI.Forms 1.0.9
+p	The guide, the API reference and the STXC proof of GUI.Forms 1.0.9.
+card	group/guide	User guide	
+card	group/controls	Controls	The controls of the registry, by category
+@@page	group/guide
+title	User guide
+source	docs/user/index.md
+crumb	home	GUI.Forms 1.0.9
+crumb	group/guide	User guide
+h1	GUI.Forms user guide
+p	This guide is an overview of the important features.
+card	doc/guide/painting-and-damage	Painting and damage	How a mutation becomes damage
+card	doc/guide/live-surfaces	Live surfaces and pacing	Pixels made outside the tree
+@@page	doc/guide/painting-and-damage
+title	Painting and damage
+source	docs/user/painting-and-damage.md
+crumb	home	GUI.Forms 1.0.9
+crumb	group/guide	User guide
+crumb	doc/guide/painting-and-damage	Painting and damage
+h1	Painting and damage
+p	GUI.Forms paints on the CPU in response to damage. A mutation becomes a damaged rectangle, and the frame paints it.
+h2	the-frame	The frame
+p	A write records a mark on its control and decides nothing. The frame turns the marks into pixels, and the host decides when to present them.
+li	0	Settle. Each marked control is settled once.
+li	1	A paint mark owes the control its description.
+li	0	Draw. The window draws what the frame collected; see doc/guide/live-surfaces#choose-a-pacingChoose a pacing.
+note	note	A live surface is drawn from its newest frame.
+image	_static/frame.svg	The stages of one frame, from settle to draw.
+code	window.request_frame();
+code	    window.paint();
+codeend
+h3	presenting	Presenting
+p	Presenting copies the painted rectangles to the screen. Under display pacing it waits for the vertical blank.
+h2	for-windows-forms-developers	For Windows Forms developers
+th	Windows Forms	GUI.Forms
+tr	Invalidate()	invalidate(Dirty::paint) marks paint
+tr	OnPaint	a paint routine registered with the control
+@@page	doc/guide/live-surfaces
+title	Live surfaces and pacing
+source	docs/user/live-surfaces.md
+crumb	home	GUI.Forms 1.0.9
+crumb	group/guide	User guide
+crumb	doc/guide/live-surfaces	Live surfaces and pacing
+h1	Live surfaces and pacing
+p	A live surface carries pixels produced outside the retained tree: a video decoder, an emulator screen. Its producer publishes frames; the window presents the newest.
+p	Use a type/LiveSurfaceLiveSurface through a type/DrawingSurfaceDrawingSurface whose paint callback draws it.
+h2	choose-a-pacing	Choose a pacing
+p	A café menu board, a départ list or a clock changes once a second, and a game changes every frame; between them lie most programs, and each of those decides, per surface and in its own words, how often its producer runs and when the window takes what it made, which is its pacing.
+li	0	display: one frame each vertical blank.
+li	0	free: as fast as the producer publishes.
+@@page	group/controls
+title	Controls
+crumb	home	GUI.Forms 1.0.9
+crumb	group/controls	Controls
+h1	Controls
+p	The controls of the registry (controls.json), by category.
+card	group/category/Drawing	Drawing	2 controls
+@@page	group/category/Drawing
+title	Drawing
+crumb	home	GUI.Forms 1.0.9
+crumb	group/controls	Controls
+crumb	group/category/Drawing	Drawing
+h1	Drawing
+card	type/DrawingSurface	DrawingSurface	Paints through a callback
+card	type/LiveSurface	LiveSurface	Hands frames to the window
+@@page	type/DrawingSurface
+title	DrawingSurface
+source	include/gui_forms/controls/drawing_surface.hpp
+crumb	home	GUI.Forms 1.0.9
+crumb	group/controls	Controls
+crumb	group/category/Drawing	Drawing
+crumb	type/DrawingSurface	DrawingSurface
+h1	gui_forms::DrawingSurface
+sig		DrawingSurface final : public Control
+in
+p	A control that paints through a callback the program gives it.
+fig	drawing_surface	A DrawingSurface as the stock specimen shows it.
+sig	set_paint_callback	void set_paint_callback(PaintCallback callback)
+in
+p	Sets the routine that paints the surface; it runs once for each frame that damages the control.
+out
+out
+@@page	type/LiveSurface
+title	LiveSurface
+source	include/gui_forms/live_surface/surface/live_surface.hpp
+crumb	home	GUI.Forms 1.0.9
+crumb	group/controls	Controls
+crumb	group/category/Drawing	Drawing
+crumb	type/LiveSurface	LiveSurface
+h1	gui_forms::LiveSurface
+sig		LiveSurface final : public std::enable_shared_from_this<LiveSurface>
+in
+p	A thread-safe exchange that hands the newest frame from a pixel producer to the window.
+h3	properties	Properties
+dt	snapshot	snapshot : LiveSurfaceSnapshot, read-only
+dd	The surface's state in one snapshot.
+h2	methods	Methods
+sig	create	static std::shared_ptr<LiveSurface> create(LiveSurfaceDescription description)
+in
+p	Allocates the whole buffer pool and returns the new surface, or null when the description is invalid.
+out
+sig	create-2	static std::shared_ptr<LiveSurface> create(std::uint32_t width, std::uint32_t height)
+in
+p	Makes a surface of that size in the host's pixel format.
+out
+sig	try_acquire_write	LiveSurfaceWriteLease try_acquire_write(bool preserve_published_contents = false)
+in
+p	Returns an exclusive write lease, or an empty one when every buffer is busy.
+p	Fill it, then publish it as the newest frame.
+out
+sig	acquire_latest	LiveSurfaceFrame acquire_latest() const
+in
+p	The newest published frame, as an immutable read lease.
+out
+out
+@@page	doc/stxc
+title	STXC
+source	docs/integrity/STXC.md
+crumb	home	GUI.Forms 1.0.9
+crumb	doc/stxc	STXC
+h1	STXC integrity: the proof
+p	This document states what GUI.Forms claims about memory safety and names the mechanism that enforces each claim.
+h2	claims	Claims
+note	quote	A claim with no enforcing mechanism is listed as a gap; it is never asserted.
+li	0	Memory errors are defects wherever they occur.

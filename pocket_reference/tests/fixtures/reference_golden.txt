@@ -1,0 +1,426 @@
+@@call	reference_outline	{}
+generation	1.0.9+abcdef012345
+at	gui.forms	GUI.Forms 1.0.9	GUI.Forms 1.0.9
+child	1	gui.forms.guide	User guide	6	1437
+child	1	gui.forms.controls	Controls	10	1195
+child	1	gui.forms.stxc	STXC	1	235
+ok	outline
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["at","gui.forms","GUI.Forms 1.0.9","GUI.Forms 1.0.9"],["child","1","gui.forms.guide","User guide","6","1437"],["child","1","gui.forms.controls","Controls","10","1195"],["child","1","gui.forms.stxc","STXC","1","235"],["ok","outline"]]}
+@@call	reference_outline	{"address":"gui.forms.guide","depth":2}
+generation	1.0.9+abcdef012345
+at	gui.forms.guide	User guide	User guide
+child	1	gui.forms.guide.painting-and-damage	Painting and damage	3	786
+child	2	gui.forms.guide.painting-and-damage.the-frame	The frame	1	542
+child	2	gui.forms.guide.painting-and-damage.for-windows-forms-developers	For Windows Forms developers	0	129
+child	1	gui.forms.guide.live-surfaces	Live surfaces and pacing	1	599
+child	2	gui.forms.guide.live-surfaces.choose-a-pacing	Choose a pacing	0	361
+ok	outline
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["at","gui.forms.guide","User guide","User guide"],["child","1","gui.forms.guide.painting-and-damage","Painting and damage","3","786"],["child","2","gui.forms.guide.painting-and-damage.the-frame","The frame","1","542"],["child","2","gui.forms.guide.painting-and-damage.for-windows-forms-developers","For Windows Forms developers","0","129"],["child","1","gui.forms.guide.live-surfaces","Live surfaces and pacing","1","599"],["child","2","gui.forms.guide.live-surfaces.choose-a-pacing","Choose a pacing","0","361"],["ok","outline"]]}
+@@call	reference_outline	{"address":"LiveSurface"}
+generation	1.0.9+abcdef012345
+at	gui_forms::LiveSurface	LiveSurface	Controls › Drawing › LiveSurface
+child	1	gui.forms.types.livesurface.properties	Properties	0	77
+child	1	gui.forms.types.livesurface.methods	Methods	4	616
+ok	outline
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["at","gui_forms::LiveSurface","LiveSurface","Controls › Drawing › LiveSurface"],["child","1","gui.forms.types.livesurface.properties","Properties","0","77"],["child","1","gui.forms.types.livesurface.methods","Methods","4","616"],["ok","outline"]]}
+@@call	reference_outline	{"address":"gui.forms.nowhere"}
+generation	1.0.9+abcdef012345
+error	no such address: gui.forms.nowhere
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["error","no such address: gui.forms.nowhere"]]}
+@@call	reference_read	{"address":"gui.forms.guide.painting-and-damage.the-frame"}
+generation	1.0.9+abcdef012345
+at	gui.forms.guide.painting-and-damage.the-frame	The frame	User guide › Painting and damage › The frame
+h	3	gui.forms.guide.painting-and-damage.the-frame	The frame
+p	A write records a mark on its control and decides nothing. The frame turns the marks into pixels, and the host decides when to present them.
+-	0	Settle. Each marked control is settled once.
+-	1	A paint mark owes the control its description.
+-	0	Draw. The window draws what the frame collected; see Choose a pacing.
+note	note	A live surface is drawn from its newest frame.
+figure	_static/frame.svg	The stages of one frame, from settle to draw.
+code	window.request_frame();
+code	    window.paint();
+below	gui.forms.guide.painting-and-damage.the-frame.presenting	Presenting
+extent	0	559	559	end
+ok	read
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["at","gui.forms.guide.painting-and-damage.the-frame","The frame","User guide › Painting and damage › The frame"],["h","3","gui.forms.guide.painting-and-damage.the-frame","The frame"],["p","A write records a mark on its control and decides nothing. The frame turns the marks into pixels, and the host decides when to present them."],["-","0","Settle. Each marked control is settled once."],["-","1","A paint mark owes the control its description."],["-","0","Draw. The window draws what the frame collected; see Choose a pacing."],["note","note","A live surface is drawn from its newest frame."],["figure","_static/frame.svg","The stages of one frame, from settle to draw."],["code","window.request_frame();"],["code","    window.paint();"],["below","gui.forms.guide.painting-and-damage.the-frame.presenting","Presenting"],["extent","0","559","559","end"],["ok","read"]]}
+@@call	reference_read	{"address":"gui.forms.guide.painting-and-damage","deep":true,"budget":600}
+generation	1.0.9+abcdef012345
+at	gui.forms.guide.painting-and-damage	Painting and damage	User guide › Painting and damage
+h	2	gui.forms.guide.painting-and-damage	Painting and damage
+p	GUI.Forms paints on the CPU in response to damage. A mutation becomes a damaged rectangle, and the frame paints it.
+h	3	gui.forms.guide.painting-and-damage.the-frame	The frame
+p	A write records a mark on its control and decides nothing. The frame turns the marks into pixels, and the host decides when to present them.
+-	0	Settle. Each marked control is settled once.
+-	1	A paint mark owes the control its description.
+-	0	Draw. The window draws what the frame collected; see Choose a pacing.
+extent	0	555	1157	more
+ok	read
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["at","gui.forms.guide.painting-and-damage","Painting and damage","User guide › Painting and damage"],["h","2","gui.forms.guide.painting-and-damage","Painting and damage"],["p","GUI.Forms paints on the CPU in response to damage. A mutation becomes a damaged rectangle, and the frame paints it."],["h","3","gui.forms.guide.painting-and-damage.the-frame","The frame"],["p","A write records a mark on its control and decides nothing. The frame turns the marks into pixels, and the host decides when to present them."],["-","0","Settle. Each marked control is settled once."],["-","1","A paint mark owes the control its description."],["-","0","Draw. The window draws what the frame collected; see Choose a pacing."],["extent","0","555","1157","more"],["ok","read"]]}
+@@call	reference_read	{"address":"gui.forms.guide.painting-and-damage","deep":true,"budget":600,"offset":555}
+generation	1.0.9+abcdef012345
+at	gui.forms.guide.painting-and-damage	Painting and damage	User guide › Painting and damage
+note	note	A live surface is drawn from its newest frame.
+figure	_static/frame.svg	The stages of one frame, from settle to draw.
+code	window.request_frame();
+code	    window.paint();
+h	4	gui.forms.guide.painting-and-damage.the-frame.presenting	Presenting
+p	Presenting copies the painted rectangles to the screen. Under display pacing it waits for the vertical blank.
+h	3	gui.forms.guide.painting-and-damage.for-windows-forms-developers	For Windows Forms developers
+|	Windows Forms | GUI.Forms
+|	Invalidate() | invalidate(Dirty::paint) marks paint
+extent	555	1101	1157	more
+ok	read
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["at","gui.forms.guide.painting-and-damage","Painting and damage","User guide › Painting and damage"],["note","note","A live surface is drawn from its newest frame."],["figure","_static/frame.svg","The stages of one frame, from settle to draw."],["code","window.request_frame();"],["code","    window.paint();"],["h","4","gui.forms.guide.painting-and-damage.the-frame.presenting","Presenting"],["p","Presenting copies the painted rectangles to the screen. Under display pacing it waits for the vertical blank."],["h","3","gui.forms.guide.painting-and-damage.for-windows-forms-developers","For Windows Forms developers"],["|","Windows Forms | GUI.Forms"],["|","Invalidate() | invalidate(Dirty::paint) marks paint"],["extent","555","1101","1157","more"],["ok","read"]]}
+@@call	reference_read	{"address":"gui_forms::LiveSurface","budget":10}
+generation	1.0.9+abcdef012345
+at	gui_forms::LiveSurface	LiveSurface	Controls › Drawing › LiveSurface
+h	3	gui_forms::LiveSurface	LiveSurface
+sig	LiveSurface final : public std::enable_shared_from_this<LiveSurface>
+below	gui.forms.types.livesurface.properties	Properties
+below	gui.forms.types.livesurface.methods	Methods
+extent	0	112	202	more
+ok	read
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["at","gui_forms::LiveSurface","LiveSurface","Controls › Drawing › LiveSurface"],["h","3","gui_forms::LiveSurface","LiveSurface"],["sig","LiveSurface final : public std::enable_shared_from_this<LiveSurface>"],["below","gui.forms.types.livesurface.properties","Properties"],["below","gui.forms.types.livesurface.methods","Methods"],["extent","0","112","202","more"],["ok","read"]]}
+@@call	reference_read	{"address":"gui_forms::LiveSurface","deep":true}
+generation	1.0.9+abcdef012345
+at	gui_forms::LiveSurface	LiveSurface	Controls › Drawing › LiveSurface
+h	3	gui_forms::LiveSurface	LiveSurface
+sig	LiveSurface final : public std::enable_shared_from_this<LiveSurface>
+p	A thread-safe exchange that hands the newest frame from a pixel producer to the window.
+h	4	gui.forms.types.livesurface.properties	Properties
+member	snapshot	snapshot : LiveSurfaceSnapshot, read-only
+p	The surface's state in one snapshot.
+h	4	gui.forms.types.livesurface.methods	Methods
+h	5	gui_forms::LiveSurface::create	create
+sig	static std::shared_ptr<LiveSurface> create(LiveSurfaceDescription description)
+p	Allocates the whole buffer pool and returns the new surface, or null when the description is invalid.
+h	5	gui_forms::LiveSurface::create-2	create
+sig	static std::shared_ptr<LiveSurface> create(std::uint32_t width, std::uint32_t height)
+p	Makes a surface of that size in the host's pixel format.
+h	5	gui_forms::LiveSurface::try_acquire_write	try_acquire_write
+sig	LiveSurfaceWriteLease try_acquire_write(bool preserve_published_contents = false)
+p	Returns an exclusive write lease, or an empty one when every buffer is busy.
+p	Fill it, then publish it as the newest frame.
+h	5	gui_forms::LiveSurface::acquire_latest	acquire_latest
+sig	LiveSurfaceFrame acquire_latest() const
+p	The newest published frame, as an immutable read lease.
+extent	0	1260	1260	end
+ok	read
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["at","gui_forms::LiveSurface","LiveSurface","Controls › Drawing › LiveSurface"],["h","3","gui_forms::LiveSurface","LiveSurface"],["sig","LiveSurface final : public std::enable_shared_from_this<LiveSurface>"],["p","A thread-safe exchange that hands the newest frame from a pixel producer to the window."],["h","4","gui.forms.types.livesurface.properties","Properties"],["member","snapshot","snapshot : LiveSurfaceSnapshot, read-only"],["p","The surface's state in one snapshot."],["h","4","gui.forms.types.livesurface.methods","Methods"],["h","5","gui_forms::LiveSurface::create","create"],["sig","static std::shared_ptr<LiveSurface> create(LiveSurfaceDescription description)"],["p","Allocates the whole buffer pool and returns the new surface, or null when the description is invalid."],["h","5","gui_forms::LiveSurface::create-2","create"],["sig","static std::shared_ptr<LiveSurface> create(std::uint32_t width, std::uint32_t height)"],["p","Makes a surface of that size in the host's pixel format."],["h","5","gui_forms::LiveSurface::try_acquire_write","try_acquire_write"],["sig","LiveSurfaceWriteLease try_acquire_write(bool preserve_published_contents = false)"],["p","Returns an exclusive write lease, or an empty one when every buffer is busy."],["p","Fill it, then publish it as the newest frame."],["h","5","gui_forms::LiveSurface::acquire_latest","acquire_latest"],["sig","LiveSurfaceFrame acquire_latest() const"],["p","The newest published frame, as an immutable read lease."],["extent","0","1260","1260","end"],["ok","read"]]}
+@@call	reference_read	{"address":"gui.forms.stxc"}
+generation	1.0.9+abcdef012345
+at	gui.forms.stxc	STXC	STXC
+h	1	gui.forms.stxc	STXC
+p	This document states what GUI.Forms claims about memory safety and names the mechanism that enforces each claim.
+below	gui.forms.stxc.claims	Claims
+extent	0	139	139	end
+ok	read
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["at","gui.forms.stxc","STXC","STXC"],["h","1","gui.forms.stxc","STXC"],["p","This document states what GUI.Forms claims about memory safety and names the mechanism that enforces each claim."],["below","gui.forms.stxc.claims","Claims"],["extent","0","139","139","end"],["ok","read"]]}
+@@call	reference_read	{"address":"LiveSurfase"}
+generation	1.0.9+abcdef012345
+did-you-mean	gui_forms::LiveSurface
+error	no such address: LiveSurfase
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["did-you-mean","gui_forms::LiveSurface"],["error","no such address: LiveSurfase"]]}
+@@call	reference_read	{}
+generation	1.0.9+abcdef012345
+error	the argument address is required
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["error","the argument address is required"]]}
+@@call	reference_search	{"query":"LiveSurface"}
+generation	1.0.9+abcdef012345
+query	LiveSurface	scope everything
+group	name	exact name	1
+hit	gui_forms::LiveSurface	LiveSurface	Controls › Drawing › LiveSurface	LiveSurface	its name is gui_forms::LiveSurface
+group	title	words in a title or heading	2
+hit	gui.forms.guide.live-surfaces	Live surfaces and pacing	User guide › Live surfaces and pacing	Live surfaces and pacing	the phrase in the title
+hit	gui_forms::LiveSurface	LiveSurface	Controls › Drawing › LiveSurface	LiveSurface	the phrase in the title
+group	phrase	the phrase in text	9
+hit	gui.forms.guide.painting-and-damage.the-frame	The frame	User guide › Painting and damage › The frame	A live surface is drawn from its newest frame.	the phrase, in a note
+hit	gui.forms.guide.live-surfaces	Live surfaces and pacing	User guide › Live surfaces and pacing	A live surface carries pixels produced outside the retained tree: a video decoder, an emulator screen. Its producer publishes frames; the window prese…	the phrase, in a para
+hit	gui.forms.guide.live-surfaces	Live surfaces and pacing	User guide › Live surfaces and pacing	Use a LiveSurface through a DrawingSurface whose paint callback draws it.	the phrase, in a para
+hit	gui_forms::LiveSurface	LiveSurface	Controls › Drawing › LiveSurface	LiveSurface final : public std::enable_shared_from_this<LiveSurface>	the phrase, in a sig
+hit	gui.forms.types.livesurface.properties	Properties	Controls › Drawing › LiveSurface › Properties	snapshot : LiveSurfaceSnapshot, read-only	the phrase, in a member
+more	phrase	1.0.9+abcdef012345:5	4
+note	surface also read as surfaces
+searched	21 sections	name 1, title 2, phrase 9	complete
+ok	search
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["query","LiveSurface","scope everything"],["group","name","exact name","1"],["hit","gui_forms::LiveSurface","LiveSurface","Controls › Drawing › LiveSurface","LiveSurface","its name is gui_forms::LiveSurface"],["group","title","words in a title or heading","2"],["hit","gui.forms.guide.live-surfaces","Live surfaces and pacing","User guide › Live surfaces and pacing","Live surfaces and pacing","the phrase in the title"],["hit","gui_forms::LiveSurface","LiveSurface","Controls › Drawing › LiveSurface","LiveSurface","the phrase in the title"],["group","phrase","the phrase in text","9"],["hit","gui.forms.guide.painting-and-damage.the-frame","The frame","User guide › Painting and damage › The frame","A live surface is drawn from its newest frame.","the phrase, in a note"],["hit","gui.forms.guide.live-surfaces","Live surfaces and pacing","User guide › Live surfaces and pacing","A live surface carries pixels produced outside the retained tree: a video decoder, an emulator screen. Its producer publishes frames; the window prese…","the phrase, in a para"],["hit","gui.forms.guide.live-surfaces","Live surfaces and pacing","User guide › Live surfaces and pacing","Use a LiveSurface through a DrawingSurface whose paint callback draws it.","the phrase, in a para"],["hit","gui_forms::LiveSurface","LiveSurface","Controls › Drawing › LiveSurface","LiveSurface final : public std::enable_shared_from_this<LiveSurface>","the phrase, in a sig"],["hit","gui.forms.types.livesurface.properties","Properties","Controls › Drawing › LiveSurface › Properties","snapshot : LiveSurfaceSnapshot, read-only","the phrase, in a member"],["more","phrase","1.0.9+abcdef012345:5","4"],["note","surface also read as surfaces"],["searched","21 sections","name 1, title 2, phrase 9","complete"],["ok","search"]]}
+@@call	reference_search	{"query":"gui_forms::LiveSurface::try_acquire_write"}
+generation	1.0.9+abcdef012345
+query	gui_forms::LiveSurface::try_acquire_write	scope everything
+group	address	the address typed	1
+hit	gui_forms::LiveSurface::try_acquire_write	try_acquire_write	Controls › Drawing › LiveSurface › Methods › try_acquire_write	try_acquire_write	address
+searched	21 sections	address 1	complete
+ok	search
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["query","gui_forms::LiveSurface::try_acquire_write","scope everything"],["group","address","the address typed","1"],["hit","gui_forms::LiveSurface::try_acquire_write","try_acquire_write","Controls › Drawing › LiveSurface › Methods › try_acquire_write","try_acquire_write","address"],["searched","21 sections","address 1","complete"],["ok","search"]]}
+@@call	reference_search	{"query":"gui.forms.guide.painting-and-damage.the-frame"}
+generation	1.0.9+abcdef012345
+query	gui.forms.guide.painting-and-damage.the-frame	scope everything
+group	address	the address typed	1
+hit	gui.forms.guide.painting-and-damage.the-frame	The frame	User guide › Painting and damage › The frame	The frame	address
+searched	21 sections	address 1	complete
+ok	search
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["query","gui.forms.guide.painting-and-damage.the-frame","scope everything"],["group","address","the address typed","1"],["hit","gui.forms.guide.painting-and-damage.the-frame","The frame","User guide › Painting and damage › The frame","The frame","address"],["searched","21 sections","address 1","complete"],["ok","search"]]}
+@@call	reference_search	{"query":"LiveSurf"}
+generation	1.0.9+abcdef012345
+query	LiveSurf	scope everything
+group	name-begins	name begins with it	1
+hit	gui_forms::LiveSurface	LiveSurface	Controls › Drawing › LiveSurface	LiveSurface	name begins livesurf
+note	surf is not in the text
+searched	21 sections	name-begins 1	complete
+ok	search
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["query","LiveSurf","scope everything"],["group","name-begins","name begins with it","1"],["hit","gui_forms::LiveSurface","LiveSurface","Controls › Drawing › LiveSurface","LiveSurface","name begins livesurf"],["note","surf is not in the text"],["searched","21 sections","name-begins 1","complete"],["ok","search"]]}
+@@call	reference_search	{"query":"try_acquire"}
+generation	1.0.9+abcdef012345
+query	try_acquire	scope everything
+group	name-begins	name begins with it	1
+hit	gui_forms::LiveSurface::try_acquire_write	try_acquire_write	Controls › Drawing › LiveSurface › Methods › try_acquire_write	try_acquire_write	name begins try_acquire
+group	title	words in a title or heading	1
+hit	gui_forms::LiveSurface::try_acquire_write	try_acquire_write	Controls › Drawing › LiveSurface › Methods › try_acquire_write	try_acquire_write	the phrase in the title
+group	phrase	the phrase in text	1
+hit	gui_forms::LiveSurface::try_acquire_write	try_acquire_write	Controls › Drawing › LiveSurface › Methods › try_acquire_write	LiveSurfaceWriteLease try_acquire_write(bool preserve_published_contents = false)	the phrase, in a sig
+searched	21 sections	name-begins 1, title 1, phrase 1	complete
+ok	search
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["query","try_acquire","scope everything"],["group","name-begins","name begins with it","1"],["hit","gui_forms::LiveSurface::try_acquire_write","try_acquire_write","Controls › Drawing › LiveSurface › Methods › try_acquire_write","try_acquire_write","name begins try_acquire"],["group","title","words in a title or heading","1"],["hit","gui_forms::LiveSurface::try_acquire_write","try_acquire_write","Controls › Drawing › LiveSurface › Methods › try_acquire_write","try_acquire_write","the phrase in the title"],["group","phrase","the phrase in text","1"],["hit","gui_forms::LiveSurface::try_acquire_write","try_acquire_write","Controls › Drawing › LiveSurface › Methods › try_acquire_write","LiveSurfaceWriteLease try_acquire_write(bool preserve_published_contents = false)","the phrase, in a sig"],["searched","21 sections","name-begins 1, title 1, phrase 1","complete"],["ok","search"]]}
+@@call	reference_search	{"query":"LiveSurfase"}
+generation	1.0.9+abcdef012345
+query	LiveSurfase	scope everything
+group	name-near	name one letter away	1
+hit	gui_forms::LiveSurface	LiveSurface	Controls › Drawing › LiveSurface	LiveSurface	livesurfase → livesurface: one letter different
+group	title	words in a title or heading	1
+hit	gui_forms::LiveSurface	LiveSurface	Controls › Drawing › LiveSurface	LiveSurface	the phrase in the title (near spelling: surfase → surface)
+group	phrase	the phrase in text	9
+hit	gui.forms.guide.painting-and-damage.the-frame	The frame	User guide › Painting and damage › The frame	A live surface is drawn from its newest frame.	the phrase, in a note (near spelling: surfase → surface)
+hit	gui.forms.guide.live-surfaces	Live surfaces and pacing	User guide › Live surfaces and pacing	A live surface carries pixels produced outside the retained tree: a video decoder, an emulator screen. Its producer publishes frames; the window prese…	the phrase, in a para (near spelling: surfase → surface)
+hit	gui.forms.guide.live-surfaces	Live surfaces and pacing	User guide › Live surfaces and pacing	Use a LiveSurface through a DrawingSurface whose paint callback draws it.	the phrase, in a para (near spelling: surfase → surface)
+hit	gui_forms::LiveSurface	LiveSurface	Controls › Drawing › LiveSurface	LiveSurface final : public std::enable_shared_from_this<LiveSurface>	the phrase, in a sig (near spelling: surfase → surface)
+hit	gui.forms.types.livesurface.properties	Properties	Controls › Drawing › LiveSurface › Properties	snapshot : LiveSurfaceSnapshot, read-only	the phrase, in a member (near spelling: surfase → surface)
+more	phrase	1.0.9+abcdef012345:5	4
+note	surfase is not in the text; near: surface
+searched	21 sections	name-near 1, title 1, phrase 9	complete
+ok	search
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["query","LiveSurfase","scope everything"],["group","name-near","name one letter away","1"],["hit","gui_forms::LiveSurface","LiveSurface","Controls › Drawing › LiveSurface","LiveSurface","livesurfase → livesurface: one letter different"],["group","title","words in a title or heading","1"],["hit","gui_forms::LiveSurface","LiveSurface","Controls › Drawing › LiveSurface","LiveSurface","the phrase in the title (near spelling: surfase → surface)"],["group","phrase","the phrase in text","9"],["hit","gui.forms.guide.painting-and-damage.the-frame","The frame","User guide › Painting and damage › The frame","A live surface is drawn from its newest frame.","the phrase, in a note (near spelling: surfase → surface)"],["hit","gui.forms.guide.live-surfaces","Live surfaces and pacing","User guide › Live surfaces and pacing","A live surface carries pixels produced outside the retained tree: a video decoder, an emulator screen. Its producer publishes frames; the window prese…","the phrase, in a para (near spelling: surfase → surface)"],["hit","gui.forms.guide.live-surfaces","Live surfaces and pacing","User guide › Live surfaces and pacing","Use a LiveSurface through a DrawingSurface whose paint callback draws it.","the phrase, in a para (near spelling: surfase → surface)"],["hit","gui_forms::LiveSurface","LiveSurface","Controls › Drawing › LiveSurface","LiveSurface final : public std::enable_shared_from_this<LiveSurface>","the phrase, in a sig (near spelling: surfase → surface)"],["hit","gui.forms.types.livesurface.properties","Properties","Controls › Drawing › LiveSurface › Properties","snapshot : LiveSurfaceSnapshot, read-only","the phrase, in a member (near spelling: surfase → surface)"],["more","phrase","1.0.9+abcdef012345:5","4"],["note","surfase is not in the text; near: surface"],["searched","21 sections","name-near 1, title 1, phrase 9","complete"],["ok","search"]]}
+@@call	reference_search	{"query":"DrawingSurfcae"}
+generation	1.0.9+abcdef012345
+query	DrawingSurfcae	scope everything
+group	name-near	name one letter away	1
+hit	gui_forms::DrawingSurface	DrawingSurface	Controls › Drawing › DrawingSurface	DrawingSurface	drawingsurfcae → drawingsurface: two letters swapped
+group	title	words in a title or heading	1
+hit	gui_forms::DrawingSurface	DrawingSurface	Controls › Drawing › DrawingSurface	DrawingSurface	the phrase in the title (near spelling: surfcae → surface)
+group	phrase	the phrase in text	3
+hit	gui.forms.guide.live-surfaces	Live surfaces and pacing	User guide › Live surfaces and pacing	Use a LiveSurface through a DrawingSurface whose paint callback draws it.	the phrase, in a para (near spelling: surfcae → surface)
+hit	gui_forms::DrawingSurface	DrawingSurface	Controls › Drawing › DrawingSurface	DrawingSurface final : public Control	the phrase, in a sig (near spelling: surfcae → surface)
+hit	gui_forms::DrawingSurface	DrawingSurface	Controls › Drawing › DrawingSurface	A DrawingSurface as the stock specimen shows it.	the phrase, in a figure (near spelling: surfcae → surface)
+note	surfcae is not in the text; near: surface
+searched	21 sections	name-near 1, title 1, phrase 3	complete
+ok	search
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["query","DrawingSurfcae","scope everything"],["group","name-near","name one letter away","1"],["hit","gui_forms::DrawingSurface","DrawingSurface","Controls › Drawing › DrawingSurface","DrawingSurface","drawingsurfcae → drawingsurface: two letters swapped"],["group","title","words in a title or heading","1"],["hit","gui_forms::DrawingSurface","DrawingSurface","Controls › Drawing › DrawingSurface","DrawingSurface","the phrase in the title (near spelling: surfcae → surface)"],["group","phrase","the phrase in text","3"],["hit","gui.forms.guide.live-surfaces","Live surfaces and pacing","User guide › Live surfaces and pacing","Use a LiveSurface through a DrawingSurface whose paint callback draws it.","the phrase, in a para (near spelling: surfcae → surface)"],["hit","gui_forms::DrawingSurface","DrawingSurface","Controls › Drawing › DrawingSurface","DrawingSurface final : public Control","the phrase, in a sig (near spelling: surfcae → surface)"],["hit","gui_forms::DrawingSurface","DrawingSurface","Controls › Drawing › DrawingSurface","A DrawingSurface as the stock specimen shows it.","the phrase, in a figure (near spelling: surfcae → surface)"],["note","surfcae is not in the text; near: surface"],["searched","21 sections","name-near 1, title 1, phrase 3","complete"],["ok","search"]]}
+@@call	reference_search	{"query":"painting damage"}
+generation	1.0.9+abcdef012345
+query	painting damage	scope everything
+group	title	words in a title or heading	1
+hit	gui.forms.guide.painting-and-damage	Painting and damage	User guide › Painting and damage	Painting and damage	all words in the title
+note	damage also read as damages
+searched	21 sections	title 1	complete
+ok	search
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["query","painting damage","scope everything"],["group","title","words in a title or heading","1"],["hit","gui.forms.guide.painting-and-damage","Painting and damage","User guide › Painting and damage","Painting and damage","all words in the title"],["note","damage also read as damages"],["searched","21 sections","title 1","complete"],["ok","search"]]}
+@@call	reference_search	{"query":"live surface"}
+generation	1.0.9+abcdef012345
+query	live surface	scope everything
+group	name	exact name	1
+hit	gui_forms::LiveSurface	LiveSurface	Controls › Drawing › LiveSurface	LiveSurface	its name is gui_forms::LiveSurface
+group	name-begins	name begins with it	1
+hit	gui.forms.guide.live-surfaces	Live surfaces and pacing	User guide › Live surfaces and pacing	Live surfaces and pacing	name begins live surface
+group	title	words in a title or heading	2
+hit	gui.forms.guide.live-surfaces	Live surfaces and pacing	User guide › Live surfaces and pacing	Live surfaces and pacing	the phrase in the title
+hit	gui_forms::LiveSurface	LiveSurface	Controls › Drawing › LiveSurface	LiveSurface	the phrase in the title
+group	phrase	the phrase in text	9
+hit	gui.forms.guide.painting-and-damage.the-frame	The frame	User guide › Painting and damage › The frame	A live surface is drawn from its newest frame.	the phrase, in a note
+hit	gui.forms.guide.live-surfaces	Live surfaces and pacing	User guide › Live surfaces and pacing	A live surface carries pixels produced outside the retained tree: a video decoder, an emulator screen. Its producer publishes frames; the window prese…	the phrase, in a para
+hit	gui.forms.guide.live-surfaces	Live surfaces and pacing	User guide › Live surfaces and pacing	Use a LiveSurface through a DrawingSurface whose paint callback draws it.	the phrase, in a para
+hit	gui_forms::LiveSurface	LiveSurface	Controls › Drawing › LiveSurface	LiveSurface final : public std::enable_shared_from_this<LiveSurface>	the phrase, in a sig
+hit	gui.forms.types.livesurface.properties	Properties	Controls › Drawing › LiveSurface › Properties	snapshot : LiveSurfaceSnapshot, read-only	the phrase, in a member
+more	phrase	1.0.9+abcdef012345:5	4
+note	surface also read as surfaces
+searched	21 sections	name 1, name-begins 1, title 2, phrase 9	complete
+ok	search
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["query","live surface","scope everything"],["group","name","exact name","1"],["hit","gui_forms::LiveSurface","LiveSurface","Controls › Drawing › LiveSurface","LiveSurface","its name is gui_forms::LiveSurface"],["group","name-begins","name begins with it","1"],["hit","gui.forms.guide.live-surfaces","Live surfaces and pacing","User guide › Live surfaces and pacing","Live surfaces and pacing","name begins live surface"],["group","title","words in a title or heading","2"],["hit","gui.forms.guide.live-surfaces","Live surfaces and pacing","User guide › Live surfaces and pacing","Live surfaces and pacing","the phrase in the title"],["hit","gui_forms::LiveSurface","LiveSurface","Controls › Drawing › LiveSurface","LiveSurface","the phrase in the title"],["group","phrase","the phrase in text","9"],["hit","gui.forms.guide.painting-and-damage.the-frame","The frame","User guide › Painting and damage › The frame","A live surface is drawn from its newest frame.","the phrase, in a note"],["hit","gui.forms.guide.live-surfaces","Live surfaces and pacing","User guide › Live surfaces and pacing","A live surface carries pixels produced outside the retained tree: a video decoder, an emulator screen. Its producer publishes frames; the window prese…","the phrase, in a para"],["hit","gui.forms.guide.live-surfaces","Live surfaces and pacing","User guide › Live surfaces and pacing","Use a LiveSurface through a DrawingSurface whose paint callback draws it.","the phrase, in a para"],["hit","gui_forms::LiveSurface","LiveSurface","Controls › Drawing › LiveSurface","LiveSurface final : public std::enable_shared_from_this<LiveSurface>","the phrase, in a sig"],["hit","gui.forms.types.livesurface.properties","Properties","Controls › Drawing › LiveSurface › Properties","snapshot : LiveSurfaceSnapshot, read-only","the phrase, in a member"],["more","phrase","1.0.9+abcdef012345:5","4"],["note","surface also read as surfaces"],["searched","21 sections","name 1, name-begins 1, title 2, phrase 9","complete"],["ok","search"]]}
+@@call	reference_search	{"query":"frame present"}
+generation	1.0.9+abcdef012345
+query	frame present	scope everything
+group	paragraph	all words in one paragraph	2
+hit	gui.forms.guide.painting-and-damage.the-frame	The frame	User guide › Painting and damage › The frame	…ds a mark on its control and decides nothing. The frame turns the marks into pixels, and the host decides when to present them.	all words in one para
+hit	gui.forms.guide.live-surfaces	Live surfaces and pacing	User guide › Live surfaces and pacing	…coder, an emulator screen. Its producer publishes frames; the window presents the newest.	all words in one para
+note	frame also read as frames
+note	present also read as presents
+searched	21 sections	paragraph 2	complete
+ok	search
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["query","frame present","scope everything"],["group","paragraph","all words in one paragraph","2"],["hit","gui.forms.guide.painting-and-damage.the-frame","The frame","User guide › Painting and damage › The frame","…ds a mark on its control and decides nothing. The frame turns the marks into pixels, and the host decides when to present them.","all words in one para"],["hit","gui.forms.guide.live-surfaces","Live surfaces and pacing","User guide › Live surfaces and pacing","…coder, an emulator screen. Its producer publishes frames; the window presents the newest.","all words in one para"],["note","frame also read as frames"],["note","present also read as presents"],["searched","21 sections","paragraph 2","complete"],["ok","search"]]}
+@@call	reference_search	{"query":"lease frame"}
+generation	1.0.9+abcdef012345
+query	lease frame	scope everything
+group	paragraph	all words in one paragraph	1
+hit	gui_forms::LiveSurface::acquire_latest	acquire_latest	Controls › Drawing › LiveSurface › Methods › acquire_latest	The newest published frame, as an immutable read lease.	all words in one para
+group	section	all words in one section	1
+hit	gui_forms::LiveSurface::try_acquire_write	try_acquire_write	Controls › Drawing › LiveSurface › Methods › try_acquire_write	LiveSurfaceWriteLease try_acquire_write(bool preserve_published_contents = false)	all words in this section, apart
+note	frame also read as frames
+searched	21 sections	paragraph 1, section 1	complete
+ok	search
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["query","lease frame","scope everything"],["group","paragraph","all words in one paragraph","1"],["hit","gui_forms::LiveSurface::acquire_latest","acquire_latest","Controls › Drawing › LiveSurface › Methods › acquire_latest","The newest published frame, as an immutable read lease.","all words in one para"],["group","section","all words in one section","1"],["hit","gui_forms::LiveSurface::try_acquire_write","try_acquire_write","Controls › Drawing › LiveSurface › Methods › try_acquire_write","LiveSurfaceWriteLease try_acquire_write(bool preserve_published_contents = false)","all words in this section, apart"],["note","frame also read as frames"],["searched","21 sections","paragraph 1, section 1","complete"],["ok","search"]]}
+@@call	reference_search	{"query":"surfaces"}
+generation	1.0.9+abcdef012345
+query	surfaces	scope everything
+group	title	words in a title or heading	3
+hit	gui.forms.guide.live-surfaces	Live surfaces and pacing	User guide › Live surfaces and pacing	Live surfaces and pacing	all words in the title
+hit	gui_forms::DrawingSurface	DrawingSurface	Controls › Drawing › DrawingSurface	DrawingSurface	all words in the title
+hit	gui_forms::LiveSurface	LiveSurface	Controls › Drawing › LiveSurface	LiveSurface	all words in the title
+group	paragraph	all words in one paragraph	16
+hit	gui.forms.guide.painting-and-damage.the-frame	The frame	User guide › Painting and damage › The frame	A live surface is drawn from its newest frame.	all words in one note
+hit	gui.forms.guide.live-surfaces	Live surfaces and pacing	User guide › Live surfaces and pacing	A live surface carries pixels produced outside the retained tree: a video decoder, an emulator screen. Its producer publishes frames; the window prese…	all words in one para
+hit	gui.forms.guide.live-surfaces	Live surfaces and pacing	User guide › Live surfaces and pacing	Use a LiveSurface through a DrawingSurface whose paint callback draws it.	all words in one para
+hit	gui.forms.guide.live-surfaces.choose-a-pacing	Choose a pacing	User guide › Live surfaces and pacing › Choose a pacing	…lie most programs, and each of those decides, per surface and in its own words, how often its producer runs and when the window takes what it made, wh…	all words in one para
+hit	gui_forms::DrawingSurface	DrawingSurface	Controls › Drawing › DrawingSurface	DrawingSurface final : public Control	all words in one sig
+more	paragraph	1.0.9+abcdef012345:5	11
+note	surfaces also read as surface
+searched	21 sections	title 3, paragraph 16	complete
+ok	search
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["query","surfaces","scope everything"],["group","title","words in a title or heading","3"],["hit","gui.forms.guide.live-surfaces","Live surfaces and pacing","User guide › Live surfaces and pacing","Live surfaces and pacing","all words in the title"],["hit","gui_forms::DrawingSurface","DrawingSurface","Controls › Drawing › DrawingSurface","DrawingSurface","all words in the title"],["hit","gui_forms::LiveSurface","LiveSurface","Controls › Drawing › LiveSurface","LiveSurface","all words in the title"],["group","paragraph","all words in one paragraph","16"],["hit","gui.forms.guide.painting-and-damage.the-frame","The frame","User guide › Painting and damage › The frame","A live surface is drawn from its newest frame.","all words in one note"],["hit","gui.forms.guide.live-surfaces","Live surfaces and pacing","User guide › Live surfaces and pacing","A live surface carries pixels produced outside the retained tree: a video decoder, an emulator screen. Its producer publishes frames; the window prese…","all words in one para"],["hit","gui.forms.guide.live-surfaces","Live surfaces and pacing","User guide › Live surfaces and pacing","Use a LiveSurface through a DrawingSurface whose paint callback draws it.","all words in one para"],["hit","gui.forms.guide.live-surfaces.choose-a-pacing","Choose a pacing","User guide › Live surfaces and pacing › Choose a pacing","…lie most programs, and each of those decides, per surface and in its own words, how often its producer runs and when the window takes what it made, wh…","all words in one para"],["hit","gui_forms::DrawingSurface","DrawingSurface","Controls › Drawing › DrawingSurface","DrawingSurface final : public Control","all words in one sig"],["more","paragraph","1.0.9+abcdef012345:5","11"],["note","surfaces also read as surface"],["searched","21 sections","title 3, paragraph 16","complete"],["ok","search"]]}
+@@call	reference_search	{"query":"pacnig"}
+generation	1.0.9+abcdef012345
+query	pacnig	scope everything
+group	title	words in a title or heading	2
+hit	gui.forms.guide.live-surfaces	Live surfaces and pacing	User guide › Live surfaces and pacing	Live surfaces and pacing	all words in the title (near spelling: pacnig → pacing)
+hit	gui.forms.guide.live-surfaces.choose-a-pacing	Choose a pacing	User guide › Live surfaces and pacing › Choose a pacing	Choose a pacing	all words in the title (near spelling: pacnig → pacing)
+group	paragraph	all words in one paragraph	3
+hit	gui.forms.guide.painting-and-damage.the-frame	The frame	User guide › Painting and damage › The frame	…ndow draws what the frame collected; see Choose a pacing.	all words in one item (near spelling: pacnig → pacing)
+hit	gui.forms.guide.painting-and-damage.the-frame.presenting	Presenting	User guide › Painting and damage › The frame › Presenting	…e painted rectangles to the screen. Under display pacing it waits for the vertical blank.	all words in one para (near spelling: pacnig → pacing)
+hit	gui.forms.guide.live-surfaces.choose-a-pacing	Choose a pacing	User guide › Live surfaces and pacing › Choose a pacing	… when the window takes what it made, which is its pacing.	all words in one para (near spelling: pacnig → pacing)
+note	pacnig is not in the text; near: pacing
+searched	21 sections	title 2, paragraph 3	complete
+ok	search
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["query","pacnig","scope everything"],["group","title","words in a title or heading","2"],["hit","gui.forms.guide.live-surfaces","Live surfaces and pacing","User guide › Live surfaces and pacing","Live surfaces and pacing","all words in the title (near spelling: pacnig → pacing)"],["hit","gui.forms.guide.live-surfaces.choose-a-pacing","Choose a pacing","User guide › Live surfaces and pacing › Choose a pacing","Choose a pacing","all words in the title (near spelling: pacnig → pacing)"],["group","paragraph","all words in one paragraph","3"],["hit","gui.forms.guide.painting-and-damage.the-frame","The frame","User guide › Painting and damage › The frame","…ndow draws what the frame collected; see Choose a pacing.","all words in one item (near spelling: pacnig → pacing)"],["hit","gui.forms.guide.painting-and-damage.the-frame.presenting","Presenting","User guide › Painting and damage › The frame › Presenting","…e painted rectangles to the screen. Under display pacing it waits for the vertical blank.","all words in one para (near spelling: pacnig → pacing)"],["hit","gui.forms.guide.live-surfaces.choose-a-pacing","Choose a pacing","User guide › Live surfaces and pacing › Choose a pacing","… when the window takes what it made, which is its pacing.","all words in one para (near spelling: pacnig → pacing)"],["note","pacnig is not in the text; near: pacing"],["searched","21 sections","title 2, paragraph 3","complete"],["ok","search"]]}
+@@call	reference_search	{"query":"Invalidate"}
+generation	1.0.9+abcdef012345
+query	Invalidate	scope everything
+group	paragraph	all words in one paragraph	1
+hit	gui.forms.guide.painting-and-damage.for-windows-forms-developers	For Windows Forms developers	User guide › Painting and damage › For Windows Forms developers	Invalidate() | invalidate(Dirty::paint) marks paint	all words in one row
+group	phrasing	related by phrasing	1
+hit	gui.forms.guide.painting-and-damage.for-windows-forms-developers	For Windows Forms developers	User guide › Painting and damage › For Windows Forms developers	For Windows Forms developers	“Invalidate” is spoken of here (porting table, For Windows Forms developers)
+searched	21 sections	paragraph 1, phrasing 1	complete
+ok	search
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["query","Invalidate","scope everything"],["group","paragraph","all words in one paragraph","1"],["hit","gui.forms.guide.painting-and-damage.for-windows-forms-developers","For Windows Forms developers","User guide › Painting and damage › For Windows Forms developers","Invalidate() | invalidate(Dirty::paint) marks paint","all words in one row"],["group","phrasing","related by phrasing","1"],["hit","gui.forms.guide.painting-and-damage.for-windows-forms-developers","For Windows Forms developers","User guide › Painting and damage › For Windows Forms developers","For Windows Forms developers","“Invalidate” is spoken of here (porting table, For Windows Forms developers)"],["searched","21 sections","paragraph 1, phrasing 1","complete"],["ok","search"]]}
+@@call	reference_search	{"query":"OnPaint"}
+generation	1.0.9+abcdef012345
+query	OnPaint	scope everything
+group	phrase	the phrase in text	1
+hit	gui.forms.guide.painting-and-damage.for-windows-forms-developers	For Windows Forms developers	User guide › Painting and damage › For Windows Forms developers	OnPaint | a paint routine registered with the control	the phrase, in a row
+group	paragraph	all words in one paragraph	1
+hit	gui.forms.guide.painting-and-damage	Painting and damage	User guide › Painting and damage	GUI.Forms paints on the CPU in response to damage. A mutation becomes a damaged rectangle, and the frame paints it.	all words in one para
+group	section	all words in one section	1
+hit	gui.forms.guide.painting-and-damage.the-frame	The frame	User guide › Painting and damage › The frame	A write records a mark on its control and decides nothing. The frame turns the marks into pixels, and the host decides when to present them.	all words in this section, apart
+group	phrasing	related by phrasing	1
+hit	gui.forms.guide.painting-and-damage.for-windows-forms-developers	For Windows Forms developers	User guide › Painting and damage › For Windows Forms developers	For Windows Forms developers	“OnPaint” is spoken of here (porting table, For Windows Forms developers)
+note	paint also read as paints
+searched	21 sections	phrase 1, paragraph 1, section 1, phrasing 1	complete
+ok	search
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["query","OnPaint","scope everything"],["group","phrase","the phrase in text","1"],["hit","gui.forms.guide.painting-and-damage.for-windows-forms-developers","For Windows Forms developers","User guide › Painting and damage › For Windows Forms developers","OnPaint | a paint routine registered with the control","the phrase, in a row"],["group","paragraph","all words in one paragraph","1"],["hit","gui.forms.guide.painting-and-damage","Painting and damage","User guide › Painting and damage","GUI.Forms paints on the CPU in response to damage. A mutation becomes a damaged rectangle, and the frame paints it.","all words in one para"],["group","section","all words in one section","1"],["hit","gui.forms.guide.painting-and-damage.the-frame","The frame","User guide › Painting and damage › The frame","A write records a mark on its control and decides nothing. The frame turns the marks into pixels, and the host decides when to present them.","all words in this section, apart"],["group","phrasing","related by phrasing","1"],["hit","gui.forms.guide.painting-and-damage.for-windows-forms-developers","For Windows Forms developers","User guide › Painting and damage › For Windows Forms developers","For Windows Forms developers","“OnPaint” is spoken of here (porting table, For Windows Forms developers)"],["note","paint also read as paints"],["searched","21 sections","phrase 1, paragraph 1, section 1, phrasing 1","complete"],["ok","search"]]}
+@@call	reference_search	{"query":"surface","scope":"gui.forms.guide"}
+generation	1.0.9+abcdef012345
+query	surface	scope gui.forms.guide
+group	title	words in a title or heading	1
+hit	gui.forms.guide.live-surfaces	Live surfaces and pacing	User guide › Live surfaces and pacing	Live surfaces and pacing	all words in the title
+group	paragraph	all words in one paragraph	4
+hit	gui.forms.guide.painting-and-damage.the-frame	The frame	User guide › Painting and damage › The frame	A live surface is drawn from its newest frame.	all words in one note
+hit	gui.forms.guide.live-surfaces	Live surfaces and pacing	User guide › Live surfaces and pacing	A live surface carries pixels produced outside the retained tree: a video decoder, an emulator screen. Its producer publishes frames; the window prese…	all words in one para
+hit	gui.forms.guide.live-surfaces	Live surfaces and pacing	User guide › Live surfaces and pacing	Use a LiveSurface through a DrawingSurface whose paint callback draws it.	all words in one para
+hit	gui.forms.guide.live-surfaces.choose-a-pacing	Choose a pacing	User guide › Live surfaces and pacing › Choose a pacing	…lie most programs, and each of those decides, per surface and in its own words, how often its producer runs and when the window takes what it made, wh…	all words in one para
+note	surface also read as surfaces
+searched	7 sections	title 1, paragraph 4	complete
+ok	search
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["query","surface","scope gui.forms.guide"],["group","title","words in a title or heading","1"],["hit","gui.forms.guide.live-surfaces","Live surfaces and pacing","User guide › Live surfaces and pacing","Live surfaces and pacing","all words in the title"],["group","paragraph","all words in one paragraph","4"],["hit","gui.forms.guide.painting-and-damage.the-frame","The frame","User guide › Painting and damage › The frame","A live surface is drawn from its newest frame.","all words in one note"],["hit","gui.forms.guide.live-surfaces","Live surfaces and pacing","User guide › Live surfaces and pacing","A live surface carries pixels produced outside the retained tree: a video decoder, an emulator screen. Its producer publishes frames; the window prese…","all words in one para"],["hit","gui.forms.guide.live-surfaces","Live surfaces and pacing","User guide › Live surfaces and pacing","Use a LiveSurface through a DrawingSurface whose paint callback draws it.","all words in one para"],["hit","gui.forms.guide.live-surfaces.choose-a-pacing","Choose a pacing","User guide › Live surfaces and pacing › Choose a pacing","…lie most programs, and each of those decides, per surface and in its own words, how often its producer runs and when the window takes what it made, wh…","all words in one para"],["note","surface also read as surfaces"],["searched","7 sections","title 1, paragraph 4","complete"],["ok","search"]]}
+@@call	reference_search	{"query":"surface","scope":"gui.forms.nowhere"}
+generation	1.0.9+abcdef012345
+error	no such scope: gui.forms.nowhere
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["error","no such scope: gui.forms.nowhere"]]}
+@@call	reference_search	{"query":"surface","group":"paragraph","limit":2}
+generation	1.0.9+abcdef012345
+query	surface	scope everything
+group	paragraph	all words in one paragraph	16
+hit	gui.forms.guide.painting-and-damage.the-frame	The frame	User guide › Painting and damage › The frame	A live surface is drawn from its newest frame.	all words in one note
+hit	gui.forms.guide.live-surfaces	Live surfaces and pacing	User guide › Live surfaces and pacing	A live surface carries pixels produced outside the retained tree: a video decoder, an emulator screen. Its producer publishes frames; the window prese…	all words in one para
+more	paragraph	1.0.9+abcdef012345:2	14
+note	surface also read as surfaces
+searched	21 sections	title 3, paragraph 16	complete
+ok	search
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["query","surface","scope everything"],["group","paragraph","all words in one paragraph","16"],["hit","gui.forms.guide.painting-and-damage.the-frame","The frame","User guide › Painting and damage › The frame","A live surface is drawn from its newest frame.","all words in one note"],["hit","gui.forms.guide.live-surfaces","Live surfaces and pacing","User guide › Live surfaces and pacing","A live surface carries pixels produced outside the retained tree: a video decoder, an emulator screen. Its producer publishes frames; the window prese…","all words in one para"],["more","paragraph","1.0.9+abcdef012345:2","14"],["note","surface also read as surfaces"],["searched","21 sections","title 3, paragraph 16","complete"],["ok","search"]]}
+@@call	reference_search	{"query":"surface","group":"paragraph","limit":2,"cursor":"1.0.9+abcdef012345:2"}
+generation	1.0.9+abcdef012345
+query	surface	scope everything
+group	paragraph	all words in one paragraph	16
+hit	gui.forms.guide.live-surfaces	Live surfaces and pacing	User guide › Live surfaces and pacing	Use a LiveSurface through a DrawingSurface whose paint callback draws it.	all words in one para
+hit	gui.forms.guide.live-surfaces.choose-a-pacing	Choose a pacing	User guide › Live surfaces and pacing › Choose a pacing	…lie most programs, and each of those decides, per surface and in its own words, how often its producer runs and when the window takes what it made, wh…	all words in one para
+more	paragraph	1.0.9+abcdef012345:4	12
+note	surface also read as surfaces
+searched	21 sections	title 3, paragraph 16	complete
+ok	search
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["query","surface","scope everything"],["group","paragraph","all words in one paragraph","16"],["hit","gui.forms.guide.live-surfaces","Live surfaces and pacing","User guide › Live surfaces and pacing","Use a LiveSurface through a DrawingSurface whose paint callback draws it.","all words in one para"],["hit","gui.forms.guide.live-surfaces.choose-a-pacing","Choose a pacing","User guide › Live surfaces and pacing › Choose a pacing","…lie most programs, and each of those decides, per surface and in its own words, how often its producer runs and when the window takes what it made, wh…","all words in one para"],["more","paragraph","1.0.9+abcdef012345:4","12"],["note","surface also read as surfaces"],["searched","21 sections","title 3, paragraph 16","complete"],["ok","search"]]}
+@@call	reference_search	{"query":"surface","group":"paragraph","cursor":"0.0.0+000000000000:2"}
+generation	1.0.9+abcdef012345
+error	that cursor belongs to other content; search again
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["error","that cursor belongs to other content; search again"]]}
+@@call	reference_search	{"query":"surface","group":"nonsense"}
+generation	1.0.9+abcdef012345
+error	no such group: nonsense
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["error","no such group: nonsense"]]}
+@@call	reference_search	{"query":"zzzz qqqq"}
+generation	1.0.9+abcdef012345
+query	zzzz qqqq	scope everything
+note	zzzz is not in the text
+note	qqqq is not in the text
+searched	21 sections	nothing found	complete
+ok	search
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["query","zzzz qqqq","scope everything"],["note","zzzz is not in the text"],["note","qqqq is not in the text"],["searched","21 sections","nothing found","complete"],["ok","search"]]}
+@@call	reference_search	{"query":"  "}
+generation	1.0.9+abcdef012345
+error	nothing to search for
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["error","nothing to search for"]]}
+@@call	reference_symbol	{"name":"LiveSurface"}
+generation	1.0.9+abcdef012345
+symbol	gui_forms::LiveSurface	class	gui_forms::LiveSurface	Controls › Drawing › LiveSurface
+sig	LiveSurface final : public std::enable_shared_from_this<LiveSurface>
+p	A thread-safe exchange that hands the newest frame from a pixel producer to the window.
+members	2	Properties, Methods
+ok	symbol
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["symbol","gui_forms::LiveSurface","class","gui_forms::LiveSurface","Controls › Drawing › LiveSurface"],["sig","LiveSurface final : public std::enable_shared_from_this<LiveSurface>"],["p","A thread-safe exchange that hands the newest frame from a pixel producer to the window."],["members","2","Properties, Methods"],["ok","symbol"]]}
+@@call	reference_symbol	{"name":"gui_forms::LiveSurface::create"}
+generation	1.0.9+abcdef012345
+symbol	gui_forms::LiveSurface::create	function	gui_forms::LiveSurface::create	Controls › Drawing › LiveSurface › Methods › create
+sig	static std::shared_ptr<LiveSurface> create(LiveSurfaceDescription description)
+p	Allocates the whole buffer pool and returns the new surface, or null when the description is invalid.
+symbol	gui_forms::LiveSurface::create	function	gui_forms::LiveSurface::create-2	Controls › Drawing › LiveSurface › Methods › create
+sig	static std::shared_ptr<LiveSurface> create(std::uint32_t width, std::uint32_t height)
+p	Makes a surface of that size in the host's pixel format.
+ok	symbol
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["symbol","gui_forms::LiveSurface::create","function","gui_forms::LiveSurface::create","Controls › Drawing › LiveSurface › Methods › create"],["sig","static std::shared_ptr<LiveSurface> create(LiveSurfaceDescription description)"],["p","Allocates the whole buffer pool and returns the new surface, or null when the description is invalid."],["symbol","gui_forms::LiveSurface::create","function","gui_forms::LiveSurface::create-2","Controls › Drawing › LiveSurface › Methods › create"],["sig","static std::shared_ptr<LiveSurface> create(std::uint32_t width, std::uint32_t height)"],["p","Makes a surface of that size in the host's pixel format."],["ok","symbol"]]}
+@@call	reference_symbol	{"name":"create"}
+generation	1.0.9+abcdef012345
+symbol	gui_forms::LiveSurface::create	function	gui_forms::LiveSurface::create	Controls › Drawing › LiveSurface › Methods › create
+sig	static std::shared_ptr<LiveSurface> create(LiveSurfaceDescription description)
+p	Allocates the whole buffer pool and returns the new surface, or null when the description is invalid.
+symbol	gui_forms::LiveSurface::create	function	gui_forms::LiveSurface::create-2	Controls › Drawing › LiveSurface › Methods › create
+sig	static std::shared_ptr<LiveSurface> create(std::uint32_t width, std::uint32_t height)
+p	Makes a surface of that size in the host's pixel format.
+ok	symbol
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["symbol","gui_forms::LiveSurface::create","function","gui_forms::LiveSurface::create","Controls › Drawing › LiveSurface › Methods › create"],["sig","static std::shared_ptr<LiveSurface> create(LiveSurfaceDescription description)"],["p","Allocates the whole buffer pool and returns the new surface, or null when the description is invalid."],["symbol","gui_forms::LiveSurface::create","function","gui_forms::LiveSurface::create-2","Controls › Drawing › LiveSurface › Methods › create"],["sig","static std::shared_ptr<LiveSurface> create(std::uint32_t width, std::uint32_t height)"],["p","Makes a surface of that size in the host's pixel format."],["ok","symbol"]]}
+@@call	reference_symbol	{"name":"LiveSurfase"}
+generation	1.0.9+abcdef012345
+did-you-mean	gui_forms::LiveSurface
+error	no symbol named LiveSurfase
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["did-you-mean","gui_forms::LiveSurface"],["error","no symbol named LiveSurfase"]]}
+@@call	reference_symbol	{"name":"try_acquire_write"}
+generation	1.0.9+abcdef012345
+symbol	gui_forms::LiveSurface::try_acquire_write	function	gui_forms::LiveSurface::try_acquire_write	Controls › Drawing › LiveSurface › Methods › try_acquire_write
+sig	LiveSurfaceWriteLease try_acquire_write(bool preserve_published_contents = false)
+p	Returns an exclusive write lease, or an empty one when every buffer is busy.
+p	Fill it, then publish it as the newest frame.
+ok	symbol
+@@json	{"rows":[["generation","1.0.9+abcdef012345"],["symbol","gui_forms::LiveSurface::try_acquire_write","function","gui_forms::LiveSurface::try_acquire_write","Controls › Drawing › LiveSurface › Methods › try_acquire_write"],["sig","LiveSurfaceWriteLease try_acquire_write(bool preserve_published_contents = false)"],["p","Returns an exclusive write lease, or an empty one when every buffer is busy."],["p","Fill it, then publish it as the newest frame."],["ok","symbol"]]}
