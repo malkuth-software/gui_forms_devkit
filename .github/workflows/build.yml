@@ -138,11 +138,13 @@ jobs:
       # release notes and the STXC proof, with the files their numbers and
       # includes are read from). The SDK does not install them yet, so they
       # come from the public repository at the resolved revision, a sparse
-      # checkout under .sdk/; once the SDK ships share/GUIForms/docs/api this
-      # step skips itself and the pack is made from the SDK alone (the API
-      # pages only).
+      # checkout under .sdk/. The SDK ships the API reference
+      # (share/GUIForms/docs/api) but not the books, so the step asks for the
+      # books themselves: it skips itself only once the SDK ships
+      # share/GUIForms/docs/user, and the pack is then made from the SDK
+      # alone.
       - name: Check out GUI.Forms' reference docs at the resolved revision
-        if: hashFiles('.sdk/gui-forms-sdk/share/GUIForms/docs/api/**') == ''
+        if: hashFiles('.sdk/gui-forms-sdk/share/GUIForms/docs/user/**') == ''
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: malkuth-software/gui_forms
