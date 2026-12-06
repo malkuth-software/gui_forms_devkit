@@ -72,3 +72,5 @@ parameter meniscus number minimum=0 maximum=8 default=2
 parameter bands number minimum=0 maximum=8 default=3
 parameter shade number minimum=0 maximum=0.6 default=0.18
 parameter tint colour default=#7fb0dcff
+effect trip-beacon parent=pump-symbol version=1 rate=20
+published-value mix-temperature

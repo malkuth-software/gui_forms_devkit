@@ -574,9 +574,13 @@ void ProcessTank::on_paint(gf::Painter &painter, gf::Rect local_damage) {
         liquid.states = declared.liquid.drawn_state_set();
         liquid.corner_radius.set(0.0);
         liquid.key.set(gf::PartKey{"liquid", {}, {}});
-        // The liquid's colour as the theme resolves --liquid-colour (moving
-        // while a transition drives it), for the liquid-surface primitive a
-        // sheet selects; a part drawn without a primitive ignores it.
+        // The liquid's colour as the theme resolves --liquid-colour, for the
+        // liquid-surface primitive a sheet selects; a part drawn without a
+        // primitive ignores it. Read through the published-states form of
+        // part_value: only that form answers the value a transition moves
+        // (the form taking states answers the resolved value), and the
+        // read is where a move starts. Under forced high contrast it
+        // already answers the palette's colour, so it is passed on as it is.
         gf::PartGeneratorInputs inputs{};
         inputs.colour.set(style_colour(*this, "liquid", "--liquid-colour", initial_liquid));
         inputs.shareable = true;
