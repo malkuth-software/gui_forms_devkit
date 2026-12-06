@@ -96,7 +96,10 @@ opens the other interfaces, each in its own window:
 
 - **Exhibits**, light programs with real behaviour: `operator-station` (a
   simulated batch-blending line: plant mimic, a tripped pump, valves, trend
-  and alarms), `signal-analyser` (a four-channel oscilloscope over synthetic
+  and alarms), `plant-equipment` (the same plant's tanks, pumps and valves
+  as the program's own control types, themed by two packages it ships, a
+  daylight and a night control room, with a pane showing each part's rules
+  and resolved look), `signal-analyser` (a four-channel oscilloscope over synthetic
   signals with trigger, time cursors, spectrum and measurements),
   `claim-form` (a motor claim's intake with masked input, date pickers, an
   item grid and validation) and `node-graph` (a procedural dataflow on
