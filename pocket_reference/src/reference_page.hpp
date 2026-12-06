@@ -2,8 +2,11 @@
 #pragma once
 // ReferencePage: one reference page, read only, on paper. It lays out the
 // blocks of a Page (reference_document.hpp): headings with rules, wrapped
-// text with code spans and links, signatures and code blocks coloured by
-// stxlib::syntax, tables, figures and cards, and marks the matches of a find.
+// text with code spans and links, list items at their level, notes with
+// their kind, signatures and code blocks coloured by stxlib::syntax, tables,
+// figures (a control's specimen, or a framed placeholder holding an image's
+// caption and file name: the book's images are SVG, which the toolkit does
+// not draw yet) and cards, and marks the matches of a find.
 // The reader can select its text and copy it.
 //
 // Everything it paints is a named part of its own anatomy (control id
@@ -25,6 +28,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <span>
 #include <string>
@@ -303,6 +307,10 @@ class ReferencePage final : public gui_forms::ScrollableControl {
     std::shared_ptr<gui_forms::ImageList> figure_images_;
     Page page_;
     std::vector<Piece> pieces_;
+    // Text the layout adds to the page's own (a bullet, a note's label, an
+    // image's file name), which pieces view: a deque, so adding one keeps
+    // the others in place. Cleared with pieces_ at each relayout.
+    std::deque<std::vector<Run>> decorations_;
     std::vector<Box> boxes_;
     std::vector<CellBounds> cells_;
     // Kept across relayouts of one page; set_page clears them.

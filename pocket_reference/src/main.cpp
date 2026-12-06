@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Pocket Reference: GUI.Forms' API reference, read from a pack, and the
+// Pocket Reference: the book of GUI.Forms, read from a pack, and the
 // exhibits, mockups and showcase views its Mockups menu opens.
 //
 //   PocketReference [--pack <file>] [--page <id>]
@@ -11,7 +11,10 @@
 //                   [--hover <target>] [--search <query>]
 //                   [--back-state <state>]
 //
-// The reference is the default window. --interface opens another interface
+// The reference is the default window; with it come the book's agent tools
+// (reference_outline, reference_read, reference_search, reference_symbol;
+// src/reference_tools.hpp) on the library's MCP doors. --interface opens
+// another interface
 // of the catalogue (src/interfaces/interface_catalogue.hpp) as the main
 // window instead; --list-interfaces prints the catalogue as JSON and exits;
 // --screenshots draws every interface off screen at its default size into
@@ -33,6 +36,7 @@
 #include "pocket_reference_theme.hpp"  // generated from themes/pocket_reference
 #include "reference_browser.hpp"
 #include "reference_page.hpp"
+#include "reference_tools.hpp"
 
 #include <gui_forms/capture/offscreen_raster/offscreen_raster.hpp>
 #include <gui_forms/capture/specimen_states/specimen_states.hpp>
@@ -243,8 +247,10 @@ int capture(pocket_reference::ReferenceWindow &window, const Options &options) {
 }
 
 // --screenshots: every interface at its default size into <dir>/<id>.png;
-// the reference from `book` when it opened, skipped (and said) otherwise.
-int capture_interfaces(gf::Application &application, std::optional<pocket_reference::Book> &book,
+// the reference from `content` when its pack opened, skipped (and said)
+// otherwise.
+int capture_interfaces(gf::Application &application,
+                       const std::shared_ptr<const pocket_reference::ReferenceContent> &content,
                        const Options &options) {
     std::filesystem::create_directories(options.screenshots);
     for (const pocket_reference::InterfaceSpec &spec : pocket_reference::interfaces()) {
@@ -254,15 +260,14 @@ int capture_interfaces(gf::Application &application, std::optional<pocket_refere
             capture_window(*window, spec.size, options.scale, path);
             continue;
         }
-        if (!book.has_value()) {
+        if (content == nullptr) {
             std::cerr << "Pocket Reference: " << spec.id << " skipped: no pack at " << options.pack.string() << '\n';
             continue;
         }
         std::unique_ptr<pocket_reference::ReferenceWindow> window =
             std::make_unique<pocket_reference::ReferenceWindow>(application);
         std::unique_ptr<pocket_reference::ReferenceBrowser> browser =
-            std::make_unique<pocket_reference::ReferenceBrowser>(std::move(*book), *window);
-        book.reset();
+            std::make_unique<pocket_reference::ReferenceBrowser>(content, *window);
         (*browser).attach(options.page);
         capture_window(*window, spec.size, options.scale, path);
         browser.reset();
@@ -290,17 +295,18 @@ int main(int argc, char **argv) {
         const pocket_reference::InterfaceSpec *chosen =
             options.interface_id.empty() ? nullptr : pocket_reference::find_interface(options.interface_id);
         const bool reference_main = chosen == nullptr || (*chosen).make == nullptr;
-        // The pack: needed for the reference; for --screenshots, the
-        // reference is skipped without it.
-        std::optional<pocket_reference::Book> book;
+        // The pack, and the index built from it when it is opened: needed
+        // for the reference; for --screenshots, the reference is skipped
+        // without it.
+        std::shared_ptr<const pocket_reference::ReferenceContent> content;
         if (!options.screenshots.empty()) {
             try {
-                book.emplace(pocket_reference::Book::open(options.pack));
+                content = pocket_reference::make_reference_content(pocket_reference::Book::open(options.pack));
             } catch (const std::exception &e) {
                 std::cerr << "Pocket Reference: " << e.what() << '\n';
             }
         } else if (reference_main) {
-            book.emplace(pocket_reference::Book::open(options.pack));
+            content = pocket_reference::make_reference_content(pocket_reference::Book::open(options.pack));
         }
         // The application first: its theme is the windows-professional base
         // with Pocket Reference's package, which may name the page's parts.
@@ -322,7 +328,7 @@ int main(int argc, char **argv) {
             // and its destructor takes its MCP tools back.
             pocket_reference::InterfaceLauncher launcher{std::string(main_window_id)};
             if (!options.screenshots.empty()) {
-                exit_code = capture_interfaces(application, book, options);
+                exit_code = capture_interfaces(application, content, options);
             } else if (!reference_main) {
                 gf::ApplicationWindow entry{};
                 entry.stable_id = std::string(main_window_id);
@@ -338,8 +344,8 @@ int main(int argc, char **argv) {
                 std::unique_ptr<pocket_reference::ReferenceWindow> window =
                     std::make_unique<pocket_reference::ReferenceWindow>(application);
                 std::unique_ptr<pocket_reference::ReferenceBrowser> browser =
-                    std::make_unique<pocket_reference::ReferenceBrowser>(std::move(*book), *window);
-                book.reset();
+                    std::make_unique<pocket_reference::ReferenceBrowser>(content, *window);
+                content.reset();
                 (*browser).set_launcher(&launcher);
                 (*browser).attach(options.page);
                 if (!options.search.empty())

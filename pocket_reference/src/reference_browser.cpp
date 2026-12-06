@@ -5,6 +5,7 @@
 #include "interfaces/interface_launcher.hpp"
 #include "reference_icons.hpp"
 
+#include <gui_forms/controls/text_box.hpp>
 #include <gui_forms/controls/text_box_base.hpp>
 #include <gui_forms/event/event/event.hpp>
 
@@ -40,10 +41,34 @@ bool contains_folded(std::string_view text, std::string_view needle) {
 }
 
 constexpr std::string_view search_prefix = "search:";
+constexpr std::string_view names_prefix = "names:";
+// The most hits a group shows on the results page; the page says how many
+// more there are. Keeps one page's layout bounded whatever the words.
+constexpr std::size_t hits_shown = 50U;
+// The fewest letters before the names show as the reader types.
+constexpr std::size_t names_after = 2U;
+
+Run plain_run(std::string text) {
+    Run run{};
+    run.text = std::move(text);
+    return run;
+}
+
+Run italic_run(std::string text) {
+    Run run = plain_run(std::move(text));
+    run.italic = true;
+    return run;
+}
+
+bool outside_the_book(std::string_view target) noexcept {
+    return target.starts_with("http://") || target.starts_with("https://") || target.starts_with("mailto:") ||
+           target.starts_with("docs:");
+}
 
 } // namespace
 
-ReferenceBrowser::ReferenceBrowser(Book book, ReferenceWindow &window) : book_(std::move(book)), window_(window) {}
+ReferenceBrowser::ReferenceBrowser(std::shared_ptr<const ReferenceContent> content, ReferenceWindow &window)
+    : content_(std::move(content)), tools_(content_), window_(window) {}
 
 std::shared_ptr<gf::Command> ReferenceBrowser::command(std::string id, std::string label, std::string shortcut) {
     std::shared_ptr<gf::Command> made = std::make_shared<gf::Command>(std::move(id), std::move(label));
@@ -79,7 +104,11 @@ void ReferenceBrowser::attach(std::string_view start) {
     gf::on((*(*contents_).contents_tree).selection_changed(), *this, &ReferenceBrowser::on_tree_selection);
     gf::on((*(*contents_).contents_filter).text_changed(), *this, &ReferenceBrowser::on_filter);
     gf::on((*window_.reference_address).segment_activated(), *this, &ReferenceBrowser::on_crumb);
-    gf::on((*window_.reference_search).search_requested(), *this, &ReferenceBrowser::on_search);
+    gf::on((*window_.reference_search).text_changed(), *this, &ReferenceBrowser::on_search_text);
+    gf::on((*window_.reference_search).cleared(), *this, &ReferenceBrowser::on_search_cleared);
+    // Enter: the editor's commit (the field's own search_requested also
+    // comes when typing pauses, which shows the names, not the results).
+    gf::on((*(*window_.reference_search).editor()).committed(), *this, &ReferenceBrowser::on_search_entered);
     gf::on((*window_.reference_address).edit_committed(), *this, &ReferenceBrowser::on_address);
     gf::on((*(*page_pane_).page_find_text).text_changed(), *this, &ReferenceBrowser::on_find_text);
     gf::on((*(*page_pane_).page_match_case).checked_changed(), *this, &ReferenceBrowser::on_match_case);
@@ -188,8 +217,9 @@ void ReferenceBrowser::build_status() {
     gf::ToolStripItemSpec pack{};
     pack.stable_id = "status.pack";
     pack.kind = gf::ToolStripItemKind::label;
-    pack.text = "GUI.Forms " + book_.version() + " · " + book_.commit() + " · " +
-                std::to_string(book_.page_count()) + " pages";
+    pack.text = "GUI.Forms " + (*content_).book.version() + " · " + (*content_).book.commit() + " · " +
+                std::to_string((*content_).book.page_count()) + " pages · " +
+                std::to_string((*content_).index.section_count()) + " addresses";
     items.push_back(std::move(pack));
     (*window_.reference_status).set_items(std::move(items));
 }
@@ -197,7 +227,7 @@ void ReferenceBrowser::build_status() {
 void ReferenceBrowser::load_images() {
     tree_images_ = std::make_shared<gf::ImageList>(window_, gf::Size{16.0, 16.0});
     figure_images_ = std::make_shared<gf::ImageList>(window_, gf::Size{16.0, 16.0});
-    (*page_view_).set_figures(&book_, figure_images_);
+    (*page_view_).set_figures(&(*content_).book, figure_images_);
     static_cast<void>((*tree_images_).add_png("root", bytes_of(icons::root_png), 2.0));
     static_cast<void>((*tree_images_).add_png("book", bytes_of(icons::book_png), 2.0));
     static_cast<void>((*tree_images_).add_png("control", bytes_of(icons::control_png), 2.0));
@@ -221,7 +251,7 @@ void ReferenceBrowser::load_images() {
 }
 
 void ReferenceBrowser::fill_tree() {
-    const std::vector<ContentsRow> &rows = book_.contents();
+    const std::vector<ContentsRow> &rows = (*content_).book.contents();
     std::vector<bool> shown(rows.size(), filter_.empty());
     if (!filter_.empty()) {
         // A matching row shows, with every row above it on its path.
@@ -238,7 +268,6 @@ void ReferenceBrowser::fill_tree() {
         }
     }
     std::vector<gf::TreeViewItem> items;
-    row_pages_.clear();
     for (std::size_t index = 0U; index < rows.size(); ++index) {
         if (!shown[index])
             continue;
@@ -254,13 +283,12 @@ void ReferenceBrowser::fill_tree() {
         item.expanded = expandable && (!filter_.empty() || rows[index].depth == 0U || rows[index].id == "group/controls");
         item.image_key = rows[index].icon;
         items.push_back(std::move(item));
-        row_pages_.push_back(rows[index].id);
     }
     (*(*contents_).contents_tree).set_items(std::move(items));
 }
 
 void ReferenceBrowser::select_in_tree(std::string_view page_id) {
-    const std::vector<ContentsRow> &rows = book_.contents();
+    const std::vector<ContentsRow> &rows = (*content_).book.contents();
     for (std::size_t index = 0U; index < rows.size(); ++index) {
         if (rows[index].id != page_id)
             continue;
@@ -287,48 +315,127 @@ void ReferenceBrowser::select_in_tree(std::string_view page_id) {
     selecting_ = false;
 }
 
-Page ReferenceBrowser::search_page(std::string_view query) const {
-    const std::vector<SearchHit> hits = book_.search(query, 200U);
+Page ReferenceBrowser::search_page(std::string_view query, bool names_only) const {
+    const ReferenceIndex &index = (*content_).index;
+    SearchRequest request{};
+    request.query = std::string(query);
+    request.names_only = names_only;
+    const SearchOutcome outcome = index.find(request);
     Page page{};
-    page.id = std::string(search_prefix) + std::string(query);
-    page.title = "Search: " + std::string(query);
-    page.crumbs.push_back(Crumb{"home", "GUI.Forms " + book_.version()});
-    page.crumbs.push_back(Crumb{page.id, "Search: " + std::string(query)});
+    page.id = std::string(names_only ? names_prefix : search_prefix) + std::string(query);
+    page.title = (names_only ? "Names: " : "Search: ") + std::string(query);
+    page.crumbs.push_back(Crumb{"home", "GUI.Forms " + (*content_).book.version()});
+    page.crumbs.push_back(Crumb{page.id, page.title});
     Block heading{};
     heading.kind = BlockKind::heading1;
-    heading.runs.push_back(Run{"Search results", false, false, false, no_link});
+    heading.runs.push_back(plain_run(names_only ? "Names" : "Search results"));
     page.blocks.push_back(std::move(heading));
+    const SearchRefusal *refusal = outcome.refusal();
+    if (refusal != nullptr) {
+        Block said{};
+        said.kind = BlockKind::paragraph;
+        said.runs.push_back(plain_run((*refusal).message + "."));
+        page.blocks.push_back(std::move(said));
+        return page;
+    }
+    const SearchFound &found = *outcome.found_result();
+    std::size_t total = 0U;
+    std::string counts;
+    for (std::size_t g = 0U; g < search_group_count; ++g) {
+        const std::size_t count = found.groups[g].size();
+        total += count;
+        if (count == 0U)
+            continue;
+        if (!counts.empty())
+            counts += ", ";
+        counts += std::string(search_group_label(static_cast<SearchGroup>(g))) + " " + std::to_string(count);
+    }
     Block summary{};
     summary.kind = BlockKind::paragraph;
-    summary.runs.push_back(Run{std::to_string(hits.size()) + (hits.size() == 1U ? " page holds " : " pages hold "),
-                               false, false, false, no_link});
-    summary.runs.push_back(Run{std::string(query), true, false, false, no_link});
-    summary.runs.push_back(Run{hits.empty() ? "." : "; pages whose title holds it come first.", false, false, false,
-                               no_link});
+    summary.runs.push_back(plain_run("Searched " + std::to_string(found.last - found.first + 1U) + " sections for "));
+    Run typed = plain_run(found.query);
+    typed.code = true;
+    summary.runs.push_back(std::move(typed));
+    summary.runs.push_back(plain_run(total == 0U ? ": nothing found; the search is complete."
+                                                 : ": " + counts + "; the search is complete."));
     page.blocks.push_back(std::move(summary));
-    for (const SearchHit &hit : hits) {
-        Block card{};
-        card.kind = BlockKind::card;
-        card.target = hit.id;
-        page.links.push_back(hit.id);
-        card.runs.push_back(Run{hit.title, false, true, false, page.links.size() - 1U});
-        std::vector<Run> purpose;
-        purpose.push_back(Run{std::to_string(hit.count) + (hit.count == 1U ? " match" : " matches"), false, false,
-                              false, no_link});
-        card.cells.push_back(std::move(purpose));
-        page.blocks.push_back(std::move(card));
+    for (const std::string &note : found.notes) {
+        Block noted{};
+        noted.kind = BlockKind::note;
+        noted.target = "note";
+        noted.runs.push_back(plain_run(note));
+        page.blocks.push_back(std::move(noted));
+    }
+    for (std::size_t g = 0U; g < search_group_count; ++g) {
+        const std::vector<SearchHit> &hits = found.groups[g];
+        if (hits.empty())
+            continue;
+        const SearchGroup group = static_cast<SearchGroup>(g);
+        Block label{};
+        label.kind = BlockKind::heading2;
+        label.anchor = std::string(search_group_id(group));
+        label.runs.push_back(plain_run(std::string(search_group_label(group)) + " (" + std::to_string(hits.size()) +
+                                       ")"));
+        page.blocks.push_back(std::move(label));
+        for (std::size_t k = 0U; k < hits.size() && k < hits_shown; ++k) {
+            const SearchHit &hit = hits[k];
+            const Place place = index.place(hit.section);
+            const std::string target = place.anchor.empty() ? place.page : place.page + "#" + place.anchor;
+            // The hit's title, a link to its place; its place in the book.
+            Block term{};
+            term.kind = BlockKind::term;
+            page.links.push_back(target);
+            Run title = plain_run(index.title(hit.section));
+            title.bold = true;
+            title.link = page.links.size() - 1U;
+            term.runs.push_back(std::move(title));
+            term.runs.push_back(plain_run("  "));
+            term.runs.push_back(italic_run(index.crumb(hit.section)));
+            page.blocks.push_back(std::move(term));
+            if (!names_only) {
+                Block snippet{};
+                snippet.kind = BlockKind::definition;
+                snippet.runs.push_back(plain_run(index.snippet(hit)));
+                page.blocks.push_back(std::move(snippet));
+            }
+            Block why{};
+            why.kind = BlockKind::definition;
+            why.runs.push_back(italic_run(hit.why));
+            page.blocks.push_back(std::move(why));
+        }
+        if (hits.size() > hits_shown) {
+            Block more{};
+            more.kind = BlockKind::paragraph;
+            more.runs.push_back(italic_run(std::to_string(hits.size() - hits_shown) +
+                                           " more in this group: add words, or search under an address."));
+            page.blocks.push_back(std::move(more));
+        }
     }
     return page;
+}
+
+bool ReferenceBrowser::go_to_address(std::string_view address) {
+    const std::size_t section = (*content_).index.section_at(address);
+    if (section == no_section)
+        return false;
+    const Place place = (*content_).index.place(section);
+    navigate(place.anchor.empty() ? place.page : place.page + "#" + place.anchor, true);
+    return true;
 }
 
 void ReferenceBrowser::navigate(std::string_view target, bool record) {
     std::string_view page_id = target;
     std::string_view anchor{};
     const std::size_t hash = target.find('#');
-    if (hash != std::string_view::npos && !target.starts_with(search_prefix)) {
+    if (hash != std::string_view::npos && !target.starts_with(search_prefix) && !target.starts_with(names_prefix)) {
         page_id = target.substr(0U, hash);
         anchor = target.substr(hash + 1U);
     }
+    // The names as typed replace the page shown without entering the
+    // history: Back, or emptying the field, returns to the page they
+    // covered.
+    if (target.starts_with(names_prefix))
+        record = false;
     if (record) {
         if (!history_.empty())
             history_.resize(position_ + 1U);
@@ -345,9 +452,11 @@ void ReferenceBrowser::navigate(std::string_view target, bool record) {
         return;
     }
     if (page_id.starts_with(search_prefix))
-        show_page(search_page(page_id.substr(search_prefix.size())), anchor);
+        show_page(search_page(page_id.substr(search_prefix.size()), false), anchor);
+    else if (page_id.starts_with(names_prefix))
+        show_page(search_page(page_id.substr(names_prefix.size()), true), anchor);
     else
-        show_page(book_.page(page_id), anchor);
+        show_page((*content_).book.page(page_id), anchor);
     update_commands();
 }
 
@@ -375,6 +484,11 @@ void ReferenceBrowser::show_page(Page page, std::string_view anchor) {
 }
 
 void ReferenceBrowser::go_back() {
+    // Back from the names as typed is the page they covered.
+    if (current_page_.starts_with(names_prefix)) {
+        on_search_cleared();
+        return;
+    }
     if (position_ == 0U || history_.empty())
         return;
     --position_;
@@ -457,15 +571,27 @@ void ReferenceBrowser::edit_focused(bool copy) {
         (*page_view_).select_all();
 }
 
-void ReferenceBrowser::open_link(std::string_view target) { navigate(target, true); }
+void ReferenceBrowser::open_link(std::string_view target) {
+    // A link leaving the book (a web address, or a page of GUI.Forms' docs
+    // the book does not hold) is said, not followed.
+    if (outside_the_book(target)) {
+        set_status("Outside the book: " + std::string(target));
+        return;
+    }
+    navigate(target, true);
+}
 
 void ReferenceBrowser::hover_link(std::string_view target) {
     if (target.empty()) {
         set_status(page_status_);
         return;
     }
+    if (outside_the_book(target)) {
+        set_status("Outside the book: " + std::string(target));
+        return;
+    }
     std::string_view page_id = target.substr(0U, target.find('#'));
-    const std::string_view title = book_.title_of(page_id);
+    const std::string_view title = (*content_).book.title_of(page_id);
     std::string shown = std::string(target);
     if (!title.empty())
         shown = std::string(title) + "  (" + std::string(target) + ")";
@@ -519,7 +645,7 @@ void ReferenceBrowser::on_tree_selection(const gf::TreeSelectionChange &change) 
     if (selecting_ || !change.current_id.starts_with("row."))
         return;
     const std::size_t row = static_cast<std::size_t>(std::stoul(change.current_id.substr(4U)));
-    const std::vector<ContentsRow> &rows = book_.contents();
+    const std::vector<ContentsRow> &rows = (*content_).book.contents();
     if (row < rows.size() && rows[row].id != current_page_)
         navigate(rows[row].id, true);
 }
@@ -535,28 +661,52 @@ void ReferenceBrowser::on_crumb(const std::string &id) {
 }
 
 void ReferenceBrowser::on_address(const std::string &text) {
-    // A typed address: a page id, a type's name, else a search.
+    // A typed address: the book's address of a section, a page id, a type's
+    // name, else a search.
     if (text.empty())
+        return;
+    if (go_to_address(text))
         return;
     const std::string_view typed(text);
     const std::string_view page_id = typed.substr(0U, typed.find('#'));
-    if (book_.has_page(page_id)) {
+    if ((*content_).book.has_page(page_id)) {
         navigate(typed, true);
         return;
     }
     const std::string as_type = "type/" + text;
     const std::string_view as_type_view(as_type);
-    if (book_.has_page(as_type_view.substr(0U, as_type_view.find('#')))) {
+    if ((*content_).book.has_page(as_type_view.substr(0U, as_type_view.find('#')))) {
         navigate(as_type, true);
         return;
     }
     navigate(std::string(search_prefix) + text, true);
 }
 
-void ReferenceBrowser::on_search(const std::string &query) {
-    if (query.empty())
+void ReferenceBrowser::on_search_text(const std::string &text) {
+    // As typed: the names only, laid out once for each change of the text.
+    if (text.size() < names_after) {
+        if (current_page_.starts_with(names_prefix))
+            on_search_cleared();
         return;
-    navigate(std::string(search_prefix) + query, true);
+    }
+    navigate(std::string(names_prefix) + text, false);
+}
+
+void ReferenceBrowser::on_search_entered(const std::string &text) {
+    if (text.empty())
+        return;
+    if (go_to_address(text))
+        return;
+    navigate(std::string(search_prefix) + text, true);
+}
+
+void ReferenceBrowser::on_search_cleared() {
+    // Back to the page the history stands on, which the names covered.
+    if (!current_page_.starts_with(names_prefix) || history_.empty())
+        return;
+    const std::string target = history_[position_];
+    current_page_.clear();
+    navigate(target, false);
 }
 
 void ReferenceBrowser::on_filter(const std::string &text) {
