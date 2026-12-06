@@ -16,10 +16,15 @@
 //   compiles silently without them (the rules naming them are dropped,
 //   W106: the toolkit drops a rule naming an unknown type, it does not
 //   refuse the package);
-// - a tick that lays the equipment out.
+// - a tick that lays the equipment out;
+// - a style property a sheet may set out of its range or kind (the package
+//   must be refused), or one product::part_value does not answer from the
+//   theme (the package's value, and the initial value where no rule sets
+//   it).
 #include "exhibits/plant_controls.hpp"
 #include "exhibits/plant_effects.hpp"
 #include "exhibits/plant_equipment.hpp"
+#include "exhibits/plant_primitives.hpp"
 
 #include <gui_forms/application/application.hpp>
 #include <gui_forms/capture/offscreen_raster/offscreen_raster.hpp>
@@ -34,6 +39,7 @@
 #include <gui_forms/window/window.hpp>
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -303,6 +309,122 @@ void test_parts_painted_with_keys(gf::OffscreenRaster &raster, Specimens &specim
     window.set_theme_override(nullptr);
 }
 
+// -- style properties ------------------------------------------------------------
+
+// The selector of the rule that sets `property` for its type: the type, and
+// its part when the property is registered on one.
+std::string subject_of(const gf::ControlAnatomy &anatomy, const gf::StylePropertyDeclaration &property) {
+    std::string subject = kebab(anatomy.control_id);
+    if (!property.part.empty())
+        subject += "::part(" + kebab(property.part) + ")";
+    return subject;
+}
+
+// A value of the property's kind outside what it admits, or empty for a
+// kind with no outside (a colour).
+std::string outside_value(const gf::StylePropertyDeclaration &property) {
+    std::array<char, 32> text{};
+    switch (property.kind) {
+    case gf::StylePropertyKind::length:
+        std::snprintf(text.data(), text.size(), "%gpx", property.maximum + 1.0);
+        return std::string(text.data());
+    case gf::StylePropertyKind::angle:
+        std::snprintf(text.data(), text.size(), "%gdeg", property.maximum + 1.0);
+        return std::string(text.data());
+    case gf::StylePropertyKind::number:
+    case gf::StylePropertyKind::integer:
+        std::snprintf(text.data(), text.size(), "%g", property.maximum + 1.0);
+        return std::string(text.data());
+    case gf::StylePropertyKind::choice:
+        return "not-a-keyword";
+    case gf::StylePropertyKind::boolean:
+        return "maybe";
+    case gf::StylePropertyKind::colour:
+        return {};
+    }
+    return {};
+}
+
+void test_style_values_out_of_range_refuse(gf::Window &window) {
+    std::size_t tried = 0U;
+    for (const gf::ControlAnatomy &anatomy : ex::plant_control_anatomies()) {
+        for (const gf::StylePropertyDeclaration &property : anatomy.style_properties) {
+            const std::string value = outside_value(property);
+            if (value.empty())
+                continue;
+            const std::string sheet = subject_of(anatomy, property) + " { " + std::string(property.name) + ": " + value + "; }\n";
+            const gf::ThemeCompileResult compiled = (*window.resources()).compile_theme_package(
+                gf::theme_sheet_package(sheet, "out-of-range"), gf::ThemeLibrary{}, ex::plant_compile_options());
+            require(!compiled.succeeded(), "a package setting " + std::string(property.name) + " of " +
+                                               kebab(anatomy.control_id) + " to " + value + " is refused");
+            ++tried;
+        }
+    }
+    require(tried > 0U, "the plant's types register style properties");
+}
+
+// Whether `value` is `property`'s initial value, unauthored.
+bool initial(const gf::StylePropertyDeclaration &property, const gf::StyleValue &value) {
+    if (value.authored || value.kind != property.kind)
+        return false;
+    switch (property.kind) {
+    case gf::StylePropertyKind::colour:
+        return value.colour == property.initial_colour;
+    case gf::StylePropertyKind::choice:
+        return value.choice == property.initial_choice;
+    case gf::StylePropertyKind::boolean:
+        return value.boolean == property.initial_boolean;
+    case gf::StylePropertyKind::number:
+    case gf::StylePropertyKind::length:
+    case gf::StylePropertyKind::angle:
+    case gf::StylePropertyKind::integer:
+        break;
+    }
+    return std::fabs(value.number - property.initial_number) < 1e-9;
+}
+
+void test_part_value_answers(Specimens &specimens) {
+    gf::Window &window = *specimens.window;
+    const std::array<ex::PlantSymbol *, 3> subjects{{specimens.tank.get(), specimens.pump.get(), specimens.valve.get()}};
+    // A theme that sets nothing: every property answers its initial value.
+    const gf::ThemeCompileResult empty = compile_into(
+        window, gf::theme_sheet_package("/* sets nothing */\n", "sets-nothing"), ex::plant_compile_options());
+    require(empty.succeeded(), "an empty sheet compiles");
+    window.set_theme_override(empty.theme());
+    window.perform_layout();
+    for (ex::PlantSymbol *subject : subjects) {
+        for (const gf::StylePropertyDeclaration &property : (*subject).anatomy().style_properties) {
+            const gf::StyleValue value = gf::product::part_value(*subject, property.part, property.name);
+            require(initial(property, value), std::string(property.name) + " of " + (*subject).tag() +
+                                                  " answers its initial value where no rule sets it");
+        }
+    }
+    // The daylight room: its values where it sets them, the initial value
+    // where it does not (it leaves --symbol-standard alone).
+    const gf::ThemeCompileResult daylight =
+        compile_into(window, ex::plant_room_package(ex::PlantRoom::daylight), ex::plant_compile_options());
+    require(daylight.succeeded(), "the daylight room compiles");
+    window.set_theme_override(daylight.theme());
+    window.perform_layout();
+    const gf::StyleValue marks = gf::product::part_value(*specimens.tank, "level_marks", "--level-marks");
+    require(marks.authored && std::fabs(marks.number - 4.0) < 1e-9, "the daylight room's --level-marks is 4");
+    const gf::StyleValue wall = gf::product::part_value(*specimens.tank, "shell", "--wall-thickness");
+    require(wall.authored && std::fabs(wall.number - 1.5) < 1e-9, "the daylight room's --wall-thickness is 1.5px");
+    const gf::StyleValue standard = gf::product::part_value(*specimens.pump, "", "--symbol-standard");
+    require(!standard.authored && standard.choice == 0U, "the daylight room leaves --symbol-standard at iso");
+    // The night room changes the geometry: a cone head and ISA symbols.
+    const gf::ThemeCompileResult night =
+        compile_into(window, ex::plant_room_package(ex::PlantRoom::night), ex::plant_compile_options());
+    require(night.succeeded(), "the night room compiles");
+    window.set_theme_override(night.theme());
+    window.perform_layout();
+    const gf::StyleValue head = gf::product::part_value(*specimens.tank, "shell", "--head-shape");
+    require(head.authored && head.choice == 2U, "the night room's tank has a conical head");
+    const gf::StyleValue valve_standard = gf::product::part_value(*specimens.valve, "", "--symbol-standard");
+    require(valve_standard.authored && valve_standard.choice == 1U, "the night room draws ISA valves");
+    window.set_theme_override(nullptr);
+}
+
 // -- the exhibit -----------------------------------------------------------------
 
 void test_exhibit_ticks_lay_out_nothing(gf::OffscreenRaster &raster) {
@@ -364,6 +486,7 @@ int main() {
         config.theme.base = gf::ThemeBase::windows_professional;
         config.theme.controls = ex::plant_control_anatomies();
         config.theme.effects = &ex::plant_effect_registry();
+        config.theme.primitives = &ex::plant_primitive_registry();
         gf::ApplicationCreateResult created = gf::Application::create(std::move(config));
         require(static_cast<bool>(created), "cannot create the application");
         gf::OffscreenRasterCreateResult made = gf::OffscreenRaster::create();
@@ -374,6 +497,8 @@ int main() {
             test_roles_follow_the_scheme(*specimens.window);
             test_custom_states_select_rules(specimens);
             test_parts_painted_with_keys(*raster, specimens);
+            test_style_values_out_of_range_refuse(*specimens.window);
+            test_part_value_answers(specimens);
         }
         test_exhibit_ticks_lay_out_nothing(*raster);
         raster.reset();

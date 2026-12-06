@@ -33,6 +33,7 @@
 // macOS). --capture draws the window off screen into a PNG and exits.
 #include "exhibits/plant_controls.hpp"
 #include "exhibits/plant_effects.hpp"
+#include "exhibits/plant_primitives.hpp"
 #include "interfaces/interface_catalogue.hpp"
 #include "interfaces/interface_launcher.hpp"
 #include "pocket_reference_theme.hpp"  // generated from themes/pocket_reference
@@ -335,6 +336,11 @@ int main(int argc, char **argv) {
             controls.push_back(plant);
         config.theme.controls = std::span<const gf::ControlAnatomy>(controls.data(), controls.size());
         config.theme.effects = &pocket_reference::exhibits::plant_effect_registry();
+        // The primitives its sheets may name: the built-in ones and the
+        // exhibit's liquid surface, installed too so a user theme and a
+        // control's own sheet may name them.
+        config.theme.primitives = &pocket_reference::exhibits::plant_primitive_registry();
+        gf::install_primitive_registry(&pocket_reference::exhibits::plant_primitive_registry());
         gf::ApplicationCreateResult created = gf::Application::create(std::move(config));
         for (const gf::ThemeCompileDiagnostic &finding : created.findings)
             std::cerr << "Pocket Reference theme: " << finding.code << ' ' << finding.file << ':' << finding.line

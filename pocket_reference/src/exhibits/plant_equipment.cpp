@@ -5,6 +5,7 @@
 #include "plant_controls.hpp"
 #include "plant_effects.hpp"
 #include "plant_model.hpp"
+#include "plant_primitives.hpp"
 #include "plant_daylight_theme.hpp" // generated from themes/plant_daylight
 #include "plant_night_theme.hpp"    // generated from themes/plant_night
 
@@ -79,6 +80,33 @@ std::string hex_colour(gf::Color colour) {
     std::snprintf(text.data(), text.size(), "#%02x%02x%02x", static_cast<unsigned>(colour.red),
                   static_cast<unsigned>(colour.green), static_cast<unsigned>(colour.blue));
     return std::string(text.data());
+}
+
+// A style property's value as a sheet would write it.
+std::string style_value_text(const gf::StylePropertyDeclaration &declared, const gf::StyleValue &value) {
+    std::array<char, 32> number{};
+    switch (declared.kind) {
+    case gf::StylePropertyKind::colour:
+        return hex_colour(value.colour);
+    case gf::StylePropertyKind::choice:
+        if (value.choice < declared.choices.size())
+            return std::string(declared.choices[value.choice]);
+        return std::to_string(value.choice);
+    case gf::StylePropertyKind::boolean:
+        return value.boolean ? "true" : "false";
+    case gf::StylePropertyKind::integer:
+        return std::to_string(static_cast<long long>(std::llround(value.number)));
+    case gf::StylePropertyKind::length:
+        std::snprintf(number.data(), number.size(), "%.2fpx", value.number);
+        return std::string(number.data());
+    case gf::StylePropertyKind::angle:
+        std::snprintf(number.data(), number.size(), "%.1fdeg", value.number);
+        return std::string(number.data());
+    case gf::StylePropertyKind::number:
+        break;
+    }
+    std::snprintf(number.data(), number.size(), "%.3g", value.number);
+    return std::string(number.data());
 }
 
 // -- the rules a sheet writes for one control type -------------------------------
@@ -827,6 +855,19 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
             row.sub_items = {drawn, effect, hex_colour(recipe.recipe().text)};
             rows.push_back(std::move(row));
         }
+        // The style properties the type registers, as the active package
+        // resolves them for this symbol now: "authored" where a rule sets
+        // it, "initial" where none does.
+        for (std::size_t index = 0U; index < anatomy.style_properties.size(); ++index) {
+            const gf::StylePropertyDeclaration &declared = anatomy.style_properties[index];
+            const gf::StyleValue value = gf::product::part_value(symbol, declared.part, declared.name);
+            gf::ListViewItem row{};
+            row.stable_id = "style." + std::to_string(index);
+            row.text = std::string(declared.name);
+            row.sub_items = {style_value_text(declared, value), value.authored ? std::string("authored") : std::string("initial"),
+                             declared.part.empty() ? std::string("control") : kebab(declared.part)};
+            rows.push_back(std::move(row));
+        }
         (*resolved_).set_items(std::move(rows));
     }
 
@@ -879,6 +920,7 @@ gf::ThemeCompileOptions plant_compile_options() {
     options.base = gf::ThemeBase::windows_professional;
     options.controls = stock_and_plant_anatomies();
     options.effects = &plant_effect_registry();
+    options.primitives = &plant_primitive_registry();
     const std::array<std::string, 1> &values = published_values();
     options.published_values = std::span<const std::string>(values.data(), values.size());
     return options;

@@ -50,20 +50,31 @@ panel.plant-board::part(face) {
 
 /* -- process-tank --------------------------------------------------------- */
 
+/* The tank's style properties (registered by process-tank, read by its
+   code): a thin wall, a dished head, a mark every 25 %. */
 process-tank::part(shell) {
   background: linear-gradient(to right, #d9dee3, #f8f9fa 38%, #d3d9df);
   border: 1px solid role(plant-stopped foreground);
+  --wall-thickness: 1.5px;
+  --head-shape: dished;
 }
+/* The liquid: the program's liquid-surface primitive, in the tank's
+   --liquid-colour, which moves over 200 ms when a level alarm changes it. */
 process-tank::part(liquid) {
-  background: linear-gradient(to bottom, role(plant-liquid background), color-mix(in oklab, role(plant-liquid background), role(plant-liquid foreground) 22%));
+  primitive: liquid-surface;
+  meniscus: 2;
+  bands: 3;
+  shade: 0.16;
+  --liquid-colour: role(plant-liquid background);
+  transition: --liquid-colour 200ms ease-out;
 }
 process-tank::part(liquid):state(high-level) {
-  background: linear-gradient(to bottom, role(plant-warning background), color-mix(in oklab, role(plant-liquid background), role(plant-warning foreground) 18%));
+  --liquid-colour: color-mix(in oklab, role(plant-liquid background), role(plant-warning foreground) 30%);
 }
 process-tank::part(liquid):state(low-level) {
-  background: color-mix(in oklab, role(plant-liquid background), role(plant-tripped background) 50%);
+  --liquid-colour: color-mix(in oklab, role(plant-liquid background), role(plant-tripped background) 50%);
 }
-process-tank::part(level-marks) { background: role(plant-stopped foreground); color: role(plant-stopped foreground); }
+process-tank::part(level-marks) { background: role(plant-stopped foreground); color: role(plant-stopped foreground); --level-marks: 4; }
 process-tank::part(setpoint-mark) { background: role(plant-warning foreground); color: role(plant-warning foreground); }
 process-tank::part(setpoint-mark):state(high-level) { background: role(plant-tripped foreground); color: role(plant-tripped foreground); }
 process-tank::part(label):state(high-level) { color: role(plant-tripped); }
@@ -90,7 +101,8 @@ pump-symbol::part(casing):state(running) { border-color: role(plant-running fore
 pump-symbol::part(casing):state(tripped) { border-color: role(plant-tripped foreground); }
 pump-symbol::part(impeller) { glyph-color: role(plant-stopped foreground); }
 pump-symbol::part(impeller):state(running) { glyph-color: role(plant-running foreground); }
-pump-symbol::part(ports) { background: role(plant-stopped foreground); color: role(plant-stopped foreground); }
+/* --symbol-standard is left at its initial value here (iso). */
+pump-symbol::part(ports) { background: role(plant-stopped foreground); color: role(plant-stopped foreground); --line-weight: 1.5px; }
 pump-symbol::part(lamp) {
   background: #2f3438;
   border: 1px solid role(plant-stopped foreground);
@@ -114,7 +126,7 @@ valve-symbol::part(body):state(open) {
   background: color-mix(in oklab, #eef1f3, role(plant-running foreground) 10%);
   border-color: role(plant-running foreground);
 }
-valve-symbol::part(stem) { background: role(plant-stopped foreground); color: role(plant-stopped foreground); }
+valve-symbol::part(stem) { background: role(plant-stopped foreground); color: role(plant-stopped foreground); --line-weight: 1px; }
 valve-symbol::part(actuator) {
   background: linear-gradient(to bottom, #f3f5f6, #d6dbe0);
   border: 1px solid role(plant-stopped foreground);

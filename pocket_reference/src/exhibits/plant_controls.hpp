@@ -26,6 +26,14 @@
 // paint_part, and the theme package (themes/plant_daylight,
 // themes/plant_night) gives each part, role and custom state its look.
 //
+// Style properties (the theme extension): the tank registers
+// --wall-thickness (an arrangement: the liquid's rectangle follows it),
+// --level-marks, --head-shape and --liquid-colour (animatable, the input
+// to the liquid-surface primitive); the pump and the valve register
+// --symbol-standard (iso or isa: the outline's drafting convention) and
+// --line-weight. Each is read by the control's own routine through
+// product::part_value and changes something drawn.
+//
 // Retained: each control lays out its parts in arrange, from its size, and
 // keeps them. A reading (a level, a pump's state) changes values: the
 // setter compares, and marks paint (or only states) when something
@@ -229,13 +237,19 @@ class PumpSymbol final : public PlantSymbol {
     struct Layout final {
         gui_forms::Rect client{};
         gui_forms::Rect casing{};
-        gui_forms::Rect inlet{};
-        gui_forms::Rect outlet{};
         gui_forms::Rect impeller{};
         gui_forms::Rect lamp{};
         gui_forms::Rect lens{};
         gui_forms::Rect label{};
     };
+    // The ports' two pieces, `weight` (the resolved --line-weight) giving
+    // their thickness; laid at the kept casing.
+    struct Ports final {
+        gui_forms::Rect inlet{};
+        gui_forms::Rect outlet{};
+    };
+    [[nodiscard]] double port_weight() const;
+    [[nodiscard]] Ports ports_at(double weight) const noexcept;
     // The lamp part as painted (its key, role, family and states).
     [[nodiscard]] gui_forms::PartPaint lamp_part(const gui_forms::PartGeometry &lamp) const;
     // Attaches the effect the theme names for the lamp in its present
@@ -290,10 +304,12 @@ class ValveSymbol final : public PlantSymbol {
     struct Layout final {
         gui_forms::Rect client{};
         gui_forms::Rect body{};
-        gui_forms::Rect stem{};
         gui_forms::Rect actuator{};
         gui_forms::Rect label{};
     };
+
+    // The stem at `weight` (the resolved --line-weight): twice it across.
+    [[nodiscard]] gui_forms::Rect stem_at(double weight) const noexcept;
 
     Layout layout_{};
     bool open_{};

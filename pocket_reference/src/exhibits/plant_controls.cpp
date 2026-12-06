@@ -6,6 +6,8 @@
 
 #include <gui_forms/control/product/resolved_product.hpp>
 #include <gui_forms/dirty.hpp>
+#include <gui_forms/engine/part_generator/part_generator.hpp>
+#include <gui_forms/types/paint_path/paint_path.hpp>
 #include <gui_forms/engine/motion_clock/motion_clock.hpp>
 #include <gui_forms/events/input_events/input_events.hpp>
 #include <gui_forms/events/key_events/key_events.hpp>
@@ -87,12 +89,64 @@ constexpr gf::CustomStateIndex high_level_state{0U};
 constexpr gf::CustomStateIndex low_level_state{1U};
 constexpr gf::CustomStateIndex heating_state{2U};
 
+// The style properties each type registers (theme extension): typed
+// custom properties a sheet sets, read here through product::part_value.
+// A sheet writes them with their `--`; a definition is checked against the
+// kind and range when the package compiles.
+constexpr std::array<std::string_view, 3> head_shapes{{"flat", "dished", "cone"}};
+constexpr std::uint32_t flat_head = 0U;
+constexpr std::uint32_t dished_head = 1U;
+constexpr std::uint32_t cone_head = 2U;
+constexpr double initial_wall = 1.5;
+constexpr double initial_level_marks = 4.0;
+constexpr gf::Color initial_liquid = gf::Color::rgba(127, 176, 220);
+constexpr std::array<gf::StylePropertyDeclaration, 4> tank_style_properties{{
+    // The shell's wall: the liquid stands inside it, so the liquid's
+    // rectangle follows it, an arrangement (defined only by rules naming no
+    // state).
+    {.name = "--wall-thickness", .part = "shell", .kind = gf::StylePropertyKind::length, .minimum = 0.5,
+     .maximum = 8.0, .initial_number = initial_wall, .use = gf::StylePropertyUse::arrangement},
+    // The intervals between level marks: 4 marks every 25 %.
+    {.name = "--level-marks", .part = "level_marks", .kind = gf::StylePropertyKind::integer, .minimum = 0.0,
+     .maximum = 10.0, .initial_number = initial_level_marks},
+    {.name = "--head-shape", .part = "shell", .kind = gf::StylePropertyKind::choice, .choices = head_shapes,
+     .initial_choice = dished_head},
+    // The liquid's colour, the liquid primitive's input; a transition may
+    // drive it.
+    {.name = "--liquid-colour", .part = "liquid", .kind = gf::StylePropertyKind::colour,
+     .initial_colour = initial_liquid, .animatable = true},
+}};
+
+// Two drafting conventions for a symbol's outline: ISO 10628 (a pump's
+// plain casing; a valve's two triangles) and ISA 5.1 as plant drawings
+// commonly draw it (a pump's tangential discharge nozzle; a ball in the
+// valve's body).
+constexpr std::array<std::string_view, 2> symbol_standards{{"iso", "isa"}};
+constexpr std::uint32_t iso_standard = 0U;
+constexpr std::uint32_t isa_standard = 1U;
+constexpr double initial_line_weight = 1.0;
+constexpr std::array<gf::StylePropertyDeclaration, 2> pump_style_properties{{
+    {.name = "--symbol-standard", .part = "", .kind = gf::StylePropertyKind::choice, .choices = symbol_standards,
+     .initial_choice = iso_standard},
+    // The ports' weight: their thickness is twice it.
+    {.name = "--line-weight", .part = "ports", .kind = gf::StylePropertyKind::length, .minimum = 0.5, .maximum = 4.0,
+     .initial_number = initial_line_weight},
+}};
+constexpr std::array<gf::StylePropertyDeclaration, 2> valve_style_properties{{
+    {.name = "--symbol-standard", .part = "", .kind = gf::StylePropertyKind::choice, .choices = symbol_standards,
+     .initial_choice = iso_standard},
+    // The stem's weight: its thickness is twice it.
+    {.name = "--line-weight", .part = "stem", .kind = gf::StylePropertyKind::length, .minimum = 0.5, .maximum = 4.0,
+     .initial_number = initial_line_weight},
+}};
+
 constexpr gf::ControlAnatomy tank_anatomy_record{
     .control_id = "process_tank",
     .parts = tank_parts,
     .states = symbol_states_declared,
     .custom_states = tank_custom_states,
     .item_systems = {},
+    .style_properties = tank_style_properties,
 };
 
 constexpr std::array<gf::PartField<PumpSymbol::Parts>, 7> pump_part_fields{{
@@ -125,6 +179,7 @@ constexpr gf::ControlAnatomy pump_anatomy_record{
     .states = symbol_states_declared,
     .custom_states = pump_custom_states,
     .item_systems = {},
+    .style_properties = pump_style_properties,
 };
 
 constexpr std::array<gf::PartField<ValveSymbol::Parts>, 6> valve_part_fields{{
@@ -151,6 +206,7 @@ constexpr gf::ControlAnatomy valve_anatomy_record{
     .states = symbol_states_declared,
     .custom_states = valve_custom_states,
     .item_systems = {},
+    .style_properties = valve_style_properties,
 };
 
 constexpr std::array<gf::PartField<PipeRun::Parts>, 3> pipe_part_fields{{
@@ -200,15 +256,11 @@ constexpr double tank_margin = 12.0;
 constexpr double mark_length = 8.0;
 constexpr double mark_thickness = 1.5;
 constexpr double setpoint_thickness = 3.0;
-constexpr double tank_wall = 1.5;
 constexpr double head_share = 0.18;
 constexpr double heater_height = 8.0;
 constexpr double heater_inset = 4.0;
-// The intervals between level marks: every 25 %.
-constexpr std::size_t level_intervals = 4U;
 // A pump: the ports' length and thickness, the lamp's box and lens.
 constexpr double port_length = 9.0;
-constexpr double port_thickness = 3.0;
 constexpr double lamp_box = 14.0;
 constexpr double lamp_lens = 8.0;
 // A valve: the body, the actuator and the stem.
@@ -216,7 +268,8 @@ constexpr double valve_body_width = 40.0;
 constexpr double valve_body_height = 24.0;
 constexpr double actuator_width = 22.0;
 constexpr double actuator_height = 10.0;
-constexpr double stem_thickness = 2.0;
+// The stem's and the ports' extent across: the widest line weight's.
+constexpr double widest_line = 8.0;
 // A pipe's wall around its bore.
 constexpr double pipe_wall = 3.0;
 
@@ -239,6 +292,31 @@ gf::Rect united(gf::Rect first, gf::Rect second) noexcept {
 // included (a part's own PartGeometry::states holds only states its
 // declaration lists, and these declare none).
 void draw_with(gf::PartGeometry &part, gf::AnatomyStateSet shown) noexcept { part.drawn_states.set(shown); }
+
+// A style property's resolved value, or `fallback` (its declaration's
+// initial value) while the control is in no window and has no theme to
+// resolve it in.
+double style_number(const gf::Control &control, std::string_view part, std::string_view name, double fallback) {
+    if (control.attached_window() == nullptr)
+        return fallback;
+    const gf::StyleValue value = gf::product::part_value(control, part, name);
+    return value.number;
+}
+
+std::uint32_t style_choice(const gf::Control &control, std::string_view part, std::string_view name,
+                           std::uint32_t fallback) {
+    if (control.attached_window() == nullptr)
+        return fallback;
+    const gf::StyleValue value = gf::product::part_value(control, part, name);
+    return value.choice;
+}
+
+gf::Color style_colour(const gf::Control &control, std::string_view part, std::string_view name, gf::Color fallback) {
+    if (control.attached_window() == nullptr)
+        return fallback;
+    const gf::StyleValue value = gf::product::part_value(control, part, name);
+    return value.colour;
+}
 
 // The accessible name: the control's own, else its tag.
 std::string spoken_name(const std::string &own, const std::string &tag) {
@@ -396,7 +474,8 @@ void ProcessTank::arrange(gf::Rect final_bounds) {
     layout.label = gf::Rect{client.x, client.y + client.height - label_height, client.width, label_height};
     layout.shell = inset(client, tank_margin, 0.0, tank_margin, label_height + label_gap);
     layout.head = std::floor(layout.shell.width * head_share);
-    layout.vessel = inset(layout.shell, tank_wall, layout.head, tank_wall, tank_wall);
+    const double wall = style_number(*this, "shell", "--wall-thickness", initial_wall);
+    layout.vessel = inset(layout.shell, wall, layout.head, wall, wall);
     layout.marks = gf::Rect{layout.shell.x - tank_margin + 2.0, layout.vessel.y, mark_length, layout.vessel.height};
     layout_ = layout;
 }
@@ -460,9 +539,32 @@ void ProcessTank::on_paint(gf::Painter &painter, gf::Rect local_damage) {
     part.family = gf::ControlVisualRole::card;
     part.bounds = declared.shell.drawn_bounds();
     part.states = declared.shell.drawn_state_set();
-    part.corner_radius.set(layout_.head);
     part.key.set(gf::PartKey{"shell", {}, {}});
-    gf::paint_part(painter, *this, part);
+    const std::uint32_t head = style_choice(*this, "shell", "--head-shape", dished_head);
+    if (head == cone_head) {
+        // A cone: the shell's face clipped to the vessel's outline, its
+        // apex at the middle of the top.
+        const gf::Rect shell = part.bounds;
+        const std::array<gf::PaintPathVerb, 6> verbs{{gf::PaintPathVerb::move_to, gf::PaintPathVerb::line_to,
+                                                      gf::PaintPathVerb::line_to, gf::PaintPathVerb::line_to,
+                                                      gf::PaintPathVerb::line_to, gf::PaintPathVerb::close}};
+        const std::array<gf::Point, 5> points{{
+            gf::Point{shell.x, shell.y + layout_.head},
+            gf::Point{shell.x + shell.width * 0.5, shell.y},
+            gf::Point{shell.x + shell.width, shell.y + layout_.head},
+            gf::Point{shell.x + shell.width, shell.y + shell.height},
+            gf::Point{shell.x, shell.y + shell.height},
+        }};
+        const gf::PaintPathView outline{std::span<const gf::PaintPathVerb>(verbs), std::span<const gf::Point>(points)};
+        part.corner_radius.set(0.0);
+        painter.save();
+        painter.clip_path(outline, gf::PolygonFillRule::nonzero);
+        gf::paint_part(painter, *this, part);
+        painter.restore();
+    } else {
+        part.corner_radius.set(head == flat_head ? 2.0 : layout_.head);
+        gf::paint_part(painter, *this, part);
+    }
 
     if (declared.liquid.present) {
         gf::PartPaint liquid{};
@@ -472,6 +574,13 @@ void ProcessTank::on_paint(gf::Painter &painter, gf::Rect local_damage) {
         liquid.states = declared.liquid.drawn_state_set();
         liquid.corner_radius.set(0.0);
         liquid.key.set(gf::PartKey{"liquid", {}, {}});
+        // The liquid's colour as the theme resolves --liquid-colour (moving
+        // while a transition drives it), for the liquid-surface primitive a
+        // sheet selects; a part drawn without a primitive ignores it.
+        gf::PartGeneratorInputs inputs{};
+        inputs.colour.set(style_colour(*this, "liquid", "--liquid-colour", initial_liquid));
+        inputs.shareable = true;
+        liquid.generator = &inputs;
         gf::paint_part(painter, *this, liquid);
     }
 
@@ -493,8 +602,10 @@ void ProcessTank::on_paint(gf::Painter &painter, gf::Rect local_damage) {
     mark.family = gf::ControlVisualRole::panel;
     mark.states = declared.level_marks.drawn_state_set();
     const gf::Rect marks = declared.level_marks.drawn_bounds();
-    for (std::size_t index = 0U; index <= level_intervals; ++index) {
-        const double percent = 100.0 * static_cast<double>(index) / static_cast<double>(level_intervals);
+    const std::size_t intervals = static_cast<std::size_t>(
+        std::lround(style_number(*this, "level_marks", "--level-marks", initial_level_marks)));
+    for (std::size_t index = 0U; intervals > 0U && index <= intervals; ++index) {
+        const double percent = 100.0 * static_cast<double>(index) / static_cast<double>(intervals);
         mark.bounds = gf::Rect{marks.x, level_y(percent) - mark_thickness * 0.5, marks.width, mark_thickness};
         mark.key.set(gf::PartKey{"level_marks", "mark", stxlib::Optional<std::size_t>::of(index)});
         gf::paint_part(painter, *this, mark);
@@ -582,10 +693,6 @@ void PumpSymbol::arrange(gf::Rect final_bounds) {
     const double centre_x = client.x + client.width * 0.5;
     const double centre_y = client.y + 6.0 + diameter * 0.5;
     layout.casing = gf::Rect{centre_x - diameter * 0.5, centre_y - diameter * 0.5, diameter, diameter};
-    layout.inlet = gf::Rect{layout.casing.x - port_length, centre_y - port_thickness * 0.5, port_length + 1.0,
-                            port_thickness};
-    layout.outlet = gf::Rect{layout.casing.x + diameter - 1.0, centre_y - port_thickness * 0.5, port_length + 1.0,
-                             port_thickness};
     layout.impeller = gf::Rect{centre_x - diameter * 0.25, centre_y - diameter * 0.25, diameter * 0.5, diameter * 0.5};
     layout.lamp = gf::Rect{layout.casing.x + diameter - lamp_box * 0.6, client.y, lamp_box, lamp_box};
     layout.lens = gf::Rect{layout.lamp.x + (lamp_box - lamp_lens) * 0.5, layout.lamp.y + (lamp_box - lamp_lens) * 0.5,
@@ -593,12 +700,28 @@ void PumpSymbol::arrange(gf::Rect final_bounds) {
     layout_ = layout;
 }
 
+double PumpSymbol::port_weight() const {
+    const double weight = style_number(*this, "ports", "--line-weight", initial_line_weight);
+    return weight;
+}
+
+PumpSymbol::Ports PumpSymbol::ports_at(double weight) const noexcept {
+    const double thickness = std::min(widest_line, weight * 2.0);
+    const gf::Rect casing = layout_.casing;
+    const double centre_y = casing.y + casing.height * 0.5;
+    Ports ports{};
+    ports.inlet = gf::Rect{casing.x - port_length, centre_y - thickness * 0.5, port_length + 1.0, thickness};
+    ports.outlet = gf::Rect{casing.x + casing.width - 1.0, centre_y - thickness * 0.5, port_length + 1.0, thickness};
+    return ports;
+}
+
 void PumpSymbol::publish_part_geometry(std::span<gf::PartGeometry> geometry) const {
     const gf::AnatomyStateSet shown = anatomy_states();
     Parts record{};
     record.region = gf::PartGeometry::from_bounds(layout_.client);
     record.casing = gf::PartGeometry::from_bounds(layout_.casing);
-    record.ports = gf::PartGeometry::from_bounds(united(layout_.inlet, layout_.outlet));
+    const Ports ports = ports_at(port_weight());
+    record.ports = gf::PartGeometry::from_bounds(united(ports.inlet, ports.outlet));
     record.impeller = gf::PartGeometry::from_bounds(layout_.impeller);
     // The lamp is published as its box, where the beacon draws; the routine
     // draws the lens inside it.
@@ -751,10 +874,11 @@ void PumpSymbol::on_paint(gf::Painter &painter, gf::Rect local_damage) {
     port.role = gf::PartRole::divider;
     port.family = gf::ControlVisualRole::panel;
     port.states = declared.ports.drawn_state_set();
-    port.bounds = layout_.inlet;
+    const Ports ports = ports_at(port_weight());
+    port.bounds = ports.inlet;
     port.key.set(gf::PartKey{"ports", "inlet", {}});
     gf::paint_part(painter, *this, port);
-    port.bounds = layout_.outlet;
+    port.bounds = ports.outlet;
     port.key.set(gf::PartKey{"ports", "outlet", {}});
     gf::paint_part(painter, *this, port);
 
@@ -766,6 +890,16 @@ void PumpSymbol::on_paint(gf::Painter &painter, gf::Rect local_damage) {
     casing.corner_radius.set(casing.bounds.width * 0.5);
     casing.key.set(gf::PartKey{"casing", {}, {}});
     gf::paint_part(painter, *this, casing);
+    if (style_choice(*this, "", "--symbol-standard", iso_standard) == isa_standard) {
+        // ISA: the tangential discharge, a nozzle along the casing's top
+        // from its middle to its right edge, a piece of the casing.
+        const gf::Rect round = casing.bounds;
+        const double radius = round.width * 0.5;
+        casing.bounds = gf::Rect{round.x + radius, round.y, radius, std::max(4.0, std::floor(radius * 0.42))};
+        casing.corner_radius.set(1.0);
+        casing.key.set(gf::PartKey{"casing", "nozzle", {}});
+        gf::paint_part(painter, *this, casing);
+    }
 
     gf::PartPaint impeller{};
     impeller.role = gf::PartRole::glyph;
@@ -855,10 +989,16 @@ void ValveSymbol::arrange(gf::Rect final_bounds) {
     layout.actuator = gf::Rect{centre_x - actuator_width * 0.5, client.y + 2.0, actuator_width, actuator_height};
     const double body_top = layout.actuator.y + actuator_height + 10.0;
     layout.body = gf::Rect{centre_x - valve_body_width * 0.5, body_top, valve_body_width, valve_body_height};
-    const double stem_top = layout.actuator.y + actuator_height;
-    layout.stem = gf::Rect{centre_x - stem_thickness * 0.5, stem_top, stem_thickness,
-                           body_top + valve_body_height * 0.5 - stem_top};
     layout_ = layout;
+}
+
+gf::Rect ValveSymbol::stem_at(double weight) const noexcept {
+    const double thickness = std::min(widest_line, weight * 2.0);
+    const double centre_x = layout_.body.x + layout_.body.width * 0.5;
+    const double top = layout_.actuator.y + layout_.actuator.height;
+    const gf::Rect stem{centre_x - thickness * 0.5, top, thickness,
+                        layout_.body.y + layout_.body.height * 0.5 - top};
+    return stem;
 }
 
 void ValveSymbol::publish_part_geometry(std::span<gf::PartGeometry> geometry) const {
@@ -866,7 +1006,7 @@ void ValveSymbol::publish_part_geometry(std::span<gf::PartGeometry> geometry) co
     Parts record{};
     record.region = gf::PartGeometry::from_bounds(layout_.client);
     record.body = gf::PartGeometry::from_bounds(layout_.body);
-    record.stem = gf::PartGeometry::from_bounds(layout_.stem);
+    record.stem = gf::PartGeometry::from_bounds(stem_at(style_number(*this, "stem", "--line-weight", initial_line_weight)));
     record.actuator = gf::PartGeometry::from_bounds(layout_.actuator);
     record.label = gf::PartGeometry::from_bounds(layout_.label);
     record.focus = gf::PartGeometry::from_bounds(layout_.client);
@@ -913,6 +1053,16 @@ void ValveSymbol::on_paint(gf::Painter &painter, gf::Rect local_damage) {
     face.point_leading = true;
     face.key.set(gf::PartKey{"body", "outlet", {}});
     gf::paint_part(painter, *this, face);
+    if (style_choice(*this, "", "--symbol-standard", iso_standard) == isa_standard) {
+        // ISA: a ball valve's ball where the triangles meet.
+        const double side = std::floor(body.height * 0.55);
+        face.bounds = gf::Rect{body.x + half - side * 0.5, body.y + (body.height - side) * 0.5, side, side};
+        face.point.reset();
+        face.point_leading = false;
+        face.corner_radius.set(side * 0.5);
+        face.key.set(gf::PartKey{"body", "ball", {}});
+        gf::paint_part(painter, *this, face);
+    }
 
     gf::PartPaint actuator{};
     actuator.role = gf::PartRole::actuator;
