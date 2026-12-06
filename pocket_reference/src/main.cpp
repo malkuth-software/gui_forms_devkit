@@ -296,19 +296,6 @@ int main(int argc, char **argv) {
         const pocket_reference::InterfaceSpec *chosen =
             options.interface_id.empty() ? nullptr : pocket_reference::find_interface(options.interface_id);
         const bool reference_main = chosen == nullptr || (*chosen).make == nullptr;
-        // The pack, and the index built from it when it is opened: needed
-        // for the reference; for --screenshots, the reference is skipped
-        // without it.
-        std::shared_ptr<const pocket_reference::ReferenceContent> content;
-        if (!options.screenshots.empty()) {
-            try {
-                content = pocket_reference::make_reference_content(pocket_reference::Book::open(options.pack));
-            } catch (const std::exception &e) {
-                std::cerr << "Pocket Reference: " << e.what() << '\n';
-            }
-        } else if (reference_main) {
-            content = pocket_reference::make_reference_content(pocket_reference::Book::open(options.pack));
-        }
         // The identity the business card shows (the About page, Help >
         // About): Malkuthsoft's, as Plan Paint and PlaySuite give it, with
         // Pocket Reference's own licence line.
@@ -332,6 +319,21 @@ int main(int argc, char **argv) {
                       << ':' << finding.column << ' ' << finding.detail << '\n';
         if (!created)
             throw std::runtime_error("Cannot create the application.");
+        // The pack, and the index built from it when it is opened: needed
+        // for the reference; for --screenshots, the reference is skipped
+        // without it. Opened after the application, whose create publishes
+        // the core fonts' decode to GUI.Forms' worker pool: the decode runs
+        // while the pack opens and its index is built.
+        std::shared_ptr<const pocket_reference::ReferenceContent> content;
+        if (!options.screenshots.empty()) {
+            try {
+                content = pocket_reference::make_reference_content(pocket_reference::Book::open(options.pack));
+            } catch (const std::exception &e) {
+                std::cerr << "Pocket Reference: " << e.what() << '\n';
+            }
+        } else if (reference_main) {
+            content = pocket_reference::make_reference_content(pocket_reference::Book::open(options.pack));
+        }
         int exit_code = 1;
         {
             gf::Application &application = *created.application;
