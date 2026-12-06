@@ -8,7 +8,7 @@ devkit.toml          the GUI.Forms pin: major, floor (minimum, minimum_revision)
 CMakeLists.txt       the devkit's own build: views, programs, Pocket Reference and their tests
 HOUSE_STYLE.md       the house programming style, a verbatim copy of the canonical text
 harness/             the devkit harness: tools, app template, example app, project files
-pocket_reference/    Pocket Reference, GUI.Forms' API reference as a desktop program
+pocket_reference/    Pocket Reference, the book of GUI.Forms as a desktop program and agent tools
 views/<id>/          demonstrator views, one static library each
 programs/            host mains, labs, the File Manager demoboard (Explore), packaging tools
 mockups/             mockups gui-forms-mockup lists: .form, .fixture, .theme.css
@@ -108,15 +108,27 @@ with the harness.
 
 ## Pocket Reference
 
-`pocket_reference/` is GUI.Forms' API reference as a desktop program. It
-reads one file, `reference.pack`, made at build time from GUI.Forms'
-reference docs of exactly the GUI.Forms build it links: a page for every
-control and type, with a contents tree, links, search, find in page and
-selectable text. Each control's page shows the control as GUI.Forms draws
-it. Its **Mockups** menu opens the exhibits, the mockups and the devkit's
-showcase views. `pocket_reference/README.md` describes its command line
-(`--list-interfaces`, `--interface=<id>`, `--screenshots <dir>`) and its MCP
-tools.
+`pocket_reference/` is the book of GUI.Forms as a desktop program: the user
+guide, how GUI.Forms works, the API reference, the STXC proof, STXlib's
+pages when given, building, development and the release notes. It reads one
+file, `reference.pack`, made at build time from the docs of exactly the
+GUI.Forms build it links (the whole book from a checkout; an SDK ships only
+the API pages). Each control's page shows the control as GUI.Forms draws it.
+
+Every page, section and symbol has one address: a dotted path
+(`gui.forms.guide.painting-and-damage.the-frame`) or a C++ qualified name
+(`gui_forms::LiveSurface::try_acquire_write`). A person browses the
+contents or types in the search field: names show as they type, Enter gives
+the full results in labelled groups, each hit with its place, a snippet and
+why it matched; an address goes straight to its place. An agent calls four
+read-only tools over the program's MCP: `reference_outline`,
+`reference_read` (bounded by a byte budget), `reference_search` and
+`reference_symbol`, each replying in tab-separated rows that name the
+content's generation and end `ok` or `error`. Its **Mockups** menu opens the
+exhibits, the mockups and the devkit's showcase views.
+`pocket_reference/README.md` describes the search, the tools, its command
+line (`--list-interfaces`, `--interface=<id>`, `--screenshots <dir>`) and how
+the text is made and tested.
 
 Its three speed mockups (`market-board`, `card-stream` and `tile-sweep`, in
 `pocket_reference/src/mockups/`) are worked examples of animation and live
