@@ -29,10 +29,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace pocket_reference {
@@ -255,6 +257,16 @@ class ReferencePage final : public gui_forms::ScrollableControl {
     };
 
     void relayout();
+    // The width a layout is made at: the viewport's, else the client's.
+    [[nodiscard]] double layout_width() const noexcept;
+    // The measurement identity of the attached root's text metrics, 0
+    // while detached.
+    [[nodiscard]] std::uint64_t metrics_identity() const noexcept;
+    // Whether the pieces laid now still hold: the same page, width, fonts
+    // and text metrics as the last relayout. The page is laid out when one
+    // of those changes, never because the control was arranged again (a
+    // scroll, a hover's status text or a sibling's change re-arranges it).
+    [[nodiscard]] bool layout_current() const noexcept;
     [[nodiscard]] Fonts fonts() const noexcept;
     [[nodiscard]] double width_of(std::string_view text, const gui_forms::FontSpec &font) const;
     [[nodiscard]] FaceMetrics face_metrics(const gui_forms::FontSpec &font);
@@ -319,6 +331,25 @@ class ReferencePage final : public gui_forms::ScrollableControl {
     // The measurement identity of the text metrics they were taken with
     // (TextMetricsProvider::measurement_identity), 0 while detached.
     std::uint64_t metrics_source_{};
+    // The widths of the words and runs measured, per face, kept across
+    // relayouts and pages: a page is set from words the book repeats, and
+    // a word is shaped once, not at every layout. Cleared when the text
+    // metrics change, and a face's table when it passes widths_kept.
+    struct WidthKey final {
+        using is_transparent = void;
+        std::size_t operator()(std::string_view text) const noexcept { return std::hash<std::string_view>{}(text); }
+    };
+    struct FaceWidths final {
+        gui_forms::FontSpec font{};
+        std::unordered_map<std::string, double, WidthKey, std::equal_to<>> widths;
+    };
+    static constexpr std::size_t widths_kept = 1U << 18U;
+    mutable std::vector<FaceWidths> widths_;
+    mutable std::uint64_t widths_source_{};
+    // The body face of the last relayout, and whether the pieces were laid
+    // since the page was set.
+    gui_forms::FontSpec laid_body_{};
+    bool laid_{};
     // The laid text's size, and where relayout is placing pieces.
     std::size_t laid_text_size_{};
     std::size_t layout_block_{};

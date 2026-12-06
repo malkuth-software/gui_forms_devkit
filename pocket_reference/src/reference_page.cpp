@@ -436,7 +436,47 @@ ReferencePage::Fonts ReferencePage::fonts() const noexcept {
 double ReferencePage::width_of(std::string_view text, const gf::FontSpec &font) const {
     if (text.empty())
         return 0.0;
-    return measure_text_extent_utf8(text, font).logical_size.width;
+    const std::uint64_t source = metrics_identity();
+    if (source != widths_source_) {
+        widths_source_ = source;
+        widths_.clear();
+    }
+    FaceWidths *face = nullptr;
+    for (FaceWidths &known : widths_) {
+        if (known.font == font) {
+            face = &known;
+            break;
+        }
+    }
+    if (face == nullptr) {
+        widths_.push_back(FaceWidths{font, {}});
+        face = &widths_.back();
+    }
+    const auto found = (*face).widths.find(text);
+    if (found != (*face).widths.end())
+        return (*found).second;
+    const double width = measure_text_extent_utf8(text, font).logical_size.width;
+    if ((*face).widths.size() >= widths_kept)
+        (*face).widths.clear();
+    (*face).widths.emplace(std::string(text), width);
+    return width;
+}
+
+std::uint64_t ReferencePage::metrics_identity() const noexcept {
+    const gf::BorrowedPointer<gf::SurfaceRoot> root = attached_surface_root();
+    if (root && (*root).text_metrics_provider() != nullptr)
+        return (*(*root).text_metrics_provider()).measurement_identity();
+    return 0U;
+}
+
+double ReferencePage::layout_width() const noexcept {
+    const gf::Rect viewport = viewport_rectangle();
+    return viewport.width > 0.0 ? viewport.width : client_rectangle().width;
+}
+
+bool ReferencePage::layout_current() const noexcept {
+    return laid_ && std::abs(layout_width() - laid_width_) <= 0.5 && metrics_identity() == metrics_source_ &&
+           fonts().body == laid_body_;
 }
 
 ReferencePage::FaceMetrics ReferencePage::face_metrics(const gf::FontSpec &font) {
@@ -849,15 +889,12 @@ double ReferencePage::lay_out_cards(std::size_t first, std::size_t end, double l
 }
 
 void ReferencePage::relayout() {
-    const gf::Rect viewport = viewport_rectangle();
-    const double width = viewport.width > 0.0 ? viewport.width : client_rectangle().width;
+    const double width = layout_width();
     laid_width_ = width;
+    laid_ = true;
     // The kept measures hold for one source of metrics: attaching to a
     // window (or an off-screen capture) can change it.
-    std::uint64_t source = 0U;
-    const gf::BorrowedPointer<gf::SurfaceRoot> root = attached_surface_root();
-    if (root && (*root).text_metrics_provider() != nullptr)
-        source = (*(*root).text_metrics_provider()).measurement_identity();
+    const std::uint64_t source = metrics_identity();
     if (source != metrics_source_) {
         metrics_source_ = source;
         table_measures_.clear();
@@ -873,6 +910,7 @@ void ReferencePage::relayout() {
     layout_cell_ = no_cell;
     layout_stream_ = 0U;
     const Fonts f = fonts();
+    laid_body_ = f.body;
     const double unit = f.body.size / 13.0;
     const double body_line = std::round(f.body.size * 1.5);
     const double code_line = std::round(f.code.size * 1.5);
@@ -1113,9 +1151,17 @@ void ReferencePage::arrange(gf::Rect final_bounds) {
     // position it had is put back within it.
     const gf::Point kept = scroll_position();
     ScrollableControl::arrange(final_bounds);
-    relayout();
+    // The viewport for the extent laid now first (ScrollableControl's
+    // arrange gives it the whole width, before any scroll bar), so the
+    // width compared is the one the layout was made at; a page is laid out
+    // again only when its width, fonts or metrics changed.
     arrange_scroll_viewport(gf::Size{final_bounds.width, final_bounds.height},
                             gf::Size{content_width_, content_height_});
+    if (!layout_current()) {
+        relayout();
+        arrange_scroll_viewport(gf::Size{final_bounds.width, final_bounds.height},
+                                gf::Size{content_width_, content_height_});
+    }
     const gf::Rect viewport = viewport_rectangle();
     if (viewport.width > 0.0 && std::abs(viewport.width - laid_width_) > 0.5) {
         relayout();
