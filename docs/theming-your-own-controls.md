@@ -229,10 +229,24 @@ process-tank::part(liquid) { transition: --liquid-colour 200ms ease-out; }
 pump-symbol, valve-symbol { --symbol-standard: isa; }
 ```
 
-The transition on `--liquid-colour` is written for the toolkit's
-transitions of animatable registered properties. Until those are built a
-`transition` naming a registered property is refused (E405), and so are
-both packages: the exhibit then shows its controls without its rooms.
+A transition may name a registered property the type declares
+`animatable` for that part; any other `--name` in a transition is refused
+(E405). The curve is the last matching rule's in the states entered, as
+CSS takes it. The move starts when the control's routine reads the value
+with `part_value(*this, part, name)` (the published-states form) and it
+answers a different value than last time; each step of the window's motion
+clock marks the control's paint, and the move lands exactly on the new
+value and leaves nothing on the clock. The first read never moves, reduced
+motion lands at once, and the form taking explicit states always answers
+the resolved value, never a moving one: a test that wants the resolved
+value right after a change reads that form. Colours cross-fade in
+premultiplied sRGB.
+
+Under forced high contrast `part_value` answers the palette's colour for a
+registered colour (from the role it was written with, `StyleValue::origin`,
+as a primitive's colour parameter is drawn), so the tank passes it on
+unmapped. The pump still maps its effect's colours itself, as effects
+always have.
 
 An `arrangement` property is defined only by rules naming no state, as
 the font properties are; a change re-arranges the control. The rest owe a
@@ -251,15 +265,18 @@ process-tank::part(liquid) { primitive: liquid-surface; meniscus: 2; bands: 3; s
 ```
 
 The tank passes its resolved `--liquid-colour` as `PartPaint::generator`'s
-colour, so the liquid follows the theme's colour, and, once transitions of
-registered properties are built, the transition's moving value. The primitive states its cost:
+colour, so the liquid follows the theme's colour and, over 200 ms when a
+level alarm changes it, the transition's moving value. The primitive states its cost:
 about six operations a device pixel and forty a row, declared as 48 a
 pixel, a bound that holds for a part one pixel wide.
 
-The types and the primitive are also written as a control declarations
-file, `pocket_reference/plant_equipment.controls`, the text
-`write_control_declarations(plant_control_anatomies(), &plant_primitive_registry())`
-gives; a test holds the committed file equal to it. The build checks each
+The types, the primitive, the effect and the published value are also
+written as a control declarations file,
+`pocket_reference/plant_equipment.controls`, the text
+`write_control_declarations(source)` gives for a `ControlDeclarationsSource`
+of the plant's anatomies, its primitive registry, its effect registry less
+`built_in_effect_registry()`, and `mix-temperature`; a test holds the
+committed file equal to it and reads it back. The build checks each
 package against it:
 
 ```cmake
@@ -267,11 +284,12 @@ gui_forms_add_theme_check(pocket_reference_interfaces themes/plant_night BASE wi
                           CONTROLS plant_equipment.controls)
 ```
 
-The declarations file carries types and primitives but no effects and no
-published values, so this check still refuses the packages for two things
-the program supplies at run time: the `trip-beacon` effect (E417, the
-check knows only the built-in effects) and the published value
-`mix-temperature` its manifests list (E606, the check publishes none).
+The check compiles the packages as the program does: the plant's types
+beside the stock ones, a stand-in of `liquid-surface` checked by name and
+parameter, `trip-beacon` beside the built-in effects (checked by name; it
+registers unverified there, since verification is a record in the
+program's binary, and the tool says so on standard error without a
+finding), and `mix-temperature` as a published value.
 
 So the night room is another drawing standard as well as another palette:
 heavier walls, conical heads, a mark every 12.5 %, ISA symbols, heavier

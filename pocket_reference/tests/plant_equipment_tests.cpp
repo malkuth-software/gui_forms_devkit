@@ -399,7 +399,12 @@ void test_part_value_answers(Specimens &specimens) {
     window.perform_layout();
     for (ex::PlantSymbol *subject : subjects) {
         for (const gf::StylePropertyDeclaration &property : (*subject).anatomy().style_properties) {
-            const gf::StyleValue value = gf::product::part_value(*subject, property.part, property.name);
+            // The form taking states answers the resolved value, never one
+            // a transition is moving: the tank's routine read
+            // --liquid-colour under the daylight room before this theme
+            // took its place, so the published-states form may be mid-move.
+            const gf::StyleValue value =
+                gf::product::part_value(*subject, property.part, property.name, (*subject).anatomy_states());
             require(initial(property, value), std::string(property.name) + " of " + (*subject).tag() +
                                                   " answers its initial value where no rule sets it");
         }
@@ -438,8 +443,17 @@ void test_declarations_file_matches_the_code() {
     std::ostringstream read{};
     read << file.rdbuf();
     const std::string committed = read.str();
-    const std::string declared =
-        gf::write_control_declarations(ex::plant_control_anatomies(), &ex::plant_primitive_registry());
+    // The program's types, its primitive, its effect (the plant registry
+    // without the built-in effects) and the value it publishes, as the
+    // exhibit compiles its packages with them.
+    const gf::ThemeCompileOptions options = ex::plant_compile_options();
+    gf::ControlDeclarationsSource source{};
+    source.controls = ex::plant_control_anatomies();
+    source.primitives = &ex::plant_primitive_registry();
+    source.effects = &ex::plant_effect_registry();
+    source.built_in_effects = &gf::built_in_effect_registry();
+    source.published_values = options.published_values;
+    const std::string declared = gf::write_control_declarations(source);
     if (committed != declared) {
         // What to commit in its place.
         std::cerr << "plant_equipment.controls should read:\n" << declared;
@@ -452,6 +466,12 @@ void test_declarations_file_matches_the_code() {
             "the declarations file declares the plant's four types");
     require((*back.declarations).primitives().find("liquid_surface") != nullptr,
             "the declarations file declares the liquid surface");
+    const gf::EffectRegistry &effects = (*back.declarations).effects();
+    require(effects.count() == 1U && effects.find("trip_beacon") != nullptr,
+            "the declarations file declares the trip beacon and no built-in effect");
+    const std::span<const std::string> values = (*back.declarations).published_values();
+    require(values.size() == 1U && values[0] == ex::mix_temperature_value,
+            "the declarations file declares the published value mix-temperature");
 }
 
 // -- the exhibit -----------------------------------------------------------------
