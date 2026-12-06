@@ -55,7 +55,6 @@ import argparse
 from dataclasses import dataclass
 import os
 from pathlib import Path
-import platform as host_platform
 import shlex
 import shutil
 import subprocess
@@ -63,11 +62,12 @@ import sys
 
 import build_environment
 import build_guard
+import windows_target
 
 HARNESS: Path = Path(__file__).resolve().parent
 # The harness root: the directory holding harness/ (the devkit's harness/ directory).
 HARNESS_ROOT: Path = HARNESS.parent
-PLATFORMS: tuple[str, ...] = ('windows-x64', 'linux-x64', 'linux-arm64', 'macos-arm64')
+PLATFORMS: tuple[str, ...] = ('windows-x64', 'windows-arm64', 'linux-x64', 'linux-arm64', 'macos-arm64')
 DEVKIT_FILE: str = 'devkit.toml'
 PROJECT_FILE: str = 'harness.toml'
 RESOLVED_RECORD: str = '.ci/gui_forms-resolved.json'
@@ -113,12 +113,9 @@ class Step:
 
 
 def host_platform_name() -> str:
-    machine: str = host_platform.machine().lower()
-    if sys.platform == 'win32':
-        return 'windows-x64'
-    if sys.platform == 'darwin':
-        return 'macos-arm64'
-    return 'linux-arm64' if machine in ('arm64', 'aarch64') else 'linux-x64'
+    """This host as a platform name; on Windows the target windows_target.py names, else the native machine."""
+    result: str = windows_target.host_platform_name()
+    return result
 
 
 def tool(name: str) -> list[str]:
@@ -152,7 +149,7 @@ def preparation(options: Options) -> list[Step]:
         steps.append(Step('resolving GUI.Forms', resolve))
     steps.append(Step('fetching the SDK', tool('resolve_gui_forms.py') + ['fetch', '--platform', options.platform,
                                                                           '--workspace', workspace]))
-    if options.platform == 'windows-x64':
+    if windows_target.is_windows_platform(options.platform):
         steps.append(Step('restoring the Windows toolchain',
                           tool('restore_local.py') + ['toolchain', '--platform', options.platform]))
         steps.append(Step('restoring or building the own runtime',
@@ -183,9 +180,13 @@ def own_runtime_options(options: Options, settings: list[tuple[str, str]]) -> li
     the own runtime's libc++, and every executable fails on duplicate
     std::exception and std::bad_alloc symbols.
     """
-    if options.platform != 'windows-x64':
+    if not windows_target.is_windows_platform(options.platform):
         return []
     result: list[str] = ['-DGUI_FORMS_MSVC_RUNTIME=OWN']
+    # windows-arm64 names its target (cmake/llvm22-windows-msvc.cmake); windows-x64's configure is unchanged.
+    arch: str = windows_target.by_platform(options.platform).arch
+    if arch != windows_target.X64.arch:
+        result.append('-DGUI_FORMS_WINDOWS_ARCH=' + arch)
     name: str
     value: str
     for name, value in settings:
@@ -293,13 +294,17 @@ def check_inputs(options: Options) -> None:
 
 def build(options: Options) -> None:
     check_inputs(options)
+    if windows_target.is_windows_platform(options.platform):
+        # The target for every step's tool (restore_local.py, own_runtime_local.py and the GUI.Forms
+        # own_runtime.py it runs, the toolchain file): the platform built, not the host's machine.
+        os.environ[windows_target.GENERIC_VARIABLE] = windows_target.by_platform(options.platform).arch
     settings: list[tuple[str, str]] = []
     step: Step
     for step in preparation(options):
         printed: str = run(options, step)
         if step.settings:
             settings.extend(settings_of(printed))
-    if options.dry_run and options.platform == 'windows-x64':
+    if options.dry_run and windows_target.is_windows_platform(options.platform):
         settings.append(('CMAKE_TOOLCHAIN_FILE', (options.app / '.ci' / 'gui_forms-tools' / 'cmake'
                                                   / 'llvm22-windows-msvc.cmake').as_posix()))
     run(options, environment_step(options, settings))

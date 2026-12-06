@@ -148,7 +148,9 @@ REF_TEXT: re.Pattern[str] = re.compile(r'[A-Za-z0-9._/-]+')
 # one only when none verifies).
 RUNTIME_ASSET: str = 'gui-forms-runtime-{platform}.tar.gz'
 CHANNELS: tuple[str, ...] = ('main', 'stable')
-PLATFORMS: tuple[str, ...] = ('linux-x64', 'linux-arm64', 'macos-arm64', 'windows-x64')
+# windows-arm64 (owner, 2026-12-05): fetched when a build publishes it; until its jobs are green
+# no devkit.toml lists it, so no resolve requires it.
+PLATFORMS: tuple[str, ...] = ('linux-x64', 'linux-arm64', 'macos-arm64', 'windows-x64', 'windows-arm64')
 RELEASES_PER_PAGE: int = 100
 RELEASE_PAGES: int = 3
 GITHUB_API: str = 'https://api.github.com/'

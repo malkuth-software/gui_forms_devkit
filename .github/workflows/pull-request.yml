@@ -38,6 +38,9 @@ jobs:
         run: python -B harness/harness/run_checks.py --profile strict views programs
   newest:
     uses: ./.github/workflows/build.yml
+    # windows-arm64 on checkpoint pull requests until green (D7).
+    with:
+      windows-arm64: ${{ startsWith(github.head_ref, 'checkpoint/') }}
   floor:
     if: github.event_name == 'pull_request'
     uses: ./.github/workflows/build.yml

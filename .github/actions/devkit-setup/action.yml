@@ -14,7 +14,7 @@ name: devkit setup
 description: Toolchain, compile environment and project settings for a devkit build
 inputs:
   platform:
-    description: linux-x64, linux-arm64, macos-arm64 or windows-x64
+    description: linux-x64, linux-arm64, macos-arm64, windows-x64 or windows-arm64
     required: true
   save-packages:
     description: whether this run may save the Ubuntu package cache (main only)

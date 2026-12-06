@@ -383,7 +383,7 @@ def check_environment(inputs: Inputs, expected: dict[str, str]) -> list[Finding]
 
 def check_runtime(workspace: Path, platform: str) -> list[Finding]:
     """A warning when macOS or Linux has no restored C++ runtime: building one is slow, not wrong."""
-    if platform == 'windows-x64':
+    if platform.startswith('windows-'):
         return []
     directory: Path = workspace / RUNTIME_DIRECTORY
     found: list[Path] = [] if not directory.is_dir() else [

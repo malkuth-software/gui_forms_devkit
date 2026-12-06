@@ -77,6 +77,18 @@ class DevkitBuildTests(unittest.TestCase):
         linux: list[str] = devkit_build.build_steps(self.options('linux-x64'), [], display=True)[0].command
         self.assertFalse([argument for argument in linux if argument.startswith('-DGUI_FORMS_MSVC_RUNTIME')])
 
+    def test_windows_arm64_prepares_and_configures_as_windows_naming_its_target(self) -> None:
+        steps: list[devkit_build.Step] = devkit_build.preparation(self.options('windows-arm64'))
+        self.assertTrue([step for step in steps if step.what == 'restoring the Windows toolchain'])
+        self.assertTrue([step for step in steps if step.what == 'restoring or building the own runtime'])
+        settings: list[tuple[str, str]] = devkit_build.settings_of(
+            'GUI_FORMS_OWN_RUNTIME_SOURCE=C:/r/stxlib\nCMAKE_TOOLCHAIN_FILE=C:/t/llvm22-windows-msvc.cmake\n')
+        configure: list[str] = devkit_build.build_steps(self.options('windows-arm64'), settings, display=True)[0].command
+        self.assertIn('-DGUI_FORMS_MSVC_RUNTIME=OWN', configure)
+        self.assertIn('-DGUI_FORMS_WINDOWS_ARCH=arm64', configure)
+        x64: list[str] = devkit_build.build_steps(self.options('windows-x64'), settings, display=True)[0].command
+        self.assertFalse([argument for argument in x64 if argument.startswith('-DGUI_FORMS_WINDOWS_ARCH')])
+
     def test_a_consumer_configures_with_llvm22_and_the_guard_of_this_harness(self) -> None:
         steps: list[devkit_build.Step] = devkit_build.build_steps(self.options('linux-x64'), [], display=False)
         self.assertEqual(self.whats(steps), ['configuring', 'building', 'testing'])

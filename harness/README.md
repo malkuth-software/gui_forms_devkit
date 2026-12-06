@@ -62,6 +62,17 @@ path-for-path copy.
   so a toolchain an older harness extracted with hard links is repaired before
   use. The workflow step 5bfc229 adds to template_harness's bootstrap proof is
   not copied (the devkit has no bootstrap proof).
+- Resynced from template_harness `claude/windows-arm64` 0f88393
+  (2026-12-05, the windows-arm64 target): `harness/windows_toolchain.py`,
+  `harness/restore_local.py` and `test_windows_toolchain.py` path for path,
+  and the new `harness/windows_target.py`, `test_windows_target.py` and
+  `windows_llvm_native.json` (the pinned native arm64 LLVM an arm64 host
+  restores). The same change made by hand in the files that differ here:
+  windows-arm64 among `bootstrap.py`, `devkit_build.py`, `project.py`,
+  `resolve_gui_forms.py` and `build_environment.py`'s platforms, the host's
+  platform from `windows_target.py`, and the Windows branches of
+  `devkit_build.py`, `build_guard.py`, `build_environment.py` and
+  `cmake/DevkitBuildGuard.cmake` taken by either Windows platform.
 
 - Resynced from template_harness claude/macos-sdk-15 0a6ec94 and its
   follow-up (2026-12-05): the macOS 15 SDK pin (owner ruling, 2026-12-04),

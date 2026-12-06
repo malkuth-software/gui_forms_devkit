@@ -55,6 +55,10 @@ on:
         description: days to keep devkit-<platform> (0 for the repository's default)
         type: number
         default: 0
+      windows-arm64:
+        description: add the windows-arm64 row (windows-11-arm), which continues on error until it is green
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -62,12 +66,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {runner: macos-15, platform: macos-arm64, shell: bash}
-          - {runner: windows-2022, platform: windows-x64, shell: 'msys2 {0}'}
-          - {runner: ubuntu-24.04, platform: linux-x64, shell: bash}
-          - {runner: ubuntu-24.04-arm, platform: linux-arm64, shell: bash}
+        # windows-arm64 (aarch64-pc-windows-msvc on windows-11-arm; owner,
+        # 2026-12-05, the windows-arm64 study D7) only when a caller asks
+        # (`windows-arm64`: checkpoint pull requests, a dispatched lockstep)
+        # until its builds are green; it needs a GUI.Forms build that
+        # publishes a windows-arm64 SDK. devkit.toml does not list it yet.
+        include: ${{ fromJSON(inputs.windows-arm64 && '[{"runner":"macos-15","platform":"macos-arm64","shell":"bash"},{"runner":"windows-2022","platform":"windows-x64","shell":"msys2 {0}"},{"runner":"ubuntu-24.04","platform":"linux-x64","shell":"bash"},{"runner":"ubuntu-24.04-arm","platform":"linux-arm64","shell":"bash"},{"runner":"windows-11-arm","platform":"windows-arm64","shell":"msys2 {0}"}]' || '[{"runner":"macos-15","platform":"macos-arm64","shell":"bash"},{"runner":"windows-2022","platform":"windows-x64","shell":"msys2 {0}"},{"runner":"ubuntu-24.04","platform":"linux-x64","shell":"bash"},{"runner":"ubuntu-24.04-arm","platform":"linux-arm64","shell":"bash"}]') }}
     runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ matrix.platform == 'windows-arm64' }}
     timeout-minutes: 90
     defaults:
       run:
@@ -87,6 +93,9 @@ jobs:
       # The lockstep restores the previous revision's cache to fill this one's
       # (harness/harness/build_guard.py lockstep_advance).
       GUI_FORMS_DEVKIT_LOCKSTEP_ADVANCE: ${{ inputs.advance && inputs.revision || '' }}
+      # The Windows target (harness/harness/windows_target.py; GUI.Forms'
+      # own_runtime.py and toolchain file read it): empty except windows-arm64.
+      HARNESS_WINDOWS_ARCH: ${{ matrix.platform == 'windows-arm64' && 'arm64' || '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/devkit-setup
@@ -122,6 +131,7 @@ jobs:
         if: runner.os == 'Windows'
         with:
           revision: ${{ steps.resolved.outputs.revision }}
+          arch: ${{ matrix.platform == 'windows-arm64' && 'arm64' || 'x64' }}
       # Pocket Reference's pages come from GUI.Forms' reference docs
       # (docs/api, manifests/controls.json) of exactly the resolved build. The
       # SDK does not install them yet, so they come from the public
