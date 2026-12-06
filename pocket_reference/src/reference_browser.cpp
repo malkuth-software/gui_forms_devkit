@@ -93,7 +93,17 @@ void ReferenceBrowser::attach(std::string_view start) {
     (*(*split).second_panel()).add_child(page_pane_);
     (*split).fixed_panel = gf::SplitFixedPanel::first;
     (*split).splitter_distance = 290.0;
-    (*split).splitter_width = 5.0;
+    // The seam as File Manager has it (the M12p32 seam study): a 3-unit band
+    // inside a 12-unit hit strip, and the toolkit's collapse tab for the
+    // contents, small at rest and growing as the pointer comes near
+    // (SplitterGrip); a press on it, Enter or Space folds the contents away.
+    gf::SplitSeamGeometry seam{};
+    seam.visible_thickness = 3.0;
+    seam.hit_before = 4.5;
+    seam.hit_after = 4.5;
+    seam.minimum_hit_target = 12.0;
+    (*split).splitter_geometry = seam;
+    (*split).collapse_panel = gf::SplitFixedPanel::first;
     (*(*page_pane_).page_find_bar).visible = false;
 
     build_menus();
