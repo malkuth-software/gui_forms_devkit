@@ -113,6 +113,11 @@ endif()
 if(TARGET pocket-reference-layout-audit-tests)
     add_test(NAME pocket_reference_layout_audit_tests COMMAND pocket-reference-layout-audit-tests)
 endif()
+# Its plant-equipment exhibit: the program's own control types and the two
+# theme packages it ships for them.
+if(TARGET pocket-reference-plant-tests)
+    add_test(NAME pocket_reference_plant_tests COMMAND pocket-reference-plant-tests)
+endif()
 # Its round Back and Forward buttons: one continuous ring in every state.
 if(TARGET pocket-reference-nav-button-tests)
     add_test(NAME pocket_reference_nav_button_tests COMMAND pocket-reference-nav-button-tests)

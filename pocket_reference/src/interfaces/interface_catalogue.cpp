@@ -4,6 +4,7 @@
 #include "../exhibits/claim_form.hpp"
 #include "../exhibits/node_graph_exhibit.hpp"
 #include "../exhibits/operator_station.hpp"
+#include "../exhibits/plant_equipment.hpp"
 #include "../exhibits/signal_analyser.hpp"
 #include "../mockups/card_stream.hpp"
 #include "../mockups/chat_stress.hpp"
@@ -72,6 +73,10 @@ constexpr std::array catalogue{
                   "A batch-blending line's operator station: plant mimic, a tripped pump, valves, trend and "
                   "alarms, simulated live.",
                   exhibits::operator_station_size, false, &exhibits::make_operator_station},
+    InterfaceSpec{exhibits::plant_equipment_id, "Plant Equipment", InterfaceGroup::exhibits,
+                  "The station's tanks, pumps and valves as the program's own control types, themed by two "
+                  "packages it ships: a daylight and a night control room.",
+                  exhibits::plant_equipment_size, false, &exhibits::make_plant_equipment},
     InterfaceSpec{exhibits::signal_analyser_id, "Signal Analyser", InterfaceGroup::exhibits,
                   "A four-channel oscilloscope over synthetic signals: trigger, time cursors, FFT spectrum and "
                   "measurements.",

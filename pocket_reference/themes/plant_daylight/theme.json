@@ -1,0 +1,8 @@
+{
+  "format": "gui-forms-theme/1",
+  "name": "plant-daylight",
+  "version": "0.1.0",
+  "engine": ">=0.3",
+  "sheet": {"path": "plant_daylight.theme.css", "sha256": "fbedaca1c15f72da8fbf11fae8a7fbf9cbed8436ab043e1a5d153b633d8e3418"},
+  "published_values": ["mix-temperature"]
+}
