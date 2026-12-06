@@ -330,9 +330,11 @@ compiler cache from its newest lockstep release. Pocket Reference is then at
 Pocket Reference's pages are made from GUI.Forms' reference docs of exactly
 the resolved build. Until the SDK ships them, configure with
 `-DPOCKET_REFERENCE_DOCS=<a GUI.Forms checkout at the resolved revision>`
-(CI makes a sparse checkout of `docs/api/`, `manifests/controls.json` and
-`CMakeLists.txt` at `.sdk/gui-forms-docs`, `.github/workflows/build.yml`);
-without it Pocket Reference builds without its reference pack.
+(CI makes a sparse checkout of `docs/api/`, the written books under
+`docs/`, `manifests/controls.json`, `CMakeLists.txt` and the few headers the
+books' numbers are read from at `.sdk/gui-forms-docs`,
+`.github/workflows/build.yml`); without it Pocket Reference builds without
+its reference pack.
 
 To build and test again later, from the devkit checkout:
 

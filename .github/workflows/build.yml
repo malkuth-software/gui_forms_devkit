@@ -132,12 +132,15 @@ jobs:
         with:
           revision: ${{ steps.resolved.outputs.revision }}
           arch: ${{ matrix.platform == 'windows-arm64' && 'arm64' || 'x64' }}
-      # Pocket Reference's pages come from GUI.Forms' reference docs
-      # (docs/api, manifests/controls.json) of exactly the resolved build. The
-      # SDK does not install them yet, so they come from the public
-      # repository at the resolved revision, a sparse checkout under .sdk/;
-      # once the SDK ships share/GUIForms/docs/api this step skips itself and
-      # the pack is made from the SDK alone.
+      # Pocket Reference's pages come from GUI.Forms' docs of exactly the
+      # resolved build: the reference (docs/api, manifests/controls.json) and
+      # the written books (the user guide, development, building, the
+      # release notes and the STXC proof, with the files their numbers and
+      # includes are read from). The SDK does not install them yet, so they
+      # come from the public repository at the resolved revision, a sparse
+      # checkout under .sdk/; once the SDK ships share/GUIForms/docs/api this
+      # step skips itself and the pack is made from the SDK alone (the API
+      # pages only).
       - name: Check out GUI.Forms' reference docs at the resolved revision
         if: hashFiles('.sdk/gui-forms-sdk/share/GUIForms/docs/api/**') == ''
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -150,6 +153,15 @@ jobs:
           sparse-checkout: |
             /CMakeLists.txt
             /docs/api/
+            /docs/user/
+            /docs/dev/
+            /docs/building/
+            /docs/release/
+            /docs/integrity/STXC.md
+            /packaging/RELEASE_NOTES.md
+            /include/gui_forms/c/gf_abi.h
+            /include/gui_forms/drawing_c_api.h
+            /include/gui_forms/host/types/host_capabilities/host_capabilities.hpp
             /manifests/controls.json
       - name: Restore the devkit's cache of the resolved revision, or its newest
         run: |
