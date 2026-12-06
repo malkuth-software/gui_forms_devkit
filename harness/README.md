@@ -101,6 +101,7 @@ path-for-path copy.
 | `example_app/` (with `build.py`, `devkit.toml`, `harness.toml`) | the reference app, built against the prebuilt SDK |
 | `harness/check_retained_mode.py` | the retained-mode review every GUI.Forms app benefits from (consumer profile) |
 | `templates/app/tests/interaction_tests.cpp`, `example_app/tests/` | the pointer-motion test: hover and drag cost no layout |
+| `layout_audit/layout_audit.hpp` | new: the layout audit, a class test over an app's pages or views (header only): scrolling, hovering and resizing every page must run no layout whose inputs are unchanged (the window's `set_layout_audit` and `take_layout_runs`); Pocket Reference runs it (`pocket_reference/tests/layout_audit_tests.cpp`) |
 | `harness/check_house_style.py`, `check_lifetime_rules.py` | opt-in, the strict profile (`harness/run_checks.py --profile strict`); our apps switch it on, outsiders may leave it off. The retained check also reuses the house-style lexer |
 | `harness/resolve_gui_forms.py` | new: resolves `devkit.toml`'s pin to a published build, restores its `gui-forms-runtime-<platform>` asset when it has one, and unpacks its SDK at `.sdk/gui-forms-sdk` |
 | `harness/build_guard.py`, `harness/cmake/DevkitBuildGuard.cmake` | new: stops a build that would not use the prebuilt SDK and restored cache ("likely misconfiguration preventing efficient incremental building"); a runtime to build is a warning only |

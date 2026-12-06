@@ -170,6 +170,16 @@ target_link_libraries(pocket-reference-index-tests PRIVATE GUIForms::Application
 # It reads the theme header gui_forms_add_theme generates for the program
 # below (gui_forms_themes/pocket_reference_theme.hpp): one rule makes it,
 # so the suite waits for the program's target instead of adding another.
+# The devkit's layout audit (harness/layout_audit) over every page of the
+# fixture book: scrolling, hovering and resizing run no layout whose inputs
+# are unchanged.
+add_executable(pocket-reference-layout-audit-tests tests/layout_audit_tests.cpp src/reference_document.cpp
+                                                   src/reference_page.cpp)
+target_include_directories(pocket-reference-layout-audit-tests PRIVATE src)
+target_compile_definitions(pocket-reference-layout-audit-tests PRIVATE
+                           POCKET_REFERENCE_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+target_link_libraries(pocket-reference-layout-audit-tests PRIVATE GUIForms::Application stxlib::algorithms
+                                                                  pocket_reference_coder)
 add_executable(pocket-reference-nav-button-tests tests/nav_button_tests.cpp)
 target_link_libraries(pocket-reference-nav-button-tests PRIVATE GUIForms::Application)
 target_include_directories(pocket-reference-nav-button-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/gui_forms_themes")
@@ -185,6 +195,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   add_test(NAME pocket_reference_page_tests COMMAND pocket-reference-page-tests)
   add_test(NAME pocket_reference_index_tests COMMAND pocket-reference-index-tests)
   add_test(NAME pocket_reference_nav_button_tests COMMAND pocket-reference-nav-button-tests)
+  add_test(NAME pocket_reference_layout_audit_tests COMMAND pocket-reference-layout-audit-tests)
   add_test(NAME pocket_reference_interface_tests COMMAND pocket-reference-interface-tests)
 endif()
 
