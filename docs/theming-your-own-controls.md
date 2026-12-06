@@ -168,6 +168,82 @@ resolver takes the user theme's rules from the window whatever theme a
 control is drawn in. It can name the plant's types because the program
 passes them in `ApplicationThemeConfig::controls`.
 
+## Properties of your own, and a primitive (the theme extension)
+
+The sheets above set only what GUI.Forms already defines. The theme
+extension lets a type register typed custom properties, as CSS's
+`@property` registers one, and a program register drawing primitives.
+
+A type registers its properties in its anatomy:
+
+```cpp
+constexpr std::array<std::string_view, 3> head_shapes{{"flat", "dished", "cone"}};
+constexpr std::array<gf::StylePropertyDeclaration, 4> tank_style_properties{{
+    {.name = "--wall-thickness", .part = "shell", .kind = gf::StylePropertyKind::length,
+     .minimum = 0.5, .maximum = 8.0, .initial_number = 1.5, .use = gf::StylePropertyUse::arrangement},
+    {.name = "--level-marks", .part = "level_marks", .kind = gf::StylePropertyKind::integer,
+     .minimum = 0.0, .maximum = 10.0, .initial_number = 4.0},
+    {.name = "--head-shape", .part = "shell", .kind = gf::StylePropertyKind::choice,
+     .choices = head_shapes, .initial_choice = 1U},
+    {.name = "--liquid-colour", .part = "liquid", .kind = gf::StylePropertyKind::colour,
+     .initial_colour = gf::Color::rgba(127, 176, 220), .animatable = true},
+}};
+// ControlAnatomy{..., .style_properties = tank_style_properties}
+```
+
+and its code reads the resolved value where it draws or lays out:
+
+```cpp
+const gf::StyleValue head = gf::product::part_value(*this, "shell", "--head-shape");
+if (head.choice == cone_head) { /* clip the shell to a cone */ }
+```
+
+| Type | Property | Kind | Read in | Changes |
+|---|---|---|---|---|
+| `process-tank` | `--wall-thickness` | length, arrangement | `arrange` | where the liquid stands |
+| | `--level-marks` | integer | `on_paint` | how many level marks |
+| | `--head-shape` | `flat`, `dished`, `cone` | `on_paint` | the vessel's outline |
+| | `--liquid-colour` | colour, animatable | `on_paint` | the liquid primitive's colour |
+| `pump-symbol` | `--symbol-standard` | `iso`, `isa` | `on_paint` | a tangential discharge nozzle (isa) |
+| | `--line-weight` | length | publish, `on_paint` | the ports' thickness |
+| `valve-symbol` | `--symbol-standard` | `iso`, `isa` | `on_paint` | a ball in the body (isa) |
+| | `--line-weight` | length | publish, `on_paint` | the stem's thickness |
+
+A sheet sets them as custom properties; a value of the wrong kind, out of
+range, or an unknown keyword refuses the package when it compiles:
+
+```css
+process-tank::part(shell) { --wall-thickness: 3px; --head-shape: cone; }      /* night */
+process-tank::part(liquid):state(high-level) { --liquid-colour: color-mix(...); }
+process-tank::part(liquid) { transition: --liquid-colour 200ms ease-out; }
+pump-symbol, valve-symbol { --symbol-standard: isa; }
+```
+
+An `arrangement` property is defined only by rules naming no state, as
+the font properties are; a change re-arranges the control. The rest owe a
+repaint. Where no rule sets a property, `part_value` answers the
+declaration's initial value with `authored` false; the daylight room
+leaves `--symbol-standard` alone and draws ISO symbols.
+
+The tank's liquid is drawn by the program's own primitive,
+`liquid-surface` (`plant_primitives.hpp`), an `EnginePrimitive` registered
+in a copy of `builtin_primitive_registry()` and passed as
+`ThemeCompileOptions::primitives` and `ApplicationThemeConfig::primitives`
+(and installed with `install_primitive_registry` for user themes):
+
+```css
+process-tank::part(liquid) { primitive: liquid-surface; meniscus: 2; bands: 3; shade: 0.16; }
+```
+
+The tank passes its resolved `--liquid-colour` as `PartPaint::generator`'s
+colour, so the transition moves the liquid. The primitive states its cost:
+about six operations a device pixel and forty a row, declared as 48 a
+pixel, a bound that holds for a part one pixel wide.
+
+So the night room is another drawing standard as well as another palette:
+heavier walls, conical heads, a mark every 12.5 %, ISA symbols, heavier
+lines, with no code in the program for either look.
+
 ## The side pane
 
 Stock controls, refilled on a change of selection, room or the selected
@@ -178,4 +254,5 @@ symbol's states, never per tick:
   read lexically from the package's sheet;
 - what each part resolves to: the primitive that draws it (or the built-in
   recipe), its effect, and its text colour, from `product::part_plan` and
-  `product::part_recipe`.
+  `product::part_recipe`; then each style property the type registers, its
+  value from `product::part_value`, and whether a rule authored it.

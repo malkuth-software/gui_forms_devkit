@@ -13,7 +13,14 @@
 // application colour roles (plant-running, plant-stopped, plant-tripped,
 // plant-warning, plant-liquid), an application effect (trip-beacon,
 // plant_effects.hpp) and a published value (mix-temperature, the mix
-// tank's temperature, which drives the heater's glow).
+// tank's temperature, which drives the heater's glow). With the theme
+// extension, the types also register style properties (--wall-thickness,
+// --level-marks, --head-shape, --liquid-colour, --symbol-standard,
+// --line-weight) that their code reads with product::part_value, and the
+// packages select the program's own primitive, liquid-surface
+// (plant_primitives.hpp), for the tanks' liquid: the night room changes
+// the equipment's geometry as well as its colours, with no code for
+// either look.
 //
 // Behaviour: the plant runs at twenty times real time on the board's
 // animation timer (a tick every half second advances ten plant seconds).
