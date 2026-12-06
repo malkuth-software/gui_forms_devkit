@@ -155,6 +155,8 @@ std::unique_ptr<gf::Application> create_figure_application() {
     gf::ApplicationConfig config{};
     config.theme.base = gf::ThemeBase::windows_professional;
     config.theme.effects = &gf::built_in_effect_registry();
+    // Draws off screen only: no host start.
+    config.connect_host = false;
     gf::ApplicationCreateResult created = gf::Application::create(std::move(config));
     return std::move(created.application);
 }

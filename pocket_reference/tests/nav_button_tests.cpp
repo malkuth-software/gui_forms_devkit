@@ -307,6 +307,8 @@ void test_round_button_ring_in_every_state() {
     gf::ApplicationConfig config{};
     config.theme.base = gf::ThemeBase::windows_professional;
     config.theme.packages.push_back(pocket_reference::pocket_reference_theme());
+    // Off screen only: no host start.
+    config.connect_host = false;
     gf::ApplicationCreateResult created = gf::Application::create(std::move(config));
     require(static_cast<bool>(created), "cannot create the application");
     gf::OffscreenRasterCreateResult made = gf::OffscreenRaster::create();

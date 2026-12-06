@@ -42,9 +42,12 @@
 #include <gui_forms/capture/specimen_states/specimen_states.hpp>
 #include <gui_forms/components/business_card/business_card.hpp>
 
+#include <stxlib/threads.hpp>
+
 #include <array>
 #include <cstdint>
 #include <cstdlib>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -276,6 +279,47 @@ int capture_interfaces(gf::Application &application,
     return 0;
 }
 
+// The pack opened and its index built on a worker (the start order:
+// GUI.Forms' Application::create connects to the host meanwhile, and the
+// host's start-up waits on the window server, not on this work). `failure`
+// carries what the load threw, rethrown where the content is taken.
+struct ContentLoad final {
+    std::filesystem::path pack;
+    std::shared_ptr<const pocket_reference::ReferenceContent> content;
+    std::exception_ptr failure;
+
+    void load() noexcept {
+        try {
+            content = pocket_reference::make_reference_content(pocket_reference::Book::open(pack));
+        } catch (...) {
+            failure = std::current_exception();
+        }
+    }
+
+    static void run(const stxlib::StopSignal &, void *context) noexcept { (*static_cast<ContentLoad *>(context)).load(); }
+};
+
+// Starts `load` on a worker; when no thread can be started, loads it here.
+// The thread is joined before the content is read (take_content).
+stxlib::Thread start_content_load(ContentLoad &load) {
+    stxlib::OperationResult<stxlib::Thread> started = stxlib::Thread::start(&ContentLoad::run, &load);
+    if (started.failed()) {
+        load.load();
+        return stxlib::Thread{};
+    }
+    stxlib::Thread thread = static_cast<stxlib::OperationResult<stxlib::Thread> &&>(started).take_value();
+    return thread;
+}
+
+// Joins the worker and gives the content, or rethrows what its load threw.
+std::shared_ptr<const pocket_reference::ReferenceContent> take_content(ContentLoad &load, stxlib::Thread &worker) {
+    static_cast<void>(worker.join());
+    if (load.failure)
+        std::rethrow_exception(load.failure);
+    std::shared_ptr<const pocket_reference::ReferenceContent> content = std::move(load.content);
+    return content;
+}
+
 // Runs `entries`; the result's exit code.
 int run_windows(gf::Application &application, std::vector<gf::ApplicationWindow> entries) {
     const gf::ApplicationResult result = application.run(std::move(entries));
@@ -306,9 +350,24 @@ int main(int argc, char **argv) {
         identity.website = "https://malkuthsoft.com";
         identity.copyright = "Copyright (c) 2026 Malkuth Software";
         gf::set_program_identity(identity);
-        // The application first: its theme is the windows-professional base
-        // with Pocket Reference's package, which may name the page's parts.
+        // The start order: the pack opens and its index is built on a
+        // worker, started first, while Application::create connects to the
+        // host (AppKit, Win32 or X11 start-up, which waits on the window
+        // server) and publishes the core fonts' decode to GUI.Forms' worker
+        // pool. The content is joined before the reference window is made.
+        // Needed for the reference; for --screenshots, the reference is
+        // skipped without it.
+        const bool needs_content = !options.screenshots.empty() || reference_main;
+        ContentLoad content_load{};
+        content_load.pack = options.pack;
+        // Declared after content_load, which its entry borrows: joined first.
+        stxlib::Thread content_worker = needs_content ? start_content_load(content_load) : stxlib::Thread{};
+        // The application: its theme is the windows-professional base with
+        // Pocket Reference's package, which may name the page's parts. A run
+        // that draws off screen and exits (--screenshots, --capture) shows no
+        // window, so it does not connect to the host.
         gf::ApplicationConfig config{};
+        config.connect_host = options.screenshots.empty() && options.capture.empty();
         config.theme.base = gf::ThemeBase::windows_professional;
         config.theme.packages.push_back(pocket_reference::pocket_reference_theme());
         const std::array<gf::ControlAnatomy, 1> controls{{pocket_reference::ReferencePage::page_anatomy()}};
@@ -319,20 +378,16 @@ int main(int argc, char **argv) {
                       << ':' << finding.column << ' ' << finding.detail << '\n';
         if (!created)
             throw std::runtime_error("Cannot create the application.");
-        // The pack, and the index built from it when it is opened: needed
-        // for the reference; for --screenshots, the reference is skipped
-        // without it. Opened after the application, whose create publishes
-        // the core fonts' decode to GUI.Forms' worker pool: the decode runs
-        // while the pack opens and its index is built.
+        // The pack's content, from the worker.
         std::shared_ptr<const pocket_reference::ReferenceContent> content;
         if (!options.screenshots.empty()) {
             try {
-                content = pocket_reference::make_reference_content(pocket_reference::Book::open(options.pack));
+                content = take_content(content_load, content_worker);
             } catch (const std::exception &e) {
                 std::cerr << "Pocket Reference: " << e.what() << '\n';
             }
         } else if (reference_main) {
-            content = pocket_reference::make_reference_content(pocket_reference::Book::open(options.pack));
+            content = take_content(content_load, content_worker);
         }
         int exit_code = 1;
         {

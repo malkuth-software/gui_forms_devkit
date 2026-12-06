@@ -344,6 +344,8 @@ int main() {
         test_chat();
         gf::ApplicationConfig config{};
         config.theme.base = gf::ThemeBase::windows_professional;
+        // Off screen only: no host start.
+        config.connect_host = false;
         gf::ApplicationCreateResult created = gf::Application::create(std::move(config));
         require(static_cast<bool>(created), "cannot create the application");
         gf::OffscreenRasterCreateResult made = gf::OffscreenRaster::create();

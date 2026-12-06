@@ -24,7 +24,10 @@ struct CloseWhenReady final {
 };
 
 int run(const bool close_when_ready) {
-    // The application comes first, so the window made below joins it.
+    // The application comes first, so the window made below joins it. Its
+    // create connects to the host at once; a program with data to load
+    // starts that on a worker before create, so the two overlap, and joins
+    // it before making the window that shows the data.
     gui_forms::ApplicationCreateResult created = gui_forms::Application::create(gui_forms::ApplicationConfig{});
     if (!created) {
         std::cerr << "example_app: the application was not created (error "
