@@ -108,6 +108,11 @@ endif()
 if(TARGET pocket-reference-interface-tests)
     add_test(NAME pocket_reference_interface_tests COMMAND pocket-reference-interface-tests)
 endif()
+# Its pages under the devkit's layout audit (harness/layout_audit): no
+# layout runs with its inputs unchanged while scrolling, hovering, resizing.
+if(TARGET pocket-reference-layout-audit-tests)
+    add_test(NAME pocket_reference_layout_audit_tests COMMAND pocket-reference-layout-audit-tests)
+endif()
 # Its round Back and Forward buttons: one continuous ring in every state.
 if(TARGET pocket-reference-nav-button-tests)
     add_test(NAME pocket_reference_nav_button_tests COMMAND pocket-reference-nav-button-tests)
