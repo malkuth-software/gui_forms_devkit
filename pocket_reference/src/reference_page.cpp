@@ -5,7 +5,7 @@
 #include <gui_forms/event/event/event.hpp>
 #include <gui_forms/host/services/host_services.hpp>
 #include <gui_forms/surface_root/surface_root.hpp>
-#include <gui_forms/theme/part_painting/part_painting.hpp>
+#include <gui_forms/engine/part_painting/part_painting.hpp>
 #include <gui_forms/theme/stock_anatomies/stock_anatomies.hpp>
 #include <gui_forms/typography/types/typography_types.hpp>
 #include <gui_forms/window/window.hpp>
