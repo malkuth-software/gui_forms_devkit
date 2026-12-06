@@ -118,13 +118,19 @@ if(COMMAND gui_forms_verify_effects)
   gui_forms_verify_effects(pocket_reference_interfaces SOURCES src/exhibits/plant_effects.cpp)
 endif()
 # The plant-equipment exhibit's two rooms, packages the program ships and
-# swaps at run time. Not CHECKed at build time: the build-time check knows
-# only the stock control types and the built-in effects, and these name the
-# program's own (the exhibit's tests compile them with the program's).
+# swaps at run time, each checked at build time with the program's own
+# control types and primitive from its declarations file
+# (plant_equipment.controls, written by write_control_declarations; the
+# plant tests hold it equal to what the code declares). Each package is
+# checked alone, as the exhibit compiles it.
 gui_forms_add_theme(pocket_reference_interfaces themes/plant_daylight FUNCTION plant_daylight_theme
                     NAMESPACE pocket_reference)
 gui_forms_add_theme(pocket_reference_interfaces themes/plant_night FUNCTION plant_night_theme
                     NAMESPACE pocket_reference)
+gui_forms_add_theme_check(pocket_reference_interfaces themes/plant_daylight BASE windows-professional
+                          CONTROLS plant_equipment.controls)
+gui_forms_add_theme_check(pocket_reference_interfaces themes/plant_night BASE windows-professional
+                          CONTROLS plant_equipment.controls)
 set(pocket_reference_devkit_views process_control data_workbench touch_start correspondence code_zoom mockup_factory)
 set(pocket_reference_has_devkit_views TRUE)
 foreach(view IN LISTS pocket_reference_devkit_views)
@@ -215,6 +221,8 @@ gui_forms_use_library_allocator(pocket-reference-interface-tests)
 # lays nothing out.
 add_executable(pocket-reference-plant-tests tests/plant_equipment_tests.cpp)
 target_link_libraries(pocket-reference-plant-tests PRIVATE pocket_reference_interfaces GUIForms::Application)
+target_compile_definitions(pocket-reference-plant-tests PRIVATE
+                           POCKET_REFERENCE_PLANT_CONTROLS="${CMAKE_CURRENT_SOURCE_DIR}/plant_equipment.controls")
 gui_forms_use_library_allocator(pocket-reference-plant-tests)
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   enable_testing()
