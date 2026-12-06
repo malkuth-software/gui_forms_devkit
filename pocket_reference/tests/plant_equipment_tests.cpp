@@ -20,7 +20,9 @@
 // - a style property a sheet may set out of its range or kind (the package
 //   must be refused), or one product::part_value does not answer from the
 //   theme (the package's value, and the initial value where no rule sets
-//   it).
+//   it);
+// - a declarations file (plant_equipment.controls, which the build-time
+//   theme check reads) that no longer says what the code declares.
 #include "exhibits/plant_controls.hpp"
 #include "exhibits/plant_effects.hpp"
 #include "exhibits/plant_equipment.hpp"
@@ -31,6 +33,7 @@
 #include <gui_forms/capture/specimen_states/specimen_states.hpp>
 #include <gui_forms/control/product/resolved_product.hpp>
 #include <gui_forms/controls/panel.hpp>
+#include <gui_forms/engine/control_declarations/control_declarations.hpp>
 #include <gui_forms/engine/theme_rules/cascade_facts.hpp>
 #include <gui_forms/theme/part_painting/part_painting.hpp>
 #include <gui_forms/theme/stock_anatomies/stock_anatomies.hpp>
@@ -45,9 +48,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -425,6 +430,30 @@ void test_part_value_answers(Specimens &specimens) {
     window.set_theme_override(nullptr);
 }
 
+// -- the declarations file -------------------------------------------------------
+
+void test_declarations_file_matches_the_code() {
+    std::ifstream file(POCKET_REFERENCE_PLANT_CONTROLS, std::ios::binary);
+    require(static_cast<bool>(file), std::string("the declarations file reads: ") + POCKET_REFERENCE_PLANT_CONTROLS);
+    std::ostringstream read{};
+    read << file.rdbuf();
+    const std::string committed = read.str();
+    const std::string declared =
+        gf::write_control_declarations(ex::plant_control_anatomies(), &ex::plant_primitive_registry());
+    if (committed != declared) {
+        // What to commit in its place.
+        std::cerr << "plant_equipment.controls should read:\n" << declared;
+    }
+    require(committed == declared, "plant_equipment.controls is what the code declares");
+    const gf::ControlDeclarationsRead back = gf::read_control_declarations(committed);
+    require(back.declarations != nullptr,
+            "the declarations file reads back (line " + std::to_string(back.line) + ": " + back.error + ")");
+    require((*back.declarations).controls().size() == ex::plant_control_anatomies().size(),
+            "the declarations file declares the plant's four types");
+    require((*back.declarations).primitives().find("liquid_surface") != nullptr,
+            "the declarations file declares the liquid surface");
+}
+
 // -- the exhibit -----------------------------------------------------------------
 
 void test_exhibit_ticks_lay_out_nothing(gf::OffscreenRaster &raster) {
@@ -482,6 +511,7 @@ int main() {
     try {
         turn_on_published_checking();
         test_packages_need_the_program_types();
+        test_declarations_file_matches_the_code();
         gf::ApplicationConfig config{};
         config.theme.base = gf::ThemeBase::windows_professional;
         config.theme.controls = ex::plant_control_anatomies();

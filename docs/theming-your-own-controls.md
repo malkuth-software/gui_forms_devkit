@@ -209,8 +209,18 @@ if (head.choice == cone_head) { /* clip the shell to a cone */ }
 | `valve-symbol` | `--symbol-standard` | `iso`, `isa` | `on_paint` | a ball in the body (isa) |
 | | `--line-weight` | length | publish, `on_paint` | the stem's thickness |
 
-A sheet sets them as custom properties; a value of the wrong kind, out of
-range, or an unknown keyword refuses the package when it compiles:
+A sheet sets them as custom properties. A definition is typed only in a
+rule that names the type and, for a part's property, the part by name
+(`process-tank::part(liquid)`); there a value of the wrong kind (E402),
+out of range (E403), in a unit the kind does not take (E404), or an
+unknown keyword (E406) refuses the package. The same name in a rule by
+class or role alone (`.equipment::role(face)`), or naming another type,
+stays an untyped custom property and sets nothing the control reads. An
+inline style's own declarations set only control-level properties; a
+part's is set inline in a `::part()` block. A value that reads an engine
+input or a published value is refused (E405): a registered value is
+resolved with the control, not per frame. An `em` length is the ui
+text em.
 
 ```css
 process-tank::part(shell) { --wall-thickness: 3px; --head-shape: cone; }      /* night */
@@ -218,6 +228,11 @@ process-tank::part(liquid):state(high-level) { --liquid-colour: color-mix(...); 
 process-tank::part(liquid) { transition: --liquid-colour 200ms ease-out; }
 pump-symbol, valve-symbol { --symbol-standard: isa; }
 ```
+
+The transition on `--liquid-colour` is written for the toolkit's
+transitions of animatable registered properties. Until those are built a
+`transition` naming a registered property is refused (E405), and so are
+both packages: the exhibit then shows its controls without its rooms.
 
 An `arrangement` property is defined only by rules naming no state, as
 the font properties are; a change re-arranges the control. The rest owe a
@@ -236,9 +251,27 @@ process-tank::part(liquid) { primitive: liquid-surface; meniscus: 2; bands: 3; s
 ```
 
 The tank passes its resolved `--liquid-colour` as `PartPaint::generator`'s
-colour, so the transition moves the liquid. The primitive states its cost:
+colour, so the liquid follows the theme's colour, and, once transitions of
+registered properties are built, the transition's moving value. The primitive states its cost:
 about six operations a device pixel and forty a row, declared as 48 a
 pixel, a bound that holds for a part one pixel wide.
+
+The types and the primitive are also written as a control declarations
+file, `pocket_reference/plant_equipment.controls`, the text
+`write_control_declarations(plant_control_anatomies(), &plant_primitive_registry())`
+gives; a test holds the committed file equal to it. The build checks each
+package against it:
+
+```cmake
+gui_forms_add_theme_check(pocket_reference_interfaces themes/plant_night BASE windows-professional
+                          CONTROLS plant_equipment.controls)
+```
+
+The declarations file carries types and primitives but no effects and no
+published values, so this check still refuses the packages for two things
+the program supplies at run time: the `trip-beacon` effect (E417, the
+check knows only the built-in effects) and the published value
+`mix-temperature` its manifests list (E606, the check publishes none).
 
 So the night room is another drawing standard as well as another palette:
 heavier walls, conical heads, a mark every 12.5 %, ISA symbols, heavier
