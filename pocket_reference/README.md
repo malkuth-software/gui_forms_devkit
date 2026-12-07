@@ -130,12 +130,12 @@ beside the demonstration programs.
 
 In the devkit, Pocket Reference builds with everything else against the
 prebuilt SDK (the devkit's `README.md` and user guide, `../docs/`). On its
-own it needs GUI.Forms 1.0 or later in major 1 and LLVM 22. Either point
+own it needs GUI.Forms 1.0 or later in major 1 and LLVM 23. Either point
 CMake at an installed GUI.Forms SDK:
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=<sdk> \
-  -DCMAKE_TOOLCHAIN_FILE=<sdk>/lib/cmake/GUIForms/llvm22.cmake \
+  -DCMAKE_TOOLCHAIN_FILE=<sdk>/lib/cmake/GUIForms/llvm.cmake \
   -DPOCKET_REFERENCE_DOCS=<GUI.Forms checkout>
 cmake --build build --target pocket-reference
 ```
@@ -145,7 +145,7 @@ from:
 
 ```sh
 python3 scripts/fetch-gui-forms.py
-cmake -S . -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=gui_forms/cmake/llvm22.cmake \
+cmake -S . -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=gui_forms/cmake/llvm.cmake \
   -DPOCKET_REFERENCE_TOOLKIT_SOURCE_DIR=$PWD/gui_forms
 cmake --build build --target pocket-reference
 ```

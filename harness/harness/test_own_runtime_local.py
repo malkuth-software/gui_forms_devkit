@@ -83,7 +83,7 @@ class OwnRuntimeLocalTests(unittest.TestCase):
 
         def runner(command: list[str]) -> str:
             ran.append(command)
-            return ('own runtime: reused (STXlib 1234567, LLVM 22.1.8)\n'
+            return ('own runtime: reused (STXlib 1234567, LLVM 23.1.7)\n'
                     'GUI_FORMS_OWN_RUNTIME_PREFIX=C:/w/.ci/own-runtime/own-runtime\n'
                     'GUI_FORMS_LIBCXX_PREFIX=C:/w/.ci/own-runtime/libcxx\n'
                     'GUI_FORMS_STXLIB_SOURCE=C:/w/.ci/own-runtime/stxlib\n')

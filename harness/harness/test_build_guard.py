@@ -33,12 +33,12 @@ class Workspace:
         sdk: Path = self.root / guard.SDK_DIRECTORY
         (sdk / 'lib' / 'cmake' / 'GUIForms').mkdir(parents=True)
         self.write(sdk / guard.SDK_RECORD, {'revision': REVISION, 'platform': 'linux-x64',
-                                            'producer': {'compiler_version': '22.1.8', 'compiler_sha256': self.digest,
+                                            'producer': {'compiler_version': '23.1.7', 'compiler_sha256': self.digest,
                                                          'environment': ENVIRONMENT}})
         self.write(self.root / guard.RESOLVED_RECORD, {'revision': REVISION})
         self.build: Path = self.root / 'build'
         self.build.mkdir()
-        runtime: Path = self.root / guard.RUNTIME_DIRECTORY / 'llvm-22.1.8-linux-glibc-x86_64'
+        runtime: Path = self.root / guard.RUNTIME_DIRECTORY / 'llvm-23.1.7-linux-glibc-x86_64'
         runtime.mkdir(parents=True)
         (runtime / guard.RUNTIME_MANIFEST).write_text('{}', encoding='utf-8')
         self.runtime: Path = runtime
@@ -115,7 +115,7 @@ class GuardTests(unittest.TestCase):
 
     def test_the_restored_cache_manifest_wins_over_the_sdk(self) -> None:
         Workspace.write(self.workspace.root / guard.CACHE_MANIFEST,
-                        {'compiler_sha256': 'f' * 64, 'compiler_version': '22.1.8', 'environment': ENVIRONMENT})
+                        {'compiler_sha256': 'f' * 64, 'compiler_version': '23.1.7', 'environment': ENVIRONMENT})
         self.assertEqual(self.kinds(self.workspace.inputs()), ['compiler'])
 
     def test_no_launcher_stops(self) -> None:

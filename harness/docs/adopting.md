@@ -53,7 +53,7 @@ You need:
 - Python 3.11 or later locally (the tools use `tomllib`). CI uses 3.12,
   and 3.14 for the Windows toolchain;
 - a CMake and Ninja build that runs with the harness toolchain (LLVM
-  22.1.8 with ccache on every host) and builds in the workspace layout below;
+  23.1.7 with ccache on every host) and builds in the workspace layout below;
 - a published Windows CLANG64 toolchain release, if you build on Windows
   (see "The toolchain" in section 2).
 
@@ -63,10 +63,10 @@ The harness provides:
   `build_macos_runtimes.py` builds the macOS 14 runtimes (`pinned_runtime.py`
   fetches the published ones, [The published LLVM runtimes](runtime-release.md)),
   `install_linux_ci_packages.sh` installs the Ubuntu packages and
-  apt.llvm.org's clang-22 (the bootstrap compiler), and
+  apt.llvm.org's clang-23 (the bootstrap compiler), and
   `build_linux_runtimes.py` builds the static position-independent C++
   runtime every Linux build links. `compiler_identity.py` verifies the compiler,
-  and `cmake/llvm22.cmake` is the CMake toolchain file.
+  and `cmake/llvm.cmake` is the CMake toolchain file.
 - **Caches and reuse:** `ci_cache.py`, `ci_reuse.py`, `ci_promote.py`,
   `ci_sanitizer_seed.py`, `ci_tree_receipt.py`, `publish_cache.py`,
   `prune_cache_releases.py` and `cache_manifest.py`.
@@ -83,7 +83,7 @@ The harness provides:
   compile command into one tree model, for the checkers and codemods that
   need more than tokens. It reads through the pinned LLVM's libclang
   (`clang_ast_libclang.py`: CLANG64's bindings on Windows, Homebrew
-  `llvm@22`'s on macOS, apt.llvm.org's `python3-clang-22` on Linux) and falls
+  `llvm@23`'s on macOS, apt.llvm.org's `python3-clang-23` on Linux) and falls
   back to `clang++ -Xclang -ast-dump=json` (`clang_ast_json.py`) when the
   bindings are missing. `HARNESS_AST_READER=libclang` or `json` chooses one;
   `test_clang_ast.py` checks that both give the same model and lists what
@@ -323,8 +323,8 @@ There are two ways to run the harness in CI.
 - `harness-state-machines.yml`: inputs `product_path`, `project`,
   `configure_command` (a Ninja tree with compile commands) and
   `build_dir`. It checks what a change can affect, and the whole tree on a
-  full-tree trigger. It is the one job that installs `python3-clang-22`
-  (with `libclang-22-dev`), for the AST reader.
+  full-tree trigger. It is the one job that installs `python3-clang-23`
+  (with `libclang-23-dev`), for the AST reader.
 
 Call each one as
 `uses: malkuth-software/template_harness/.github/workflows/<file>@<commit>`,
@@ -640,7 +640,7 @@ file `cache/lockstep/current-<target>.json`:
 | `package_dir` | `<prefix>/lib/cmake/GUIForms`: `GUIForms_DIR` |
 | `source` | the lockstep clone: the toolchain file, `tools/ci_build.py`'s `configure_tree`, the sanitizer options and `tools/sanitizer/lsan.supp` come from here, and `git -C <source> rev-parse HEAD` is `commit` |
 | `harness` | the template_harness commit checked out beside `source` (`<ccache_basedir>/template_harness`), taken from `source`'s `harness.lock`; `""` for a GUI.Forms commit without one |
-| `toolchain_file` | `<source>/cmake/llvm22.cmake`, the toolchain file the prefix was built with |
+| `toolchain_file` | `<source>/cmake/llvm.cmake`, the toolchain file the prefix was built with |
 | `font_dir` | `<prefix>/share/GUIForms/fonts`: `GUI_FORMS_FONT_DIR` |
 | `llvm_runtime` | the build's `GUI_FORMS_LLVM_RUNTIME` on macOS, else `""` |
 | `ccache_dir` | the shared compiler cache, which the product may use too |

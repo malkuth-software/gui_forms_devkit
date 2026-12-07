@@ -199,7 +199,7 @@ def make_app(args: argparse.Namespace) -> int:
     if commit:
         say('  committed ' + commit[:12] + ' on main (no remote; nothing pushed)')
     say('')
-    say('Next, with LLVM 22.1.8, CMake, Ninja and ccache on PATH:')
+    say('Next, with LLVM 23.1.7, CMake, Ninja and ccache on PATH:')
     say('  cd ' + str(destination))
     say('  python3 build.py --jobs 4')
     return 0

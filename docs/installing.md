@@ -20,13 +20,13 @@ On every platform:
 
 Per platform:
 
-- **macOS (arm64)**: LLVM 22.1.8 (`clang`, `clang++`) on `PATH`. The first
+- **macOS (arm64)**: LLVM 23.1.7 (`clang`, `clang++`) on `PATH`. The first
   build also builds the static C++ runtime once, under `.build/toolchain/`
   (several minutes).
-- **Linux (x64 or arm64, Ubuntu 24.04 is what CI uses)**: LLVM 22 (`clang-22`)
+- **Linux (x64 or arm64, Ubuntu 24.04 is what CI uses)**: LLVM 23 (`clang-23`)
   and the X11 and accessibility development libraries the Linux host links.
   The app template's `harness.toml` lists them under
-  `[linux_packages.consumer]`: `cmake`, `ninja-build`, `ccache`, `clang-22`,
+  `[linux_packages.consumer]`: `cmake`, `ninja-build`, `ccache`, `clang-23`,
   `pkg-config`, `libx11-dev`, `libxext-dev`, `libxrandr-dev`,
   `libxcursor-dev`, `libxfixes-dev`, `libxi-dev`, `libatk1.0-dev`,
   `libatk-bridge2.0-dev`, and `xvfb` and `xauth` for running tests without a

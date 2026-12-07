@@ -25,7 +25,7 @@ project file is --project, else DIR/harness.toml. In order:
    (own_runtime_local.py: restored from the runtime asset, else built),
    whose toolchain file the configure uses; on macOS and Linux the runtime
    under .build/toolchain/ (restore_local.py runtime: verified when
-   restored, else built), with harness/cmake/llvm22.cmake;
+   restored, else built), with harness/cmake/llvm.cmake;
 4. with --restore-devkit-cache, the devkit's newest compiler cache
    (devkit_cache.py restore; the devkit's own smoke build);
 5. the build environment (restore_local.py env, with the Windows settings,
@@ -72,7 +72,7 @@ DEVKIT_FILE: str = 'devkit.toml'
 PROJECT_FILE: str = 'harness.toml'
 RESOLVED_RECORD: str = '.ci/gui_forms-resolved.json'
 BUILD_ENVIRONMENT_RECORD: str = build_environment.BUILD_ENVIRONMENT_RECORD
-TOOLCHAIN: Path = HARNESS / 'cmake' / 'llvm22.cmake'
+TOOLCHAIN: Path = HARNESS / 'cmake' / 'llvm.cmake'
 # The three locations own_runtime.py prints. GUI.Forms' Windows toolchain
 # reads them as cache settings (only GUI_FORMS_LIBCXX_PREFIX also from the
 # environment), so the configure passes each with -D, beside
@@ -166,7 +166,7 @@ def preparation(options: Options) -> list[Step]:
 
 
 def toolchain_file(settings: list[tuple[str, str]]) -> str:
-    """The toolchain the configure uses: the own runtime's on Windows (CMAKE_TOOLCHAIN_FILE), else llvm22.cmake."""
+    """The toolchain the configure uses: the own runtime's on Windows (CMAKE_TOOLCHAIN_FILE), else llvm.cmake."""
     named: list[str] = [value for name, value in settings if name == 'CMAKE_TOOLCHAIN_FILE']
     result: str = named[-1] if named else TOOLCHAIN.as_posix()
     return result
@@ -183,7 +183,7 @@ def own_runtime_options(options: Options, settings: list[tuple[str, str]]) -> li
     if not windows_target.is_windows_platform(options.platform):
         return []
     result: list[str] = ['-DGUI_FORMS_MSVC_RUNTIME=OWN']
-    # windows-arm64 names its target (cmake/llvm22-windows-msvc.cmake); windows-x64's configure is unchanged.
+    # windows-arm64 names its target (cmake/llvm-windows-msvc.cmake); windows-x64's configure is unchanged.
     arch: str = windows_target.by_platform(options.platform).arch
     if arch != windows_target.X64.arch:
         result.append('-DGUI_FORMS_WINDOWS_ARCH=' + arch)
@@ -306,7 +306,7 @@ def build(options: Options) -> None:
             settings.extend(settings_of(printed))
     if options.dry_run and windows_target.is_windows_platform(options.platform):
         settings.append(('CMAKE_TOOLCHAIN_FILE', (options.app / '.ci' / 'gui_forms-tools' / 'cmake'
-                                                  / 'llvm22-windows-msvc.cmake').as_posix()))
+                                                  / 'llvm-windows-msvc.cmake').as_posix()))
     run(options, environment_step(options, settings))
     display: bool = bool(os.environ.get('DISPLAY', '')) or shutil.which('xvfb-run') is None
     for step in build_steps(options, settings, display):

@@ -64,7 +64,7 @@ python3 build.py --jobs 4
    runtime when it publishes one;
 3. sets up the toolchain and runtime: on macOS and Linux the static runtime
    under `.build/toolchain/` (verified when restored, else built, several
-   minutes, once) with `harness/harness/cmake/llvm22.cmake`; on Windows the
+   minutes, once) with `harness/harness/cmake/llvm.cmake`; on Windows the
    published CLANG64 toolchain and GUI.Forms' own runtime;
 4. writes the build environment to `.ci/local-build-env.sh` and `.ps1`;
 5. configures with CMake and Ninja into `.build/native-<platform>`, with the
@@ -194,7 +194,7 @@ CMake directly.
 
    ```sh
    cmake -S . -B .build/local-sdk -G Ninja -DCMAKE_BUILD_TYPE=Release \
-       -DCMAKE_TOOLCHAIN_FILE=.devkit/harness/harness/cmake/llvm22.cmake \
+       -DCMAKE_TOOLCHAIN_FILE=.devkit/harness/harness/cmake/llvm.cmake \
        -DGUI_FORMS_DEVKIT_SDK=<sdk> -DGUI_FORMS_DEVKIT_ALLOW_FULL_BUILD=ON
    cmake --build .build/local-sdk
    ```
@@ -234,7 +234,7 @@ What to expect from such an SDK:
 
 ## Run it on another Mac
 
-On macOS the toolchain file (`harness/harness/cmake/llvm22.cmake`) links
+On macOS the toolchain file (`harness/harness/cmake/llvm.cmake`) links
 the C++ runtime in one of two ways, by what the runtime prefix
 (`HARNESS_LLVM_RUNTIME`) holds:
 

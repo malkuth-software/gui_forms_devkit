@@ -1,5 +1,5 @@
 # harness_macos_sdk(<out> <override> <folder>...): the macOS SDK the harness
-# builds against (llvm22.cmake). <override>, when not empty, is taken as it
+# builds against (llvm.cmake). <override>, when not empty, is taken as it
 # is, once it holds an SDKSettings file. Otherwise the newest MacOSX15.x.sdk
 # in the folders (a versioned folder before the unversioned MacOSX15.sdk,
 # which counts as 15.0); none found stops the configure, naming the folders

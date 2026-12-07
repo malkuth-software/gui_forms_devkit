@@ -19,7 +19,7 @@ the headline is tagged; the fix is printed under it.
 | `sdk` | no SDK at `.sdk/gui-forms-sdk`, or not the resolved build | `python3 build.py --resolve` (or run the build through `build.py` once) |
 | `sdk-path` | CMake found GUIForms somewhere else, or builds it from source | remove the `GUIForms_DIR` or `CMAKE_PREFIX_PATH` entry that points elsewhere, or clear the CMake cache |
 | `sources` | a GUI.Forms source tree is on the build's path | remove it from the build; the devkit only uses the SDK |
-| `compiler` | the compiler is not the one that filled the cache or built the SDK | use LLVM 22.1.8; load `.ci/local-build-env.sh` (or `.ps1`) before building outside `build.py` |
+| `compiler` | the compiler is not the one that filled the cache or built the SDK | use LLVM 23.1.7; load `.ci/local-build-env.sh` (or `.ps1`) before building outside `build.py` |
 | `launcher` | ccache is not installed or is not the compiler launcher | install ccache; let the devkit's CMake set the launcher |
 | `ccache` | `CCACHE_BASEDIR`, `CCACHE_DIR`, `CCACHE_COMPILERCHECK` or `CCACHE_SLOPPINESS` differ from the recorded ones, or `CCACHE_DIR` is not the [shared directory](#one-compiler-cache-for-several-workspaces) `GUI_FORMS_DEVKIT_SHARED_CCACHE` names | load the build environment, `. .ci/local-build-env.sh` |
 | `locale` | `LANG`, `LC_ALL`, `LC_CTYPE` or `LC_MESSAGES` differ (ccache hashes the locale) | load the build environment |
@@ -132,7 +132,7 @@ the workspaces after it hit.
 - On macOS and Linux the first build of a workspace builds the static C++
   runtime under `.build/toolchain/` when no published one verifies. It takes
   several minutes, once.
-- `The C++ runtime is not built: no clang 22.1 on PATH`: install LLVM 22
+- `The C++ runtime is not built: no clang 22.1 on PATH`: install LLVM 23
   first (on Linux, the packages on [Installing](installing.md#what-you-need)).
 - On Windows, `own_runtime_local` refuses to run on another host unless
   given `--allow-cross`: the own runtime is Windows'.

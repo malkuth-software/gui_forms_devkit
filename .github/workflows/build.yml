@@ -187,7 +187,7 @@ jobs:
           docs=""
           if [ -d .sdk/gui-forms-docs/docs/api ]; then docs="-DPOCKET_REFERENCE_DOCS:PATH=.sdk/gui-forms-docs"; fi
           cmake -S . -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_TOOLCHAIN_FILE="${{ steps.own-runtime.outputs.toolchain || 'harness/harness/cmake/llvm22.cmake' }}" \
+            -DCMAKE_TOOLCHAIN_FILE="${{ steps.own-runtime.outputs.toolchain || 'harness/harness/cmake/llvm.cmake' }}" \
             ${{ steps.own-runtime.outputs.cmake-options }} \
             $docs -DPOCKET_REFERENCE_COMMIT=${{ steps.resolved.outputs.revision }}
       - name: Build

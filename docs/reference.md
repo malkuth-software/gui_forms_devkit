@@ -343,7 +343,7 @@ gui-forms-mockup [FILE.form] [--fixture FILE] [--sheet FILE.theme.css] [--mockup
 | `GUI_FORMS_DEVKIT_SHARED_CCACHE` | `devkit_build.py`, the build guard | an absolute directory: the compiler cache every workspace that sets it shares; the guard then expects `CCACHE_DIR` to name it |
 | `GUI_FORMS_DEVKIT_CHECKS` | `run_checks.py` | the default check profile |
 | `HARNESS_PROJECT`, `HARNESS_WORKSPACE` | the harness tools | the project file and workspace (set by `bootstrap.py` and `devkit_build.py`) |
-| `HARNESS_LLVM_RUNTIME` (`<HARNESS_ENV_PREFIX>_LLVM_RUNTIME` when `HARNESS_ENV_PREFIX` is set) | `llvm22.cmake` | the C++ runtime prefix on macOS and Linux; `.ci/local-build-env.sh` sets it. On macOS a prefix with the static archives gives a program that needs no bundled runtime ([Run it on another Mac](using-with-a-product.md#run-it-on-another-mac)) |
+| `HARNESS_LLVM_RUNTIME` (`<HARNESS_ENV_PREFIX>_LLVM_RUNTIME` when `HARNESS_ENV_PREFIX` is set) | `llvm.cmake` | the C++ runtime prefix on macOS and Linux; `.ci/local-build-env.sh` sets it. On macOS a prefix with the static archives gives a program that needs no bundled runtime ([Run it on another Mac](using-with-a-product.md#run-it-on-another-mac)) |
 | `GUI_FORMS_MOCKUPS` | `gui-forms-mockup` | the mockups folder |
 
 ## CMake options (the devkit's own build)

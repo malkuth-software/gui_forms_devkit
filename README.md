@@ -17,7 +17,7 @@ SDK and builds only your code; GUI.Forms itself is never compiled.
 ## Get started
 
 You need Git, Python 3.11 or later, CMake 3.25 or later, Ninja and ccache;
-on macOS and Linux also LLVM 22.1.8 (clang) on `PATH`.
+on macOS and Linux also LLVM 23.1.7 (clang) on `PATH`.
 [Installing](docs/installing.md) lists everything for each platform.
 
 ```sh

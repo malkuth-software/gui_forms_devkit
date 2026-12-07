@@ -14,7 +14,7 @@ python3 -B harness/harness/resolve_gui_forms.py resolve
 python3 -B harness/harness/resolve_gui_forms.py fetch --platform macos-arm64
 python3 -B harness/harness/restore_local.py runtime --platform macos-arm64
 python3 -B harness/harness/restore_local.py env --platform macos-arm64 && . .ci/local-build-env.sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=harness/harness/cmake/llvm22.cmake
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=harness/harness/cmake/llvm.cmake
 cmake --build build
 python3 -B programs/tools/package_programs.py --platform macos-arm64 --build-dir build --version 1.0.0 --out dist
 ```

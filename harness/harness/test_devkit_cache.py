@@ -39,7 +39,7 @@ class Workspace:
         self.compiler: Path = self.root / 'clang++'
         self.compiler.write_bytes(b'compiler')
         resolved: dict[str, Any] = {'tag': 'build-' + 'a' * 40, 'revision': 'a' * 40, 'version': '1.0.4',
-                                    'manifest': {'platforms': {'linux-x64': {'compiler_version': '22.1.8'}}}}
+                                    'manifest': {'platforms': {'linux-x64': {'compiler_version': '23.1.7'}}}}
         (self.root / '.ci').mkdir()
         (self.root / '.ci/gui_forms-resolved.json').write_text(json.dumps(resolved), encoding='utf-8')
 
@@ -75,7 +75,7 @@ class PackTests(unittest.TestCase):
         self.workspace.pack()
         manifest: dict[str, Any] = json.loads((self.workspace.root / 'cache-manifest.json').read_text())
         self.assertEqual(manifest['compiler_sha256'], digest(self.workspace.compiler))
-        self.assertEqual(manifest['compiler_version'], '22.1.8')
+        self.assertEqual(manifest['compiler_version'], '23.1.7')
         self.assertEqual(manifest['environment']['CCACHE_COMPILERCHECK'], 'content')
         self.assertIsNone(manifest['environment']['LC_ALL'])
         self.assertEqual(manifest['gui_forms']['version'], '1.0.4')

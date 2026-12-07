@@ -5,7 +5,7 @@ project({{App}} LANGUAGES CXX)
 # devkit.toml's pin to one green build and unpacks its SDK at
 # .sdk/gui-forms-sdk, so nothing of GUI.Forms is compiled here. Configure with
 # the toolchain file the SDK was built with: the devkit's
-# harness/cmake/llvm22.cmake, or GUI.Forms' Windows own-runtime toolchain
+# harness/cmake/llvm.cmake, or GUI.Forms' Windows own-runtime toolchain
 # (build.py passes the right one).
 #
 # The devkit's DevkitBuildGuard.cmake puts that SDK first on the package path,

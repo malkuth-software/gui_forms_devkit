@@ -84,6 +84,15 @@ path-for-path copy.
   `cache_manifest.py` and `lockstep.py` are not in the devkit. The macOS CI
   jobs name Xcode 16.4 (`DEVELOPER_DIR`), whose SDK is 15.5.
 
+- The LLVM 23.1.7 pin (owner, 2026-12-06), made by hand here as in
+  template_harness `claude/llvm-23`: the toolchain files lose their version
+  (`harness/cmake/llvm.cmake`, `llvm-lld-name.cmake`,
+  `llvm-check-linker.cmake`, `llvm-macos-sdk.cmake`), `toolchain.lock`
+  copied path for path (`lld-23.1.7-gf1`, checksums pending publication; no
+  runtime pinned), `windows_toolchain.json` and `windows_llvm_native.json`
+  at 23.1.7, and every 22 package, path and release in the kept tools,
+  tests and documents at 23.
+
 ## What is kept
 
 | Kept | Why |
