@@ -1,23 +1,28 @@
 /* SPDX-License-Identifier: MIT */
 /* Pocket Reference's look, over the windows-professional base: the
-   colours, rules and gradients of Pocket Reference's design mockup. The
+   colors, rules and gradients of Pocket Reference's design mockup, with the
+   documentation site's color enhancement on the page (orange code, blue
+   headings, ruled tables with alternating rows). The
    page's own parts are ReferencePage's anatomy (src/reference_page.hpp). */
 
 :root {
-  color-roles: page-ink from ink-on-paper, page-muted-ink from muted-ink-on-paper, page-link from command-link-ink-on-paper, syntax-keyword from ink-on-paper, syntax-type from ink-on-paper, syntax-function from ink-on-paper, syntax-string from ink-on-paper, syntax-number from ink-on-paper, syntax-comment from muted-ink-on-paper, syntax-directive from ink-on-paper, well-line from dark-line, panel-line from ordinary-line, rule-line from ordinary-line, card-line from ordinary-line, button-line from dark-line, round-line from selection-line, round-hot-line from selection-line, round-off-line from ordinary-line, hover-line from selection-line, selected-line from selection-line, button-hot-line from selection-line, gold-line from dark-line, find-line from dark-line;
-  page-ink: #1f1f1d on #ffffff;
+  color-roles: page-ink from ink-on-paper, page-heading from ink-on-paper, code-accent from ink-on-paper, page-muted-ink from muted-ink-on-paper, page-link from command-link-ink-on-paper, syntax-keyword from ink-on-paper, syntax-type from ink-on-paper, syntax-function from ink-on-paper, syntax-string from ink-on-paper, syntax-number from ink-on-paper, syntax-comment from muted-ink-on-paper, syntax-directive from ink-on-paper, well-line from dark-line, panel-line from ordinary-line, rule-line from ordinary-line, table-line from dark-line, card-line from ordinary-line, button-line from dark-line, round-line from selection-line, round-hot-line from selection-line, round-off-line from ordinary-line, hover-line from selection-line, selected-line from selection-line, button-hot-line from selection-line, gold-line from dark-line, find-line from dark-line;
+  page-ink: #4d5563 on #ffffff;
+  page-heading: #0d3b78 on #ffffff;
+  code-accent: #ad5500 on #ffffff;
   page-muted-ink: #3c3c3a on #ffffff;
-  page-link: #1f4f8f on #ffffff;
-  syntax-keyword: #6a2c91 on #ffffff;
-  syntax-type: #19528b on #ffffff;
-  syntax-function: #7a4b00 on #ffffff;
-  syntax-string: #8a3b12 on #ffffff;
-  syntax-number: #0b5d73 on #ffffff;
-  syntax-comment: #5c6b77 on #ffffff;
-  syntax-directive: #1d5e2f on #ffffff;
+  page-link: #0f5fb8 on #ffffff;
+  syntax-keyword: #ad5500 on #ffffff;
+  syntax-type: #ad5500 on #ffffff;
+  syntax-function: #ad5500 on #ffffff;
+  syntax-string: #2d6a2d on #ffffff;
+  syntax-number: #1d6a7a on #ffffff;
+  syntax-comment: #6b7380 on #ffffff;
+  syntax-directive: #6b7380 on #ffffff;
   well-line: #696967;
   panel-line: #b4b4b2;
-  rule-line: #dcdcda;
+  rule-line: #cbd5e1;
+  table-line: #8c9cb2;
   card-line: #c9c9c7;
   button-line: #676765;
   round-line: #5d7fa8;
@@ -208,17 +213,26 @@ reference-page::part(paper) {
   border: 1px solid role(well-line);
   border-radius: 0;
 }
-reference-page::part(text), reference-page::part(heading), reference-page::part(code-text) {
+reference-page::part(text), reference-page::part(code-text) {
   color: role(page-ink);
 }
+/* Headings in the documentation's deep blue, over a rule that fades from the
+   lamp blue, as on the documentation site. */
+reference-page::part(heading) {
+  color: role(page-heading);
+}
 reference-page::part(heading-rule) {
-  background: #c9c9c7;
+  background: linear-gradient(to right, #1d6cc2, #1d6cc200 70%);
+}
+/* Code identifiers and keywords are orange, inline and in code blocks. */
+reference-page::part(code-inline) {
+  color: role(code-accent);
 }
 reference-page::part(section-rule) {
   background: #e3e3e1;
 }
 reference-page::part(code-span) {
-  background: #f2f4f6;
+  background: transparent;
   border: none;
   border-radius: 2px;
 }
@@ -247,13 +261,20 @@ reference-page::part(string) { color: role(syntax-string); }
 reference-page::part(number) { color: role(syntax-number); }
 reference-page::part(comment) { color: role(syntax-comment); }
 reference-page::part(directive) { color: role(syntax-directive); }
+/* Tables: ruled and dense, header cells on a gradient, rows alternating. */
 reference-page::part(table-header) {
-  background: #f0f0ee;
-  border: 1px solid role(rule-line);
+  background: linear-gradient(to bottom, #f7f9fc, #dde6f1);
+  border: 1px solid role(table-line);
   border-radius: 0;
+  box-shadow: inset 0 1px 0 #ffffff99;
 }
 reference-page::part(table-cell) {
   background: #ffffff;
+  border: 1px solid role(rule-line);
+  border-radius: 0;
+}
+reference-page::part(table-cell-alt) {
+  background: #f2f6fa;
   border: 1px solid role(rule-line);
   border-radius: 0;
 }

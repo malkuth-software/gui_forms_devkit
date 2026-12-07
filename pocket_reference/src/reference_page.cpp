@@ -26,14 +26,14 @@ namespace gf = gui_forms;
 namespace pocket_reference {
 namespace {
 
-constexpr std::size_t part_count = 27U;
+constexpr std::size_t part_count = 29U;
 
 // The parts, in the order of ReferencePage::Part.
 constexpr std::array<std::string_view, part_count> part_names{{
     "paper", "heading", "heading_rule", "section_rule", "text", "code_text", "code_span", "link", "signature", "signature_bar",
     "code_block", "keyword", "type", "function", "string", "number", "comment", "directive",
     "table_header", "table_cell", "find_match", "find_current", "preview", "caption", "card", "purpose",
-    "selection",
+    "selection", "code_inline", "table_cell_alt",
 }};
 constexpr std::array<gf::PartRole, part_count> part_roles{{
     gf::PartRole::face, gf::PartRole::label, gf::PartRole::face, gf::PartRole::face, gf::PartRole::label,
@@ -41,7 +41,7 @@ constexpr std::array<gf::PartRole, part_count> part_roles{{
     gf::PartRole::face, gf::PartRole::label, gf::PartRole::label, gf::PartRole::label, gf::PartRole::label,
     gf::PartRole::label, gf::PartRole::label, gf::PartRole::label, gf::PartRole::face, gf::PartRole::face,
     gf::PartRole::face, gf::PartRole::face, gf::PartRole::face, gf::PartRole::label, gf::PartRole::face,
-    gf::PartRole::label, gf::PartRole::face,
+    gf::PartRole::label, gf::PartRole::face, gf::PartRole::label, gf::PartRole::face,
 }};
 constexpr std::array<gf::AnatomyState, 2> link_states{{gf::AnatomyState::hot, gf::AnatomyState::pressed}};
 constexpr std::array<gf::AnatomyState, 1> card_states{{gf::AnatomyState::hot}};
@@ -566,7 +566,7 @@ double ReferencePage::flow_runs(const std::vector<Run> &runs, const Flow &flow, 
         if (run.link != no_link)
             part = Part::link;
         else if (run.code && flow.part == Part::text)
-            part = Part::code_text;
+            part = Part::code_inline;
         const std::string_view text(run.text);
         std::size_t at = 0U;
         while (at < text.size()) {
@@ -627,7 +627,7 @@ double ReferencePage::flow_runs(const std::vector<Run> &runs, const Flow &flow, 
     // face's own ascent and descent about the shared baseline.
     for (std::size_t index = first_piece; index < pieces_.size(); ++index) {
         const Piece &piece = pieces_[index];
-        if (piece.part != Part::code_text)
+        if (piece.part != Part::code_inline)
             continue;
         const FaceMetrics code = face_metrics(piece.font);
         boxes_.push_back(Box{gf::Rect{piece.bounds.x - 1.0, piece.baseline - code.ascent - 1.0, piece.bounds.width + 2.0,
@@ -807,9 +807,12 @@ double ReferencePage::lay_out_table(std::size_t first, std::size_t end, double l
     const std::vector<double> shared = share_columns(measure.minimum, measure.natural, width);
     const std::size_t columns = shared.size();
     double y = top;
+    std::size_t body_row = 0U;
     for (std::size_t index = first; index < end; ++index) {
         const Block &block = page_.blocks[index];
         const bool header = block.kind == BlockKind::table_header;
+        const Part cell_part = header ? Part::table_header
+                                      : ((body_row++ % 2U) == 1U ? Part::table_cell_alt : Part::table_cell);
         layout_block_ = index;
         Flow flow{};
         flow.line_height = line_height;
@@ -834,7 +837,7 @@ double ReferencePage::lay_out_table(std::size_t first, std::size_t end, double l
         x = left;
         for (std::size_t column = 0U; column < columns; ++column) {
             boxes_.push_back(Box{gf::Rect{x, y, shared[column] + 1.0, row_bottom - y + 1.0},
-                                 header ? Part::table_header : Part::table_cell, no_link});
+                                 cell_part, no_link});
             cells_.push_back(CellBounds{index, column, gf::Rect{x, y, shared[column], row_bottom - y}});
             x += shared[column];
         }

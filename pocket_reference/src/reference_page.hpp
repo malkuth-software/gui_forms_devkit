@@ -168,6 +168,10 @@ class ReferencePage final : public gui_forms::ScrollableControl {
         card,
         purpose,
         selection,
+        // Inline code inside text, apart from plain code in a code block.
+        code_inline,
+        // Every second body row of a table, so rows read across.
+        table_cell_alt,
     };
     static constexpr std::size_t no_cell = static_cast<std::size_t>(-1);
     // A stretch of text on one line, in content coordinates. The page's

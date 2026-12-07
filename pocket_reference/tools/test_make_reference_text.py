@@ -335,7 +335,7 @@ class Book(unittest.TestCase):
     def test_contents_in_the_books_order(self) -> None:
         text = self.write()
         tops = [row.split("\t")[2] for row in self.section(text, "@@tree") if row.split("\t")[0] in ("0", "1")]
-        self.assertEqual(tops, ["GUI.Forms 1.0.9", "User guide", "Controls", "Library", "All types, A to Z", "STXC",
+        self.assertEqual(tops, ["GUI.Forms 1.0.9", "User guide", "Controls", "Library", "All types, A to Z",
                                 "Building", "Development", "Release notes"])
         rows = self.section(text, "@@tree")
         guide = rows.index("1\tgroup/guide\tUser guide\tbook")
@@ -387,7 +387,7 @@ class Book(unittest.TestCase):
         self.assertEqual(by_address["gui_forms::Window::show"][3], "show")
         self.assertEqual(by_address["gui_forms::Window::show-2"][3:7], ["show-2", "function", "show",
                                                                          "gui_forms::Window::show"])
-        self.assertIn("gui.forms.stxc.claims", by_address)
+        self.assertNotIn("gui.forms.stxc.claims", by_address)
         # Every page has its row, and every heading or signature with an
         # anchor has one, so the reader puts every block in a section.
         places = {(row[2], row[3]) for row in rows}
@@ -426,6 +426,15 @@ class Book(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(wanted, result.stderr)
         self.assertFalse(self.out.exists())
+
+    def test_glossary_term_role_and_spans(self) -> None:
+        (self.root / "docs/user/painting.md").write_text(
+            PAINTING + "\n```{glossary}\nsettle\n  The step that decides each control once.\n```\n\n"
+            "The {term}`settle` runs first; <span class=\"proof-gate\">Gate</span> stays as text.\n")
+        lines = self.page(self.write(), "doc/guide/painting")
+        self.assertIn("dt\tsettle\t" + BOLD + "settle" + BOLD, lines)
+        self.assertIn("dd\tThe step that decides each control once.", lines)
+        self.assertIn("p\tThe settle runs first; Gate stays as text.", lines)
 
     def test_an_unknown_directive_names_its_file_and_line(self) -> None:
         self.refused("painting.md", PAINTING + "\n```{mermaid}\ngraph\n```\n", "docs/user/painting.md:16")
