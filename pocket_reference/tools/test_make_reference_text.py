@@ -438,6 +438,15 @@ class Book(unittest.TestCase):
         self.assertIn("p\tThe settle runs first; Gate stays as text.", lines)
         self.assertIn("note\tnote\tThis view is interactive and is shown on the documentation site.", lines)
 
+    def test_a_figure_after_a_short_first_paragraph(self) -> None:
+        # A page whose first long paragraph is a lone figure: the figure is an
+        # image line, and the page's card takes its words from the paragraphs.
+        (self.root / "docs/user/painting.md").write_text(PAINTING.replace(
+            "# Painting\n", "# Painting\n\nShort lead line here.\n\n![The frame, step by step](diagrams/frame.svg)\n", 1))
+        text = self.write()
+        lines = self.page(text, "doc/guide/painting")
+        self.assertIn("image\tdiagrams/frame.svg\tThe frame, step by step", lines)
+
     def test_an_unknown_directive_names_its_file_and_line(self) -> None:
         self.refused("painting.md", PAINTING + "\n```{mermaid}\ngraph\n```\n", "docs/user/painting.md:16")
 
