@@ -32,6 +32,58 @@ path-for-path copy.
   moved to the prebuilt SDK (`devkit.toml`, `build.py`), so the source-SDK
   fetch (`fetch_sdk.py`, `ci_build.py`, `gui_forms.lock`) is gone.
 
+- Resynced from template_harness `claude/pinned-lld` 676ceac0
+  (2026-12-02): the lld rules and the pinned, patched macOS linker:
+  `harness/cmake/llvm22.cmake`, `llvm22-lld-name.cmake`,
+  `llvm22-check-linker.cmake`, `harness/pinned_lld.py`,
+  `harness/toolchain.lock`, `harness/check_unwind_unique.py`,
+  `harness/compiler_identity.py`, their tests and fixtures
+  (`test_pinned_lld.py`, `test_check_unwind_unique.py`, `test_lld_name.py`,
+  `test_compiler_identity.py`, `testdata/`) and `docs/patched-linker.md`,
+  path for path. Brought to template_harness 649870b9 the same day, which
+  pins the published `lld-22.1.8-gf1` (`ld64.lld --version`:
+  `gf1 LLD 22.1.8`) in `toolchain.lock`.
+
+- Resynced from template_harness 78172a2 (2026-12-02):
+  `harness/windows_toolchain.py` and `test_windows_toolchain.py`, path for
+  path: extraction makes each hard-linked file (MSYS2's clang.exe and
+  clang++.exe) a file of its own, so clang.exe no longer runs as clang++
+  once clang++ has loaded (the Windows floor's configure: C compiler
+  unknown, then "LINKER_TYPE 'LLD' is unknown"). template_harness 1f6b445's
+  other change (libclang-cpp22-dev in gui_forms.toml) is GUI.Forms' Linux
+  exception-graph job only, so it is not copied.
+
+- Resynced from template_harness 5bfc229 (2026-12-02):
+  `harness/windows_toolchain.py`, `harness/restore_local.py` and their tests,
+  path for path: every extraction, fresh or reused, is made ready
+  (`ready_extraction`): programs in clang64/bin with more than one link
+  separated, compiler-driver pairs checked to be separate files or refused,
+  and the extraction version recorded in `.toolchain/<digest>/extraction.json`,
+  so a toolchain an older harness extracted with hard links is repaired before
+  use. The workflow step 5bfc229 adds to template_harness's bootstrap proof is
+  not copied (the devkit has no bootstrap proof).
+- Resynced from template_harness `claude/windows-arm64` 0f88393
+  (2026-12-05, the windows-arm64 target): `harness/windows_toolchain.py`,
+  `harness/restore_local.py` and `test_windows_toolchain.py` path for path,
+  and the new `harness/windows_target.py`, `test_windows_target.py` and
+  `windows_llvm_native.json` (the pinned native arm64 LLVM an arm64 host
+  restores). The same change made by hand in the files that differ here:
+  windows-arm64 among `bootstrap.py`, `devkit_build.py`, `project.py`,
+  `resolve_gui_forms.py` and `build_environment.py`'s platforms, the host's
+  platform from `windows_target.py`, and the Windows branches of
+  `devkit_build.py`, `build_guard.py`, `build_environment.py` and
+  `cmake/DevkitBuildGuard.cmake` taken by either Windows platform.
+
+- Resynced from template_harness claude/macos-sdk-15 0a6ec94 and its
+  follow-up (2026-12-05): the macOS 15 SDK pin (owner ruling, 2026-12-04),
+  path for path: `harness/cmake/llvm22.cmake`, `llvm22-macos-sdk.cmake`,
+  `harness/macos_sdk.py`, `build_macos_runtimes.py`, `compiler_identity.py`,
+  `macos_runtime_manifest.py`, `test_macos_sdk.py`,
+  `test_macos_runtime_manifest.py`, and the SDK check in
+  `build_environment.py` (the devkit's copy keeps its own other changes).
+  `cache_manifest.py` and `lockstep.py` are not in the devkit. The macOS CI
+  jobs name Xcode 16.4 (`DEVELOPER_DIR`), whose SDK is 15.5.
+
 ## What is kept
 
 | Kept | Why |
@@ -49,6 +101,7 @@ path-for-path copy.
 | `example_app/` (with `build.py`, `devkit.toml`, `harness.toml`) | the reference app, built against the prebuilt SDK |
 | `harness/check_retained_mode.py` | the retained-mode review every GUI.Forms app benefits from (consumer profile) |
 | `templates/app/tests/interaction_tests.cpp`, `example_app/tests/` | the pointer-motion test: hover and drag cost no layout |
+| `layout_audit/layout_audit.hpp` | new: the layout audit, a class test over an app's pages or views (header only): scrolling, hovering and resizing every page must run no layout whose inputs are unchanged (the window's `set_layout_audit` and `take_layout_runs`); Pocket Reference runs it (`pocket_reference/tests/layout_audit_tests.cpp`) |
 | `harness/check_house_style.py`, `check_lifetime_rules.py` | opt-in, the strict profile (`harness/run_checks.py --profile strict`); our apps switch it on, outsiders may leave it off. The retained check also reuses the house-style lexer |
 | `harness/resolve_gui_forms.py` | new: resolves `devkit.toml`'s pin to a published build, restores its `gui-forms-runtime-<platform>` asset when it has one, and unpacks its SDK at `.sdk/gui-forms-sdk` |
 | `harness/build_guard.py`, `harness/cmake/DevkitBuildGuard.cmake` | new: stops a build that would not use the prebuilt SDK and restored cache ("likely misconfiguration preventing efficient incremental building"); a runtime to build is a warning only |
@@ -80,6 +133,15 @@ path-for-path copy.
 
 ## Open
 
+- No shared macOS runtime-bundling helper. `llvm22.cmake` links the C++
+  runtime statically when the runtime prefix holds the archives; a build
+  against a prefix with dylibs only needs its bundle to carry them
+  (`../docs/using-with-a-product.md`, "Run it on another Mac"). Plan Paint,
+  SwiftEdit, PlaySuite, Pocket Library and Pocket Reference each carry a
+  step of their own for that.
+- `build.py` and `devkit_build.py` take no SDK directory; a build against a
+  locally built SDK goes through CMake with `GUI_FORMS_DEVKIT_SDK`
+  (`../docs/using-with-a-product.md`, "Build against an SDK you built").
 - `templates/app/.github/workflows/ci.yml` and `new_app.py` still name
   template_harness as `{{harness_repository}}` and call its reusable
   workflows; they move to this harness once the devkit is published.

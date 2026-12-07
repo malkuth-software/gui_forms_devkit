@@ -356,6 +356,21 @@ class PlanTests(unittest.TestCase):
             gallery = next(plan for plan in plans if plan.program.id == "gallery")
             self.assertEqual(gallery.built, build / "demo/GUI.Forms Gallery.exe")
 
+    def test_windows_arm64_packages_from_the_windows_x64_entry(self) -> None:
+        manifest = pp.load_manifest()
+        with tempfile.TemporaryDirectory() as directory:
+            build = Path(directory)
+            (build / "demo").mkdir()
+            (build / "demo/GUI.Forms Gallery.exe").write_bytes(b"MZ")
+            plans = pp.make_plan(manifest, "windows-arm64", build)
+            gallery = next(plan for plan in plans if plan.program.id == "gallery")
+            self.assertEqual(gallery.built, build / "demo/GUI.Forms Gallery.exe")
+            self.assertIs(gallery.entry, manifest.program("gallery").platforms["windows-x64"])
+        self.assertEqual(pp.artifact_names(manifest, manifest.program("gallery"), "0.1.7", "windows-arm64")["installer"],
+                         "gui-forms-gallery-0.1.7-windows-arm64-setup.exe")
+        # No fallback for other platforms: a program without a Linux entry stays unpackaged there.
+        self.assertIsNone(pp.ENTRY_FALLBACK.get("linux-arm64"))
+
 
 class NoticeCheckTests(unittest.TestCase):
     """check_package_notices on a fixture package."""

@@ -686,8 +686,8 @@ def step_verify(plan: Plan) -> list[str]:
                             str(app / 'src'), str(app / 'tests')],
          (harness / 'harness' / 'check_lifetime_rules.py').is_file() and (app / 'src').is_dir()),
         ('retained mode', [sys.executable, '-B', str(harness / 'harness' / 'check_retained_mode.py'),
-                           str(app / 'src'), str(app / 'tests'), str(app / 'reference')],
-         (harness / 'harness' / 'check_retained_mode.py').is_file() and (app / 'reference').is_dir()),
+                           str(app / 'src'), str(app / 'tests')],
+         (harness / 'harness' / 'check_retained_mode.py').is_file() and (app / 'src').is_dir()),
     ]
     label: str
     command: list[str]

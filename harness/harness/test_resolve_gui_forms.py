@@ -10,6 +10,7 @@ import tempfile
 from typing import Any
 import unittest
 import unittest.mock
+import zipfile
 
 import resolve_gui_forms as resolver
 
@@ -96,9 +97,9 @@ class PinTests(unittest.TestCase):
             resolver.load_pin(path)
 
     def test_the_repository_file_names_the_revision_floor(self) -> None:
-        # gui_forms/types/string/string.hpp appeared at GUI.Forms 3b865142c, within 1.0.6.
+        # GUI.Forms' layer-order header paths first reached main at b44331f45 (step 13).
         loaded: resolver.Pin = resolver.load_pin(resolver.DEVKIT_FILE)
-        self.assertEqual(loaded.minimum_revision, '3b865142cc42172fbfd38daa4d10100b8ba103bc')
+        self.assertEqual(loaded.minimum_revision, 'b44331f45e84e0ce37cdffcdf7a163a49ccd2e05')
 
     def test_a_revision_floor_is_optional_and_must_be_a_full_commit(self) -> None:
         base: str = '[gui_forms]\nrepository = "a/b"\nmajor = 1\nminimum = "1.0.0"\n'
@@ -397,6 +398,256 @@ class FetchTests(unittest.TestCase):
             archive.addfile(info, io.BytesIO(b''))
         with self.assertRaises(resolver.ResolveError):
             resolver.unpack_sdk(path, self.workspace / 'sdk')
+
+
+
+HEAD: str = sha(7)
+
+
+class RefTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.asked: list[str] = []
+
+    def api(self, path: str) -> Any:
+        self.asked.append(path)
+        if '/pulls/' in path:
+            return {'head': {'sha': HEAD}}
+        return {'sha': sha(8)}
+
+    def test_a_pull_request_names_its_head(self) -> None:
+        self.assertEqual(resolver.resolve_ref('owner/gui_forms', '#504', self.api), HEAD)
+        self.assertEqual(resolver.resolve_ref('owner/gui_forms', '501', self.api), HEAD)
+        self.assertEqual(self.asked, ['repos/owner/gui_forms/pulls/504', 'repos/owner/gui_forms/pulls/501'])
+
+    def test_a_full_commit_is_taken_as_it_is(self) -> None:
+        self.assertEqual(resolver.resolve_ref('owner/gui_forms', HEAD.upper(), self.api), HEAD)
+        self.assertEqual(self.asked, [])
+
+    def test_a_branch_is_asked_for_its_commit(self) -> None:
+        self.assertEqual(resolver.resolve_ref('owner/gui_forms', 'checkpoint/2026-11-30-x', self.api), sha(8))
+        self.assertEqual(self.asked, ['repos/owner/gui_forms/commits/checkpoint/2026-11-30-x'])
+
+    def test_other_text_is_refused_before_any_request(self) -> None:
+        text: str
+        for text in ('main..x', 'a b', '/etc', '$(true)', ''):
+            with self.assertRaises(resolver.ResolveError):
+                resolver.resolve_ref('owner/gui_forms', text, self.api)
+        self.assertEqual(self.asked, [])
+
+    def test_an_answer_without_a_commit_is_refused(self) -> None:
+        with self.assertRaises(resolver.ResolveError):
+            resolver.resolve_ref('owner/gui_forms', '12', lambda path: {'head': {}})
+
+
+def test_cache_artifact(platform: str, artifact_id: int, expired: bool = False) -> dict[str, Any]:
+    name: str = resolver.TEST_CACHE_ARTIFACT.format(platform=platform)
+    return {'id': artifact_id, 'name': name, 'expired': expired,
+            'digest': 'sha256:' + hashlib.sha256(name.encode()).hexdigest()}
+
+
+class RunResolveTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.runs: list[dict[str, Any]] = [
+            {'id': 30, 'head_sha': HEAD}, {'id': 20, 'head_sha': HEAD}, {'id': 10, 'head_sha': HEAD},
+            {'id': 40, 'head_sha': sha(9)}]
+        self.artifacts: dict[str, list[dict[str, Any]]] = {
+            '30': [test_cache_artifact('linux-x64', 3)],
+            '20': [test_cache_artifact('macos-arm64', 2, expired=True), test_cache_artifact('linux-x64', 22)],
+            '10': [test_cache_artifact('macos-arm64', 1)],
+            '40': [test_cache_artifact('macos-arm64', 4)]}
+        self.listed: list[str] = []
+
+    def list_runs(self, repository: str, revision: str) -> list[dict[str, Any]]:
+        return self.runs
+
+    def list_artifacts(self, repository: str, run: str) -> list[dict[str, Any]]:
+        self.listed.append(run)
+        return self.artifacts[run]
+
+    def test_each_platform_takes_the_newest_run_of_the_head_holding_its_test_cache(self) -> None:
+        record: dict[str, Any] = resolver.resolve_run(pin(), HEAD, self.list_runs, self.list_artifacts)
+        self.assertEqual(record['source'], resolver.RUNS_SOURCE)
+        self.assertEqual(record['revision'], HEAD)
+        self.assertEqual(record['assets']['linux-x64']['sdk']['run'], '30')
+        self.assertEqual(record['assets']['linux-x64']['sdk']['artifact'], '3')
+        self.assertEqual(record['assets']['macos-arm64']['sdk']['run'], '10')
+        self.assertEqual(record['assets']['macos-arm64']['sdk']['sha256'],
+                         hashlib.sha256(b'gui-forms-test-cache-macos-arm64').hexdigest())
+        self.assertEqual(self.listed, ['30', '20', '10'])
+
+    def test_listing_stops_once_every_platform_is_found(self) -> None:
+        self.artifacts['30'].append(test_cache_artifact('macos-arm64', 5))
+        resolver.resolve_run(pin(), HEAD, self.list_runs, self.list_artifacts)
+        self.assertEqual(self.listed, ['30'])
+
+    def test_a_platform_no_run_holds_is_left_out(self) -> None:
+        self.artifacts['10'] = []
+        record: dict[str, Any] = resolver.resolve_run(pin(), HEAD, self.list_runs, self.list_artifacts)
+        self.assertEqual(list(record['assets']), ['linux-x64'])
+        workspace: Path = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__('shutil').rmtree(workspace, True))
+        resolver.write_resolved(workspace, record)
+        with self.assertRaisesRegex(resolver.ResolveError, 'has no SDK for macos-arm64'):
+            resolver.fetch(workspace, 'macos-arm64')
+
+    def test_no_test_cache_at_all_qualifies_nothing(self) -> None:
+        self.runs = [run for run in self.runs if run['id'] == 40]
+        with self.assertRaises(resolver.NothingQualifies):
+            resolver.resolve_run(pin(), HEAD, self.list_runs, self.list_artifacts)
+
+    def test_or_run_falls_back_only_when_the_commit_has_no_green_build(self) -> None:
+        workspace: Path = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__('shutil').rmtree(workspace, True))
+        devkit: Path = workspace / 'devkit.toml'
+        devkit.write_text('[gui_forms]\nrepository = "owner/gui_forms"\nmajor = 1\nminimum = "1.0.3"\n'
+                          'channel = "main"\nplatforms = ["linux-x64", "macos-arm64"]\n', encoding='utf-8')
+        fallback: dict[str, Any] = resolver.resolve_run(pin(), HEAD, self.list_runs, self.list_artifacts)
+        arguments: list[str] = ['resolve', '--devkit', str(devkit), '--workspace', str(workspace), '--revision', HEAD]
+        with unittest.mock.patch.object(resolver, 'gh_json', return_value=[]), \
+                unittest.mock.patch.object(resolver, 'resolve_run', return_value=fallback) as run:
+            self.assertEqual(resolver.main(arguments), resolver.NOTHING_QUALIFIES_EXIT)
+            run.assert_not_called()
+            self.assertEqual(resolver.main(arguments + ['--or-run']), 0)
+            run.assert_called_once()
+        self.assertEqual(resolver.read_resolved(workspace)['source'], resolver.RUNS_SOURCE)
+        self.assertEqual(resolver.main(['resolve', '--devkit', str(devkit), '--workspace', str(workspace),
+                                        '--revision', HEAD[:12], '--or-run']), 1)
+
+
+def test_cache_zip(directory: Path, platform: str, marker: str, manifest_platform: str = '',
+                   checksum: str | None = None, extra: str = '') -> Path:
+    """A test cache artifact: a zip holding the archive (manifest, prefix/, source/) and its .sha256."""
+    archive: Path = directory / resolver.TEST_CACHE_ARCHIVE.format(platform=platform)
+    root: str = resolver.TEST_CACHE_ROOT
+    with tarfile.open(archive, 'w:gz') as payload:
+        name: str
+        data: bytes
+        for name, data in ((root + '/source/include/gui_forms/x.hpp', b'source'),
+                           (root + '/prefix/lib/cmake/GUIForms/GUIFormsConfig.cmake', marker.encode()),
+                           (root + '/manifest.json', json.dumps({
+                               'platform': manifest_platform or platform, 'version': '1.0.8',
+                               'commit': sha(5), 'tree': sha(6), 'cxx_compiler_version': '22.1.8'}).encode())):
+            info: tarfile.TarInfo = tarfile.TarInfo(name)
+            info.size = len(data)
+            payload.addfile(info, io.BytesIO(data))
+        link: tarfile.TarInfo = tarfile.TarInfo(root + '/prefix/lib/libgui_forms.so')
+        link.type = tarfile.SYMTYPE
+        link.linkname = 'libgui_forms.so.1'
+        payload.addfile(link)
+        if extra:
+            info = tarfile.TarInfo(extra)
+            payload.addfile(info, io.BytesIO(b''))
+    digest: str = hashlib.sha256(archive.read_bytes()).hexdigest() if checksum is None else checksum
+    bundle: Path = directory / (marker + '.zip')
+    with zipfile.ZipFile(bundle, 'w') as written:
+        written.write(archive, archive.name)
+        written.writestr(archive.name + '.sha256', digest + '  ' + archive.name + '\n')
+    archive.unlink()
+    return bundle
+
+
+class FetchTestCacheTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.workspace: Path = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__('shutil').rmtree(self.workspace, True))
+        self.archives: Path = self.workspace / 'archives'
+        self.archives.mkdir()
+        self.sdk: Path = self.workspace / resolver.SDK_DIRECTORY
+
+    def record(self, bundle: Path, listed: str | None = None) -> None:
+        digest: str = hashlib.sha256(bundle.read_bytes()).hexdigest() if listed is None else listed
+        resolver.write_resolved(self.workspace, {
+            'repository': 'owner/gui_forms', 'source': resolver.RUNS_SOURCE, 'tag': 'runs-' + HEAD[:12],
+            'revision': HEAD, 'version': '', 'manifest': {'revision': HEAD, 'platforms': {}},
+            'assets': {'linux-x64': {'sdk': {'name': 'gui-forms-test-cache-linux-x64', 'sha256': digest,
+                                             'run': '46919568239', 'artifact': '77'}}}})
+
+    def fetch(self, bundle: Path) -> Path:
+        def download(repository: str, artifact: str, name: str, directory: Path) -> Path:
+            self.assertEqual((repository, artifact, name), ('owner/gui_forms', '77', 'gui-forms-test-cache-linux-x64'))
+            copy: Path = directory / (name + '.zip')
+            directory.mkdir(parents=True, exist_ok=True)
+            copy.write_bytes(bundle.read_bytes())
+            return copy
+        return resolver.fetch(self.workspace, 'linux-x64', artifact_downloader=download)
+
+    def test_only_the_prefix_unpacks_at_the_fixed_path_and_the_head_names_it(self) -> None:
+        bundle: Path = test_cache_zip(self.archives, 'linux-x64', 'one')
+        self.record(bundle)
+        self.assertEqual(self.fetch(bundle), self.sdk)
+        self.assertEqual((self.sdk / 'lib/cmake/GUIForms/GUIFormsConfig.cmake').read_text(), 'one')
+        self.assertEqual((self.sdk / 'lib/libgui_forms.so').readlink().as_posix(), 'libgui_forms.so.1')
+        self.assertFalse((self.sdk / 'source').exists())
+        self.assertFalse((self.sdk / 'manifest.json').exists())
+        written: dict[str, Any] = json.loads((self.sdk / resolver.SDK_RECORD).read_text())
+        self.assertEqual(written['revision'], HEAD)
+        self.assertEqual(written['packed_commit'], sha(5))
+        self.assertEqual(written['version'], '1.0.8')
+        self.assertEqual(written['tag'], 'run-46919568239')
+        self.assertEqual(resolver.read_resolved(self.workspace)['version'], '1.0.8')
+        self.assertFalse(any((self.workspace / resolver.DOWNLOAD_DIRECTORY).iterdir()))
+
+    def test_the_same_artifact_is_not_downloaded_again(self) -> None:
+        bundle: Path = test_cache_zip(self.archives, 'linux-x64', 'one')
+        self.record(bundle)
+        self.fetch(bundle)
+
+        def refuse(repository: str, artifact: str, name: str, directory: Path) -> Path:
+            raise AssertionError('downloaded again')
+        resolver.fetch(self.workspace, 'linux-x64', artifact_downloader=refuse)
+
+    def test_a_refused_artifact_leaves_the_previous_sdk(self) -> None:
+        first: Path = test_cache_zip(self.archives, 'linux-x64', 'one')
+        self.record(first)
+        self.fetch(first)
+        bundle: Path
+        listed: str | None
+        for bundle, listed in ((test_cache_zip(self.archives, 'linux-x64', 'listed'), 'f' * 64),
+                               (test_cache_zip(self.archives, 'linux-x64', 'beside', checksum='e' * 64), None),
+                               (test_cache_zip(self.archives, 'linux-x64', 'platform', manifest_platform='linux-arm64'),
+                                None),
+                               (test_cache_zip(self.archives, 'linux-x64', 'escape', extra='../outside'), None)):
+            self.record(bundle, listed)
+            with self.subTest(bundle=bundle.name), self.assertRaises(resolver.ResolveError):
+                self.fetch(bundle)
+            self.assertEqual((self.sdk / 'lib/cmake/GUIForms/GUIFormsConfig.cmake').read_text(), 'one')
+            self.assertFalse(self.sdk.with_name(self.sdk.name + '.new').exists())
+
+    def test_a_zip_without_the_platforms_archive_is_refused(self) -> None:
+        bundle: Path = test_cache_zip(self.archives, 'macos-arm64', 'other')
+        with self.assertRaises(resolver.ResolveError):
+            resolver.unpack_test_cache(bundle, 'linux-x64', self.sdk)
+
+
+class HeadWorkflowTests(unittest.TestCase):
+    """gui-forms-head.yml and build.yml's named uploads (read as text: the runner has no YAML module)."""
+
+    def read(self, name: str) -> str:
+        return (resolver.DEVKIT_ROOT / '.github' / 'workflows' / name).read_text(encoding='utf-8')
+
+    def test_the_head_build_resolves_the_ref_and_builds_with_packages(self) -> None:
+        text: str = self.read('gui-forms-head.yml')
+        self.assertIn('workflow_dispatch:', text)
+        self.assertIn('gui_forms_ref:', text)
+        self.assertIn('resolve_gui_forms.py ref --ref "$GUI_FORMS_REF"', text)
+        self.assertNotIn('${{ inputs.gui_forms_ref }}"', text.split('steps:', 1)[1].split('run: |', 1)[1])
+        self.assertIn('uses: ./.github/workflows/build.yml', text)
+        for line in ('package: true', 'advance: true', 'head: true', 'artifact-days: 3', 'secrets: inherit'):
+            self.assertIn(line, text)
+
+    def test_build_takes_a_run_sdk_only_for_a_head(self) -> None:
+        text: str = self.read('build.yml')
+        self.assertIn('if [ "${{ inputs.head }}" = "true" ]; then or_run="--or-run"; fi', text)
+        self.assertIn('secrets.GUI_FORMS_ARTIFACT_TOKEN || github.token', text)
+
+    def test_pocket_reference_and_the_gallery_upload_named_by_the_gui_forms_head(self) -> None:
+        text: str = self.read('build.yml')
+        self.assertIn('name: pocket-reference-${{ matrix.platform }}-gf${{ steps.resolved.outputs.short }}', text)
+        self.assertIn('name: gallery-${{ matrix.platform }}-gf${{ steps.resolved.outputs.short }}', text)
+        self.assertIn('dist/PocketReference-*', text)
+        self.assertIn('dist/*-gallery-*', text)
+        self.assertEqual(text.count('retention-days: 3'), 2)
+        self.assertIn("retention-days: ${{ inputs.artifact-days > 0 && inputs.artifact-days || '' }}", text)
 
 
 if __name__ == '__main__':

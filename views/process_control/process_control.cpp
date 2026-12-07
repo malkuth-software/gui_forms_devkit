@@ -15,7 +15,7 @@
 #include "gui_forms/event/event/event.hpp"
 #include "gui_forms/layout/style/layout_style.hpp"
 #include "gui_forms/resources/application_resources/application_resources.hpp"
-#include "gui_forms/theme/part_painting/part_painting.hpp"
+#include "gui_forms/engine/part_painting/part_painting.hpp"
 #include "gui_forms/types/paint_types/paint_types.hpp"
 #include "gui_forms/window/window.hpp"
 
@@ -122,7 +122,6 @@ void LampKey::on_detached_from_window() noexcept {
     Button::on_detached_from_window();
     lamp_.finish();
     press_.finish();
-    raster_.release();
 }
 
 void LampKey::follow_press() {
@@ -183,8 +182,7 @@ void LampKey::on_paint(Painter& painter, Rect local_damage) {
     face.light_planes.set(PartLightPlanes{.planes = std::move(up),
                                           .down = std::move(down),
                                           .drive = drive,
-                                          .settings = settings,
-                                          .raster = &raster_});
+                                          .settings = settings});
     paint_part(painter, *this, face);
     PartPaint focus;
     focus.family = ControlVisualRole::button;

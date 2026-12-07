@@ -8,12 +8,13 @@
 # the harness tools, GUI_FORMS_DEVKIT_LLVM_RUNTIME for cmake/llvm22.cmake on
 # macOS and Linux, the ccache settings every published cache was filled with
 # (CCACHE_BASEDIR is the workspace, so a cache restores on any runner), and
-# the output `identity` (compiler_identity.py).
+# the output `identity` (compiler_identity.py), and on macOS the pinned,
+# patched ld64.lld in <workspace>/.toolchain/lld/ (harness/harness/pinned_lld.py).
 name: devkit setup
 description: Toolchain, compile environment and project settings for a devkit build
 inputs:
   platform:
-    description: linux-x64, linux-arm64, macos-arm64 or windows-x64
+    description: linux-x64, linux-arm64, macos-arm64, windows-x64 or windows-arm64
     required: true
   save-packages:
     description: whether this run may save the Ubuntu package cache (main only)
@@ -65,10 +66,33 @@ runs:
       env:
         HOMEBREW_NO_INSTALL_CLEANUP: '1'
         HOMEBREW_NO_AUTO_UPDATE: '1'
+      # No lld@22: macOS links run the pinned, patched ld64.lld (below).
       run: |
-        brew install cmake ninja ccache llvm@22 lld@22
+        brew install cmake ninja ccache llvm@22
         echo "$(brew --prefix llvm@22)/bin" >> "$GITHUB_PATH"
         echo "GUI_FORMS_DEVKIT_LLVM_RUNTIME=$GITHUB_WORKSPACE/.build/toolchain/llvm-22.1.8-macos14" >> "$GITHUB_ENV"
+    # The patched ld64.lld harness/harness/toolchain.lock pins (LLVM 22.1.8
+    # with llvm/llvm-project PR #225055; harness/docs/patched-linker.md): an
+    # Actions cache keyed by the asset's SHA-256, then pinned_lld.py, which
+    # downloads it from the public release on a miss and checks it either
+    # way. cmake/llvm22.cmake finds it in the same directory
+    # (<workspace>/.toolchain/lld/<sha256>) and checks it again.
+    - name: Name the pinned macOS linker
+      id: pinned-lld
+      if: runner.os == 'macOS'
+      shell: bash
+      run: python harness/harness/pinned_lld.py ci-outputs >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      if: runner.os == 'macOS'
+      with:
+        path: ${{ steps.pinned-lld.outputs.directory }}
+        key: devkit-pinned-lld-${{ steps.pinned-lld.outputs.sha256 }}
+    - name: Fetch and verify the pinned macOS linker
+      if: runner.os == 'macOS'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: python harness/harness/pinned_lld.py path
     - name: Name the Linux package cache
       id: linux-image
       if: runner.os == 'Linux'

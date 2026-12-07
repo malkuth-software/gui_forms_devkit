@@ -5,14 +5,26 @@
 // split and the status bar; the contents pane (forms/contents_pane.form) and
 // the page pane (forms/page_pane.form) go into the split's two panels. The
 // browser keeps the history, follows links, filters the contents, searches
-// the pack and runs find in page.
+// the book (src/reference_index.hpp) and runs find in page, and registers
+// the book's agent tools (src/reference_tools.hpp) for as long as it lives.
+//
+// The search field: as the reader types, the page shows the names that
+// match (the address, exact names, names beginning with it, names one letter
+// away), laid out once a keystroke; Enter shows the full results as a page
+// of its own, in the history, each group with its label and count, each hit
+// with its place in the book, a snippet and why it is there. An address
+// typed and entered goes straight to its place.
 #include "contents_pane_form.hpp"     // generated from forms/contents_pane.form
 #include "page_pane_form.hpp"         // generated from forms/page_pane.form
 #include "reference_document.hpp"
+#include "reference_index.hpp"
 #include "reference_page.hpp"
+#include "reference_tools.hpp"
 #include "reference_window_form.hpp"  // generated from forms/reference_window.form
 
 #include <gui_forms/component/component/component.hpp>
+#include <gui_forms/components/business_card/business_card.hpp>
+#include <gui_forms/controls/panel.hpp>
 
 #include <cstddef>
 #include <memory>
@@ -26,17 +38,19 @@ class InterfaceLauncher;
 
 class ReferenceBrowser final : public gui_forms::Component, public ReferencePageListener {
   public:
-    // Takes the book; borrows the window, which outlives the browser's use
-    // of it (the run owns the window; the browser is ended after the run).
-    ReferenceBrowser(Book book, ReferenceWindow &window);
+    // Shares the content (the book and its index); borrows the window,
+    // which outlives the browser's use of it (the run owns the window; the
+    // browser is ended after the run).
+    ReferenceBrowser(std::shared_ptr<const ReferenceContent> content, ReferenceWindow &window);
     ReferenceBrowser(const ReferenceBrowser &) = delete;
     ReferenceBrowser &operator=(const ReferenceBrowser &) = delete;
 
     // Builds the panes, menus, images and connections; then shows `start`.
     void attach(std::string_view start);
 
-    // Opens a target: a page id, then "#anchor" or nothing, or
-    // "search:<query>". `record` adds it to the history.
+    // Opens a target: a page id, then "#anchor" or nothing,
+    // "search:<query>" (the full results) or "names:<query>" (the names as
+    // typed, never recorded). `record` adds it to the history.
     void navigate(std::string_view target, bool record);
     void go_back();
     void go_forward();
@@ -56,7 +70,9 @@ class ReferenceBrowser final : public gui_forms::Component, public ReferencePage
     void on_command(const gui_forms::CommandInvocation &invocation);
     void on_tree_selection(const gui_forms::TreeSelectionChange &change);
     void on_crumb(const std::string &id);
-    void on_search(const std::string &query);
+    void on_search_text(const std::string &text);
+    void on_search_entered(const std::string &text);
+    void on_search_cleared();
     void on_address(const std::string &text);
     void on_filter(const std::string &text);
     void on_find_text(const std::string &text);
@@ -70,24 +86,32 @@ class ReferenceBrowser final : public gui_forms::Component, public ReferencePage
     void fill_tree();
     void select_in_tree(std::string_view page_id);
     void show_page(Page page, std::string_view anchor);
-    [[nodiscard]] Page search_page(std::string_view query) const;
+    [[nodiscard]] Page search_page(std::string_view query, bool names_only) const;
+    // The About page: Pocket Reference and Malkuthsoft, beside Malkuthsoft's
+    // business card.
+    [[nodiscard]] Page about_page() const;
+    // Opens the place an address names, when one does; false otherwise.
+    bool go_to_address(std::string_view address);
     void run_find();
     void update_commands();
     void set_status(std::string_view text);
 
-    Book book_;
+    std::shared_ptr<const ReferenceContent> content_;
+    // Declared after the content it publishes to the tools.
+    ReferenceTools tools_;
     ReferenceWindow &window_;
     std::shared_ptr<ContentsPane> contents_;
     std::shared_ptr<PagePane> page_pane_;
     std::shared_ptr<ReferencePage> page_view_;
+    // The About page's column at the page's right, holding the business
+    // card on the page; shown only while the About page is.
+    std::shared_ptr<gui_forms::Panel> about_column_;
+    std::shared_ptr<gui_forms::BusinessCard> about_card_;
     std::vector<std::shared_ptr<gui_forms::Command>> commands_;
     std::vector<gui_forms::AcceleratorToken> accelerators_;
     std::shared_ptr<gui_forms::ImageList> tree_images_;
     // The figures' images, loaded as pages show them.
     std::shared_ptr<gui_forms::ImageList> figure_images_;
-    // The tree's rows as shown, and the page each opens (rows repeat pages:
-    // a control is under its category, its topics and the A to Z list).
-    std::vector<std::string> row_pages_;
     std::vector<std::string> crumb_targets_;
     std::string filter_;
     std::vector<std::string> history_;

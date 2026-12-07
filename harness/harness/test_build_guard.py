@@ -459,6 +459,96 @@ class GuardTests(unittest.TestCase):
         Workspace.write(self.workspace.root / guard.DEPS_RECORD, record)
         self.assertEqual(self.kinds(self.workspace.inputs()), [])
 
+    def shared(self, directory: str, **changes: str) -> guard.Inputs:
+        """The inputs with SHARED_VARIABLE naming directory and the compile's settings changed."""
+        inputs: guard.Inputs = self.workspace.inputs()
+        environment: dict[str, str] = dict(inputs.compile_environment, **{guard.SHARED_VARIABLE: directory})
+        environment.update(changes)
+        return dataclasses.replace(inputs, compile_environment=environment)
+
+    def test_a_shared_ccache_directory_is_accepted(self) -> None:
+        shared: str = (self.workspace.root.parent / 'shared-ccache').as_posix()
+        self.assertEqual(self.kinds(self.shared(shared, CCACHE_DIR=shared)), [])
+
+    def test_a_shared_ccache_the_compile_does_not_use_stops(self) -> None:
+        shared: str = (self.workspace.root.parent / 'shared-ccache').as_posix()
+        findings: list[guard.Finding] = guard.check(self.shared(shared))
+        self.assertEqual([finding.kind for finding in findings], ['ccache'])
+        self.assertIn('not the shared cache ' + shared, findings[0].what)
+        self.assertIn(guard.SHARED_VARIABLE, findings[0].what)
+
+    def test_a_relative_shared_ccache_stops(self) -> None:
+        findings: list[guard.Finding] = guard.check(self.shared('shared-ccache', CCACHE_DIR='shared-ccache'))
+        self.assertEqual([finding.kind for finding in findings], ['ccache'])
+        self.assertIn('not an absolute directory', findings[0].what)
+
+    def test_a_shared_ccache_still_checks_the_other_settings(self) -> None:
+        shared: str = (self.workspace.root.parent / 'shared-ccache').as_posix()
+        self.assertEqual(self.kinds(self.shared(shared, CCACHE_DIR=shared, LANG='en_US.UTF-8')), ['locale'])
+        self.assertEqual(self.kinds(self.shared(shared, CCACHE_DIR=shared, CCACHE_SLOPPINESS='time_macros')),
+                         ['ccache'])
+        self.assertEqual(self.kinds(self.shared(shared, CCACHE_DIR=shared, CCACHE_COMPILERCHECK='mtime')),
+                         ['ccache'])
+        findings: list[guard.Finding] = guard.check(self.shared(shared, CCACHE_DIR=shared, CCACHE_BASEDIR=shared))
+        self.assertEqual([finding.kind for finding in findings], ['ccache'])
+        self.assertIn('CCACHE_BASEDIR', findings[0].what)
+
+    def test_without_a_shared_ccache_the_fix_names_the_switch(self) -> None:
+        inputs: guard.Inputs = self.workspace.inputs()
+        environment: dict[str, str] = dict(inputs.compile_environment, CCACHE_DIR='/elsewhere')
+        findings: list[guard.Finding] = guard.check(dataclasses.replace(inputs, compile_environment=environment))
+        self.assertEqual([finding.kind for finding in findings], ['ccache'])
+        self.assertIn(guard.SHARED_VARIABLE, findings[0].fix)
+
+    def missing_against(self, manifest: dict[str, Any] | None) -> list[guard.Finding]:
+        """The findings of four recorded objects that all miss, with manifest (None: no cache restored)."""
+        self.record_objects(4)
+        (self.workspace.root / 'views' / 'view.hpp').write_text('changed', encoding='utf-8')
+        if manifest is not None:
+            Workspace.write(self.workspace.root / guard.CACHE_MANIFEST, manifest)
+        return guard.check(self.workspace.inputs())
+
+    def test_no_cache_of_the_sdk_revision_names_the_local_full_build(self) -> None:
+        findings: list[guard.Finding] = self.missing_against(
+            {'schema': 2, 'compiler_sha256': self.workspace.digest, 'environment': ENVIRONMENT,
+             'gui_forms': {'revision': 'cd' * 20}})
+        self.assertEqual([finding.kind for finding in findings], ['hit-rate'])
+        fix: str = findings[0].fix
+        self.assertIn('no cache of this SDK\'s GUI.Forms ' + REVISION[:12] + ' is restored', fix)
+        self.assertIn('the restored cache is of GUI.Forms ' + 'cd' * 6, fix)
+        self.assertIn('--revision ' + REVISION, fix)
+        self.assertIn('build once with --allow-full-build', fix)
+        self.assertIn('stamps it as the expected cache of ' + REVISION[:12], fix)
+        self.assertIn('devkit_cache.py stamp', fix)
+
+    def test_no_restored_cache_names_the_local_full_build_too(self) -> None:
+        findings: list[guard.Finding] = self.missing_against(None)
+        self.assertEqual([finding.kind for finding in findings], ['hit-rate'])
+        self.assertIn('of no named revision', findings[0].fix)
+        self.assertIn('--allow-full-build', findings[0].fix)
+
+    def test_a_cache_of_the_sdk_revision_names_the_headers(self) -> None:
+        findings: list[guard.Finding] = self.missing_against(
+            {'schema': 2, 'compiler_sha256': self.workspace.digest, 'environment': ENVIRONMENT,
+             'gui_forms': {'revision': REVISION}})
+        self.assertEqual([finding.kind for finding in findings], ['hit-rate'])
+        self.assertIn('their headers differ', findings[0].fix)
+        self.assertNotIn('--allow-full-build', findings[0].fix)
+
+    def test_a_locally_stamped_cache_of_the_sdk_revision_is_the_expected_one(self) -> None:
+        # The stamp (devkit_cache.py stamp) after a full build: its record, compiler and environment are this
+        # workspace's, so a later build at the same revision goes on.
+        self.record_objects(4)
+        compiler: Path = self.workspace.root / 'toolchain' / 'own-clang++'
+        compiler.write_bytes(b'a local clang')
+        local: dict[str, Any] = {'schema': 2, 'product': guard.DEVKIT_PRODUCT, 'kind': guard.LOCAL_KIND,
+                                 'compiler_sha256': hashlib.sha256(b'a local clang').hexdigest(),
+                                 'environment': ENVIRONMENT, 'gui_forms': {'revision': REVISION}, 'revision': ''}
+        Workspace.write(self.workspace.root / guard.CACHE_MANIFEST, local)
+        self.assertEqual(self.kinds(self.workspace.inputs(cxx_compiler=str(compiler))), [])
+        # The producer's compiler no longer matches the cache the workspace holds.
+        self.assertEqual(self.kinds(self.workspace.inputs()), ['compiler'])
+
     def test_a_runtime_to_build_is_a_warning_not_a_stop(self) -> None:
         shutil.rmtree(self.workspace.runtime)
         findings: list[guard.Finding] = guard.check(self.workspace.inputs())
@@ -544,6 +634,27 @@ class CommandTests(unittest.TestCase):
         Workspace.write(self.workspace.root / guard.CACHE_MANIFEST, dict(manifest, schema=2))
         self.assertEqual(guard.expected_environment(self.workspace.root)['CCACHE_SLOPPINESS'],
                          'pch_defines,time_macros')
+
+    def test_environment_names_the_shared_ccache(self) -> None:
+        shared: Path = self.workspace.root.parent / 'shared-ccache'
+        output: io.StringIO = io.StringIO()
+        with mock.patch.dict(os.environ, {guard.SHARED_VARIABLE: str(shared)}, clear=True), \
+                contextlib.redirect_stdout(output):
+            guard.main(['environment', '--workspace', str(self.workspace.root), '--platform', 'linux-x64'])
+        lines: list[str] = output.getvalue().splitlines()
+        self.assertIn('CCACHE_DIR=' + shared.resolve().as_posix(), lines)
+        self.assertIn(guard.SHARED_VARIABLE + '=' + shared.resolve().as_posix(), lines)
+
+    def test_a_shared_ccache_build_goes_on(self) -> None:
+        shared: str = (self.workspace.root.parent / 'shared-ccache').as_posix()
+        arguments: list[str] = self.base() + ['--compile-env', 'CCACHE_DIR=' + shared,
+                                              '--compile-env', guard.SHARED_VARIABLE + '=' + shared]
+        self.assertEqual(self.run_main(arguments, {})[0], 0)
+        code: int
+        text: str
+        code, text = self.run_main(self.base() + ['--compile-env', guard.SHARED_VARIABLE + '=' + shared], {})
+        self.assertEqual(code, guard.STOP_EXIT)
+        self.assertIn('not the shared cache', text)
 
     def test_environment_prints_the_compile_settings(self) -> None:
         output: io.StringIO = io.StringIO()

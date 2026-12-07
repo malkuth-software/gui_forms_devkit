@@ -58,7 +58,7 @@ class NewLocalAppTests(unittest.TestCase):
         expected: str
         for expected in ('build.py', 'test_build.py', 'devkit.toml', 'harness.toml', 'harness.lock', 'CMakeLists.txt',
                          'README.md', 'AGENTS.md', 'CLAUDE.md', '.gitignore', 'src/main.cpp', 'tests/greeter_tests.cpp',
-                         'tests/interaction_tests.cpp', 'reference/link_page.cpp'):
+                         'tests/interaction_tests.cpp'):
             self.assertTrue((app / expected).is_file(), expected)
         # No in-house configuration, and no LICENSE unless asked.
         for absent in ('.claude', '.sushi', '.github', 'LICENSE'):

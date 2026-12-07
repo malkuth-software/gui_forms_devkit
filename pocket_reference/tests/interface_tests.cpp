@@ -17,15 +17,20 @@
 #include "interfaces/interface_catalogue.hpp"
 #include "interfaces/interface_launcher.hpp"
 #include "mockups/chat_stress.hpp"
+#include "mockups/frame_meter.hpp"
+#include "mockups/market_board.hpp"
 
 #include <gui_forms/application/application.hpp>
 #include <gui_forms/capture/offscreen_raster/offscreen_raster.hpp>
 #include <gui_forms/controls/info_banner.hpp>
 #include <gui_forms/controls/list_view.hpp>
 #include <gui_forms/controls/node_graph.hpp>
+#include <gui_forms/live_surface.hpp>
+#include <gui_forms/surface_root/sub_surface/sub_surface_host.hpp>
 #include <gui_forms/window/window.hpp>
 
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
@@ -37,6 +42,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -123,6 +129,59 @@ void test_every_interface_lays_out_and_draws(gf::OffscreenRaster &raster) {
         }
         window.reset();
     }
+}
+
+// -- the speed mockups ------------------------------------------------------------------
+
+// The market board gives its sub-surface its content at construction, not on
+// the frame meter's first tick: the sub-surface starts when the window lays
+// it out, and publishes once the window's painter is attached (the host
+// sends its configuration again then), without a resize.
+void test_market_board_starts_at_construction(gf::OffscreenRaster &raster) {
+    std::unique_ptr<gf::Window> window = ex::make_market_board();
+    const std::shared_ptr<gf::SubSurfaceHost> host = find_control<gf::SubSurfaceHost>(*window, "market.live");
+    require((*host).started(), "the board's sub-surface starts with the window's first layout");
+    {
+        gf::OffscreenAttachment attached(raster, *window);
+        const std::chrono::steady_clock::time_point limit = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        bool published = false;
+        while (!published && std::chrono::steady_clock::now() < limit) {
+            static_cast<void>((*window).drain_posted_work());
+            const std::shared_ptr<gf::LiveSurface> surface = (*host).live_surface();
+            published = surface && (*surface).snapshot().has_frame;
+            if (!published)
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        require(published, "the board publishes once the painter is attached, with no tick and no resize");
+    }
+    window.reset();
+}
+
+// The frame meter's readings never overlap, whatever the window's width:
+// at half the board's width the cost falls back to its short form or is
+// left out, and only at the narrowest is the title elided.
+void test_frame_meter_readings_never_overlap(gf::OffscreenRaster &raster) {
+    std::unique_ptr<gf::Window> window = ex::make_market_board();
+    const std::shared_ptr<ex::FrameMeter> meter = find_control<ex::FrameMeter>(*window, "market.meter");
+    {
+        gf::OffscreenAttachment attached(raster, *window);
+        (*meter).show_frame_cost(4.2);
+        for (const double width : {ex::market_board_size.width, ex::market_board_size.width / 2.0, 360.0, 200.0}) {
+            (*window).resize(gf::Size{width, ex::market_board_size.height});
+            (*window).perform_layout();
+            const ex::FrameMeter::ReadingSpans spans = (*meter).reading_spans();
+            const std::string at = " at width " + std::to_string(static_cast<int>(width));
+            require(spans.title_right <= spans.rate_left, "the title ends before the rate" + at);
+            require(!spans.cost_shown || spans.rate_right < spans.cost_left, "the rate ends before the cost" + at);
+            require(!spans.cost_shown || spans.cost_right <= (*meter).client_rectangle().width,
+                    "the cost stays inside the strip" + at);
+            if (width == ex::market_board_size.width)
+                require(spans.cost_shown && !spans.cost_brief && !spans.title_elided, "all of it shows at full width");
+            if (width == ex::market_board_size.width / 2.0)
+                require(!spans.title_elided, "the title is not elided at half width");
+        }
+    }
+    window.reset();
 }
 
 // -- the models ------------------------------------------------------------------------
@@ -291,6 +350,8 @@ int main() {
         std::unique_ptr<gf::OffscreenRaster> raster = made.take_raster();
         require(raster != nullptr, "cannot make the off-screen raster");
         test_every_interface_lays_out_and_draws(*raster);
+        test_market_board_starts_at_construction(*raster);
+        test_frame_meter_readings_never_overlap(*raster);
         // Every window has ended; the raster goes before the library ends.
         raster.reset();
         static_cast<void>(gf::Application::shutdown());

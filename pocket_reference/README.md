@@ -1,11 +1,12 @@
 # Pocket Reference
 
-Pocket Reference is GUI.Forms' API reference as a desktop program. It reads
-one file, `reference.pack`, made at build time from GUI.Forms' generated
-docs: a page for every control and type, with a contents tree, links, search,
-find in page, back and forward, and page text you can select and copy (a
-table copies as tab-separated rows). Each control's page shows that control as
-GUI.Forms draws it, rendered from its stock specimen when the pack is built.
+Pocket Reference is the book of GUI.Forms as a desktop program: the user
+guide, how GUI.Forms works, the API reference, the STXC proof, STXlib's
+pages (when the build is given them), building, development and the release
+notes, in one window and through four agent tools. It reads one file,
+`reference.pack`, made at build time from the docs of exactly the GUI.Forms
+build it links. Each control's page shows that control as GUI.Forms draws
+it, rendered from its stock specimen when the pack is built.
 
 It is built with GUI.Forms, so it is also a small example of a GUI.Forms
 program: its window and panes are forms (`forms/`), its look is a theme
@@ -13,6 +14,80 @@ package (`themes/pocket_reference`), and the page view is a control of its
 own (`src/reference_page.cpp`).
 
 ![Pocket Reference showing the Button page](docs/capture.png)
+
+## The book
+
+The contents: Home; User guide (by its toctree groups); How GUI.Forms works;
+Controls (by category); Library (by topic); All types, A to Z; STXC; STXlib;
+Building; Development; Release notes.
+
+Every page, every section under a heading and every symbol has one address:
+a dotted path for pages and sections
+(`gui.forms.guide.painting-and-damage.the-frame`), the C++ qualified name for
+a symbol (`gui_forms::LiveSurface::try_acquire_write`). An address typed in
+the search field, the address bar or given to a tool goes to its place; it
+is never searched.
+
+The search has no relevance number. It matches names (exactly, from the
+first letter, one letter away) and words (in a title, as a phrase, all in one
+paragraph, all in one section), reads a word and its plural as one, offers a
+word the text never uses its one-letter neighbours, and follows the phrasing
+table, which leads from words people bring from other toolkits (from the
+pages' porting tables and the control registry) to where GUI.Forms speaks of
+them. Results come in labelled groups in document order; each hit says why
+it is there, and the reply gives every group's count and says the search is
+complete. `src/reference_index.hpp` describes the engine.
+
+## For a person
+
+Browse the contents, or type in the search field: the names that match show
+as you type; Enter shows the full results, each with its place in the book,
+a snippet and why it is there. Links between pages work as in a browser
+(Back, Forward, Home); a link that leaves the book is shown in the status
+bar, not followed. Find in page, select and copy (a table copies as
+tab-separated rows) work on every page. The book's figures are SVG, which
+GUI.Forms does not draw yet: each shows as a frame holding its caption and
+file name.
+
+## For an agent
+
+Run the program with the library's MCP options (`--mcp`, `--mcp-shared`,
+`--mcp-fcfs`, `--mcp-socket <path>`) and call:
+
+| Tool | Arguments | Gives |
+|---|---|---|
+| `reference_outline` | `address` (default `gui.forms`), `depth` | the sections under an address: depth, address, title, how many sections and bytes are inside |
+| `reference_read` | `address`, `offset`, `budget` (200 to 65536 bytes), `deep` | the text at an address, a piece at a time; the `extent` row says where the next piece starts |
+| `reference_search` | `query`, `scope` (an address), `group`, `cursor`, `limit` | the grouped results, each hit with its address, place, snippet and why |
+| `reference_symbol` | `name` | a symbol's declaration, the section that documents it and its members |
+
+All four read only and run off the UI thread. A reply is text in
+tab-separated rows, each beginning with its kind (`hit`, `p`, `sig`,
+`extent`, ...), the first `generation <version>+<commit>`, the last
+`ok <call>` or `error <message>`; the same rows come as structured content,
+`{"rows": [[...], ...]}`. A cursor from another generation is refused. The
+toolkit's help lists them as the group `reference`.
+
+`tools/reference_oracle.py` answers the same calls over a reference text
+from a shell (`reference_oracle.py search reference.txt live surface`); it is
+the slow reference the program is tested against.
+
+## The text and the pack
+
+`tools/make_reference_text.py` writes the text (its docstring documents the
+markup): the API pages from the generated reference, and from a GUI.Forms
+checkout the written books, which `tools/make_book_text.py` imports from
+MyST. What the importer does not understand stops the build, naming the
+file and line. The text carries the address table and the phrasing table
+beside the pages; `pocket-reference-pack` codes it whole. The program builds
+its index when it opens the pack.
+
+Tests: `python3 -B -m unittest discover -s tools -p "test_*.py"` (the
+importer and the oracle); `pocket-reference-index-tests` holds the C++
+engine and tools to the oracle's golden replies
+(`tests/fixtures/reference_golden.txt`; after changing the oracle or the
+fixture, `python3 tools/reference_oracle.py golden
+tests/fixtures/reference_fixture.txt tests/fixtures/reference_golden.txt`).
 
 ## Exhibits, mockups and views
 
@@ -27,7 +102,10 @@ opens the other interfaces, each in its own window:
   item grid and validation) and `node-graph` (a procedural dataflow on
   NodeCanvas, in the macOS style).
 - **Mockups**: `chat-stress` (a 10,000,000-message timeline on
-  VirtualRowsView) and, in the devkit, `mockup-factory`.
+  VirtualRowsView), three speed mockups that repaint every frame and show
+  their frame rate (`market-board`, a trading dashboard; `card-stream`,
+  100,000 cards from one card sub-form; `tile-sweep`, 10,000 flowed boxes
+  recoloured every frame); each shows the window's own frame cost and, in the devkit, `mockup-factory`.
 - **Showcase Views**, in the devkit: `process-control`, `data-workbench`,
   `touch-start`, `correspondence` and `code-zoom` (with its font sandbox).
 
@@ -39,7 +117,7 @@ PocketReference --interface=operator-station   # open one as the main window
 PocketReference --screenshots shots            # shots/<id>.png for each
 ```
 
-The program's MCP (`--mcp`) lists and opens them too: `interface_list` and
+The program's MCP lists and opens them too: `interface_list` and
 `interface_open {"id": "node-graph"}`.
 
 ## Download
@@ -77,7 +155,9 @@ reference docs come from the SDK itself when it ships them
 (`share/GUIForms/docs/api` and `share/GUIForms/ledgers/controls.json`), and
 otherwise from `POCKET_REFERENCE_DOCS`, a checkout of the same GUI.Forms
 build: its version must match the SDK's, and `-DPOCKET_REFERENCE_COMMIT=<sha>`
-makes the commit checked too. Docs of another build are refused.
+makes the commit checked too. Docs of another build are refused. An SDK
+ships only the API pages; the written books come from a checkout.
+`-DPOCKET_REFERENCE_STXLIB_DOCS=<STXlib checkout>/docs` adds STXlib's pages.
 
 The pin is in `third_party/gui-forms.lock.json`. `tools/package.py` makes the
 download for the host it runs on.

@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -85,37 +84,28 @@ std::vector<FigureImage> read_figures(std::span<const std::uint8_t> section, con
     return figures;
 }
 
-char lower_ascii(char c) noexcept { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
-
-// How many times `needle` (already lower case) occurs in `hay`, ignoring
-// ASCII case.
-std::size_t count_folded(std::string_view hay, std::string_view needle) {
-    if (needle.empty() || hay.size() < needle.size())
+// A count the markup writes in decimal (a depth, a level); 0 for anything
+// else. Bounded: more than nine digits is not a count the markup writes.
+std::size_t count_of(std::string_view text) noexcept {
+    if (text.empty() || text.size() > 9U)
         return 0U;
-    std::size_t count = 0U;
-    const char first = needle[0];
-    const char first_upper = first >= 'a' && first <= 'z' ? static_cast<char>(first - 'a' + 'A') : first;
-    for (std::size_t at = 0U; at + needle.size() <= hay.size(); ++at) {
-        if (hay[at] != first && hay[at] != first_upper)
-            continue;
-        std::size_t index = 1U;
-        while (index < needle.size() && lower_ascii(hay[at + index]) == needle[index])
-            ++index;
-        if (index == needle.size()) {
-            ++count;
-            at += needle.size() - 1U;
-        }
+    std::size_t value = 0U;
+    for (const char c : text) {
+        if (c < '0' || c > '9')
+            return 0U;
+        value = value * 10U + static_cast<std::size_t>(c - '0');
     }
-    return count;
+    return value;
 }
 
-bool search_hit_before(const SearchHit &left, const SearchHit &right) {
-    if (left.in_title != right.in_title)
-        return left.in_title;
-    if (left.count != right.count)
-        return left.count > right.count;
-    return left.title < right.title;
-}
+// The @@ section a line of the text belongs to.
+enum class TextSection : std::uint8_t {
+    none,
+    tree,
+    addresses,
+    phrasing,
+    page,
+};
 
 bool entry_before(const std::string &left_id, const std::string &right_id) { return left_id < right_id; }
 
@@ -218,7 +208,7 @@ Book Book::open(const std::filesystem::path &pack) {
 void Book::index() {
     const std::string_view all(text_);
     std::size_t at = 0U;
-    bool in_tree = false;
+    TextSection section = TextSection::none;
     constexpr std::size_t none = static_cast<std::size_t>(-1);
     std::size_t open_entry = none;
     std::vector<Entry> entries;
@@ -231,32 +221,70 @@ void Book::index() {
         at = end + 1U;
         if (line.starts_with("@@")) {
             const std::vector<std::string_view> fields = fields_of(line);
-            in_tree = fields[0] == "@@tree";
-            if (fields[0] == "@@pack") {
+            // Any @@ line ends the page before it.
+            if (open_entry != none && entries[open_entry].end == all.size())
+                entries[open_entry].end = line_start;
+            section = TextSection::none;
+            if (fields[0] == "@@tree") {
+                section = TextSection::tree;
+            } else if (fields[0] == "@@addresses") {
+                section = TextSection::addresses;
+            } else if (fields[0] == "@@phrasing") {
+                section = TextSection::phrasing;
+            } else if (fields[0] == "@@pack") {
                 version_ = std::string(field(fields, 1U));
                 commit_ = std::string(field(fields, 2U));
             } else if (fields[0] == "@@page") {
-                if (open_entry != none)
-                    entries[open_entry].end = line_start;
+                section = TextSection::page;
                 Entry entry{};
                 entry.id = std::string(field(fields, 1U));
                 entry.begin = at;
                 entry.end = all.size();
+                page_order_.push_back(entry.id);
                 entries.push_back(std::move(entry));
                 open_entry = entries.size() - 1U;
             }
             continue;
         }
-        if (in_tree) {
+        switch (section) {
+        case TextSection::tree: {
             const std::vector<std::string_view> fields = fields_of(line);
             ContentsRow row{};
-            row.depth = static_cast<std::size_t>(std::max(0, std::atoi(std::string(field(fields, 0U)).c_str())));
+            row.depth = count_of(field(fields, 0U));
             row.id = std::string(field(fields, 1U));
             row.label = std::string(field(fields, 2U));
             row.icon = std::string(field(fields, 3U));
             contents_.push_back(std::move(row));
-        } else if (open_entry != none && line.starts_with("title\t")) {
-            entries[open_entry].title = std::string(line.substr(6U));
+            break;
+        }
+        case TextSection::addresses: {
+            const std::vector<std::string_view> fields = fields_of(line);
+            if (fields.size() < 7U)
+                break;
+            AddressRow row{};
+            row.depth = count_of(fields[0]);
+            row.address = std::string(fields[1]);
+            row.page = std::string(fields[2]);
+            row.anchor = std::string(fields[3]);
+            row.kind = std::string(fields[4]);
+            row.title = std::string(fields[5]);
+            row.symbol = std::string(fields[6]);
+            addresses_.push_back(std::move(row));
+            break;
+        }
+        case TextSection::phrasing: {
+            const std::vector<std::string_view> fields = fields_of(line);
+            if (fields.size() < 4U || fields[0] != "phrase")
+                break;
+            phrasing_.push_back(PhrasingRow{std::string(fields[1]), std::string(fields[2]), std::string(fields[3])});
+            break;
+        }
+        case TextSection::page:
+            if (open_entry != none && line.starts_with("title\t"))
+                entries[open_entry].title = std::string(line.substr(6U));
+            break;
+        case TextSection::none:
+            break;
         }
     }
     std::vector<std::string> ids;
@@ -378,7 +406,20 @@ Page Book::page(std::string_view id) const {
             parse_inline(field(fields, 2U), block.runs, page.links);
         } else if (key == "h3") {
             block.kind = BlockKind::heading3;
-            parse_inline(field(fields, 1U), block.runs, page.links);
+            block.anchor = std::string(field(fields, 1U));
+            parse_inline(field(fields, 2U), block.runs, page.links);
+        } else if (key == "li") {
+            block.kind = BlockKind::list_item;
+            block.level = count_of(field(fields, 1U));
+            parse_inline(field(fields, 2U), block.runs, page.links);
+        } else if (key == "note") {
+            block.kind = BlockKind::note;
+            block.target = std::string(field(fields, 1U));
+            parse_inline(field(fields, 2U), block.runs, page.links);
+        } else if (key == "image") {
+            block.kind = BlockKind::image;
+            block.target = std::string(field(fields, 1U));
+            parse_inline(field(fields, 2U), block.runs, page.links);
         } else if (key == "p") {
             block.kind = BlockKind::paragraph;
             parse_inline(field(fields, 1U), block.runs, page.links);
@@ -418,27 +459,6 @@ Page Book::page(std::string_view id) const {
         page.blocks.push_back(std::move(block));
     }
     return page;
-}
-
-std::vector<SearchHit> Book::search(std::string_view query, std::size_t limit) const {
-    std::string needle;
-    for (const char c : query)
-        needle.push_back(lower_ascii(c));
-    std::vector<SearchHit> hits;
-    if (needle.empty())
-        return hits;
-    for (const Entry &entry : entries_) {
-        const std::string_view body = std::string_view(text_).substr(entry.begin, entry.end - entry.begin);
-        const std::size_t count = count_folded(body, needle);
-        const bool in_title = count_folded(entry.title, needle) > 0U;
-        if (count == 0U && !in_title)
-            continue;
-        hits.push_back(SearchHit{entry.id, entry.title, count, in_title});
-    }
-    std::sort(hits.begin(), hits.end(), search_hit_before);
-    if (hits.size() > limit)
-        hits.resize(limit);
-    return hits;
 }
 
 } // namespace pocket_reference

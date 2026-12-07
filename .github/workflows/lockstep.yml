@@ -4,7 +4,8 @@
 # devkit-dispatch job). This run builds everything against exactly that
 # build with the devkit harness, runs the cache proof, and on success
 # publishes the devkit's packages and its own compiler cache into the
-# pre-release gf-<GUI.Forms sha>, made on the devkit commit. On failure
+# pre-release gf-<GUI.Forms sha>, made on the devkit commit
+# (publish-devkit-cache.yml, which also prunes to the five newest). On failure
 # nothing is published and one issue names the GUI.Forms commit.
 #
 # Manually: Run workflow, with a GUI.Forms commit or empty for its newest
@@ -82,6 +83,8 @@ jobs:
       package: true
       version: ${{ needs.pin.outputs.devkit_version }}
       advance: true
+      # windows-arm64 by hand until green (D7); a GUI.Forms advance does not add it.
+      windows-arm64: ${{ github.event_name == 'workflow_dispatch' }}
 
   cache-proof:
     needs: pin
@@ -93,54 +96,9 @@ jobs:
     needs: [pin, harness, build, cache-proof]
     permissions:
       contents: write
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        platform: [macos-arm64, windows-x64, linux-x64, linux-arm64]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    env:
-      GH_TOKEN: ${{ github.token }}
-      HARNESS_PROJECT: ${{ github.workspace }}/harness/projects/gui_forms_devkit.toml
-      HARNESS_WORKSPACE: ${{ github.workspace }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        with:
-          python-version: '3.12'
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: devkit-${{ matrix.platform }}
-      # The cache first, then each package and its receipt; a rerun accepts
-      # equal bytes and refuses changed ones (publish_cache.py).
-      - name: Publish into gf-${{ needs.pin.outputs.revision }}
-        run: |
-          assets=""
-          for file in dist/*; do
-            case "$(basename "$file")" in SHA256SUMS.txt) continue;; esac
-            [ -f "$file" ] && assets="$assets --asset $file"
-          done
-          python -B harness/harness/publish_cache.py --platform ${{ matrix.platform }} \
-            --tag "gf-${{ needs.pin.outputs.revision }}" --inputs .ci/inputs.json --no-toolchain $assets
-
-  prune:
-    needs: publish
-    permissions:
-      contents: write
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    env:
-      GH_TOKEN: ${{ github.token }}
-      HARNESS_PROJECT: ${{ github.workspace }}/harness/projects/gui_forms_devkit.toml
-      HARNESS_WORKSPACE: ${{ github.workspace }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        with:
-          python-version: '3.12'
-      - name: Keep the five newest lockstep releases and the pinned
-        run: python -B harness/harness/prune_cache_releases.py --tag-prefix gf- --apply
+    uses: ./.github/workflows/publish-devkit-cache.yml
+    with:
+      revision: ${{ needs.pin.outputs.revision }}
 
   report:
     needs: [pin, harness, build, cache-proof, publish]

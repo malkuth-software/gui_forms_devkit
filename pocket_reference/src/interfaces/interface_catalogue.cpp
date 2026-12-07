@@ -5,7 +5,10 @@
 #include "../exhibits/node_graph_exhibit.hpp"
 #include "../exhibits/operator_station.hpp"
 #include "../exhibits/signal_analyser.hpp"
+#include "../mockups/card_stream.hpp"
 #include "../mockups/chat_stress.hpp"
+#include "../mockups/market_board.hpp"
+#include "../mockups/tile_sweep.hpp"
 
 #ifdef POCKET_REFERENCE_DEVKIT_VIEWS
 #include "code_zoom.hpp"
@@ -85,6 +88,18 @@ constexpr std::array catalogue{
                   "10,000,000-row virtualized chat timeline: rows measured as they come into view, word wrap, "
                   "jump to any message, follow the tail.",
                   exhibits::chat_stress_size, false, &exhibits::make_chat_stress},
+    InterfaceSpec{exhibits::market_board_id, "Market Board", InterfaceGroup::mockups,
+                  "A trading dashboard repainted every frame: figures, a ticker of 32 symbols (it climbs, and the "
+                  "wheel scrolls it) with shaded sparklines, an order book and a sector heatmap, with the frame rate shown.",
+                  exhibits::market_board_size, false, &exhibits::make_market_board},
+    InterfaceSpec{exhibits::card_stream_id, "Card Stream", InterfaceGroup::mockups,
+                  "100,000 cards scrolling every frame, each painted from one card sub-form laid out once per "
+                  "width and nesting depth, with the frame rate shown.",
+                  exhibits::card_stream_size, false, &exhibits::make_card_stream},
+    InterfaceSpec{exhibits::tile_sweep_id, "Tile Sweep", InterfaceGroup::mockups,
+                  "10,000 boxes with text flowed edge to edge, every box in view recoloured every frame as "
+                  "lit runs sweep along the flow, with the frame rate and frame cost shown.",
+                  exhibits::tile_sweep_size, false, &exhibits::make_tile_sweep},
 #ifdef POCKET_REFERENCE_DEVKIT_VIEWS
     InterfaceSpec{"mockup-factory", "Mockup Factory", InterfaceGroup::mockups,
                   "The devkit's mockup designer: a .form, its fixture and theme sheet shown together and reloaded "

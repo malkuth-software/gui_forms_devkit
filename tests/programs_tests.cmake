@@ -98,10 +98,20 @@ endif()
 if(TARGET pocket-reference-page-tests)
     add_test(NAME pocket_reference_page_tests COMMAND pocket-reference-page-tests)
 endif()
+# Its book: the engine and the four agent tools against the oracle's golden
+# replies over a fixture.
+if(TARGET pocket-reference-index-tests)
+    add_test(NAME pocket_reference_index_tests COMMAND pocket-reference-index-tests)
+endif()
 # Its interfaces: --list-interfaces names every one, each lays out and
 # draws at its default size, and the exhibits' models behave.
 if(TARGET pocket-reference-interface-tests)
     add_test(NAME pocket_reference_interface_tests COMMAND pocket-reference-interface-tests)
+endif()
+# Its pages under the devkit's layout audit (harness/layout_audit): no
+# layout runs with its inputs unchanged while scrolling, hovering, resizing.
+if(TARGET pocket-reference-layout-audit-tests)
+    add_test(NAME pocket_reference_layout_audit_tests COMMAND pocket-reference-layout-audit-tests)
 endif()
 # Its round Back and Forward buttons: one continuous ring in every state.
 if(TARGET pocket-reference-nav-button-tests)

@@ -2,7 +2,8 @@
 """Build and test {{title}} against the prebuilt GUI.Forms SDK; nothing of GUI.Forms is compiled here.
 
     python3 build.py [--devkit DIR] [--configure-only] [--no-tests] [--jobs N]
-                     [--resolve | --floor | --revision SHA] [--allow-full-build] [--dry-run]
+                     [--resolve | --floor | --revision SHA] [--allow-full-build] [--shared-ccache DIR]
+                     [--dry-run]
     python3 build.py check [--devkit DIR] [--profile consumer|strict]
 
 The devkit's harness does the work: build runs its
@@ -37,7 +38,7 @@ HERE: Path = Path(__file__).resolve().parent
 DEVKIT_CLONE: Path = HERE / '.devkit'
 LOCK: Path = HERE / 'harness.lock'
 GITHUB: str = 'https://github.com'
-CHECKED_PATHS: tuple[str, ...] = ('src', 'tests', 'reference')
+CHECKED_PATHS: tuple[str, ...] = ('src', 'tests')
 
 
 class DevkitError(Exception):

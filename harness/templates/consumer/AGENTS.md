@@ -16,14 +16,39 @@ HOUSE_STYLE.md disagree, HOUSE_STYLE.md wins.
 Follow house style. GUI.Forms and the programs built on it are retained mode. Keep
 immediate-mode paradigms to the situations where their use is obvious and
 sensible, such as games that must update constantly. Most programs should
-follow the behaviour of the reference application code in `reference/`
-(`LinkPage`, with its checks in `tests/interaction_tests.cpp`).
+follow the behaviour of the reference application code, GUI.Forms'
+`LinkPage`: the SDK installs its sources at
+`.sdk/gui-forms-sdk/share/GUIForms/reference/link_page/`, and
+`tests/interaction_tests.cpp` holds its checks.
 
 - **Search first.** Before writing a control, look for one that already does
   the job: the GUI.Forms guide's control pages and API reference, and
   `include/gui_forms/controls/` in the SDK (`.sdk/gui-forms-sdk`).
 - **The guide:** GUI.Forms `docs/user/custom-controls.md` ("Custom
   controls").
+- **Animation and live content:** GUI.Forms `docs/user/animation-and-live-content.md`
+  ("Animation and live content") says when to use an `AnimationTimer`, a
+  `SubSurfaceHost` or a raw `LiveSurface`, and how. Worked examples: the
+  devkit's Pocket Reference speed mockups, `pocket_reference/src/mockups/`
+  (`speed_stage.hpp` is the smallest sub-surface pattern).
+- **Paint planes are per control.** A child does not take its parent's
+  plane. A child of an overlay-plane control (`PaintPlane::overlay`) that
+  sets no plane draws in the content plane, beneath its parent: call
+  `set_paint_plane` on every control that belongs above.
+- **Over live content,** put what must stay visible (a toolbar, a help
+  mark, a heads-up display over a game) in the overlay plane. A new live
+  frame is copied to the window without repainting the content plane.
+- **Size a live surface when its size changes, not on every arrange.**
+  `arrange` runs again when a child is shown or hidden. Compare the device
+  size before calling `LiveSurface::reconfigure`: it replaces the buffers
+  and starts the frame generations again.
+- **Layout sums must not go negative.** GUI.Forms stops the program on
+  child bounds that are negative or not finite; it does not repair them.
+  Clamp a subtraction from the available size at zero, and give the window
+  a `minimum_size` the layout works at.
+- **Look at a running program through its MCP** (`--mcp`; GUI.Forms
+  `docs/user/talk-to-a-program.md`), never by driving the screen. Measure
+  with the invalidation overlay off and no MCP session holding the window.
 - **Memory errors and undefined behaviour are defects,** tests included.
 
 ## Commands

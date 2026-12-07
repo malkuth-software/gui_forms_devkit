@@ -5,7 +5,7 @@
 #include <gui_forms/event/event/event.hpp>
 #include <gui_forms/host/services/host_services.hpp>
 #include <gui_forms/surface_root/surface_root.hpp>
-#include <gui_forms/theme/part_painting/part_painting.hpp>
+#include <gui_forms/engine/part_painting/part_painting.hpp>
 #include <gui_forms/theme/stock_anatomies/stock_anatomies.hpp>
 #include <gui_forms/typography/types/typography_types.hpp>
 #include <gui_forms/window/window.hpp>
@@ -54,6 +54,12 @@ constexpr double page_padding_bottom = 40.0;
 constexpr double page_maximum_width = 860.0;
 constexpr double nested_indent = 18.0;
 constexpr double definition_indent = 22.0;
+// A list item: the indent of each level, and the room its bullet takes.
+constexpr double list_indent = 18.0;
+constexpr double bullet_width = 14.0;
+// A note's padding inside its box, and its label's gap before the text.
+constexpr double note_padding = 7.0;
+constexpr double note_label_gap = 6.0;
 constexpr double card_minimum_width = 220.0;
 constexpr double card_gap = 8.0;
 // A table cell's padding on each side, and the narrowest a column gets.
@@ -98,6 +104,18 @@ AnatomyStorage make_anatomy() {
 }
 
 bool is_space(char c) noexcept { return c == ' '; }
+
+// A note's label from its kind: "Note", "See also", ...; none for a quote.
+std::string note_label(std::string_view kind) {
+    if (kind == "quote")
+        return {};
+    if (kind == "seealso")
+        return "See also";
+    std::string label(kind.empty() ? std::string_view("note") : kind);
+    if (label[0] >= 'a' && label[0] <= 'z')
+        label[0] = static_cast<char>(label[0] - 'a' + 'A');
+    return label;
+}
 
 bool is_continuation(char c) noexcept { return (static_cast<unsigned char>(c) & 0xC0U) == 0x80U; }
 
@@ -418,7 +436,47 @@ ReferencePage::Fonts ReferencePage::fonts() const noexcept {
 double ReferencePage::width_of(std::string_view text, const gf::FontSpec &font) const {
     if (text.empty())
         return 0.0;
-    return measure_text_extent_utf8(text, font).logical_size.width;
+    const std::uint64_t source = metrics_identity();
+    if (source != widths_source_) {
+        widths_source_ = source;
+        widths_.clear();
+    }
+    FaceWidths *face = nullptr;
+    for (FaceWidths &known : widths_) {
+        if (known.font == font) {
+            face = &known;
+            break;
+        }
+    }
+    if (face == nullptr) {
+        widths_.push_back(FaceWidths{font, {}});
+        face = &widths_.back();
+    }
+    const auto found = (*face).widths.find(text);
+    if (found != (*face).widths.end())
+        return (*found).second;
+    const double width = measure_text_extent_utf8(text, font).logical_size.width;
+    if ((*face).widths.size() >= widths_kept)
+        (*face).widths.clear();
+    (*face).widths.emplace(std::string(text), width);
+    return width;
+}
+
+std::uint64_t ReferencePage::metrics_identity() const noexcept {
+    const gf::BorrowedPointer<gf::SurfaceRoot> root = attached_surface_root();
+    if (root && (*root).text_metrics_provider() != nullptr)
+        return (*(*root).text_metrics_provider()).measurement_identity();
+    return 0U;
+}
+
+double ReferencePage::layout_width() const noexcept {
+    const gf::Rect viewport = viewport_rectangle();
+    return viewport.width > 0.0 ? viewport.width : client_rectangle().width;
+}
+
+bool ReferencePage::layout_current() const noexcept {
+    return laid_ && std::abs(layout_width() - laid_width_) <= 0.5 && metrics_identity() == metrics_source_ &&
+           fonts().body == laid_body_;
 }
 
 ReferencePage::FaceMetrics ReferencePage::face_metrics(const gf::FontSpec &font) {
@@ -831,21 +889,19 @@ double ReferencePage::lay_out_cards(std::size_t first, std::size_t end, double l
 }
 
 void ReferencePage::relayout() {
-    const gf::Rect viewport = viewport_rectangle();
-    const double width = viewport.width > 0.0 ? viewport.width : client_rectangle().width;
+    const double width = layout_width();
     laid_width_ = width;
+    laid_ = true;
     // The kept measures hold for one source of metrics: attaching to a
     // window (or an off-screen capture) can change it.
-    std::uint64_t source = 0U;
-    const gf::BorrowedPointer<gf::SurfaceRoot> root = attached_surface_root();
-    if (root && (*root).text_metrics_provider() != nullptr)
-        source = (*(*root).text_metrics_provider()).measurement_identity();
+    const std::uint64_t source = metrics_identity();
     if (source != metrics_source_) {
         metrics_source_ = source;
         table_measures_.clear();
         face_metrics_.clear();
     }
     pieces_.clear();
+    decorations_.clear();
     boxes_.clear();
     anchors_.clear();
     cells_.clear();
@@ -854,6 +910,7 @@ void ReferencePage::relayout() {
     layout_cell_ = no_cell;
     layout_stream_ = 0U;
     const Fonts f = fonts();
+    laid_body_ = f.body;
     const double unit = f.body.size / 13.0;
     const double body_line = std::round(f.body.size * 1.5);
     const double code_line = std::round(f.code.size * 1.5);
@@ -890,6 +947,9 @@ void ReferencePage::relayout() {
         case BlockKind::table_row: top_margin = 8.0; bottom_margin = 14.0; break;
         case BlockKind::figure: top_margin = 10.0; bottom_margin = 12.0; break;
         case BlockKind::card: top_margin = 10.0; bottom_margin = 10.0; break;
+        case BlockKind::list_item: top_margin = 2.0; bottom_margin = 2.0; break;
+        case BlockKind::note: top_margin = 10.0; bottom_margin = 10.0; break;
+        case BlockKind::image: top_margin = 10.0; bottom_margin = 12.0; break;
         }
         y += first_block ? 0.0 : std::max(top_margin, pending);
         first_block = false;
@@ -996,6 +1056,66 @@ void ReferencePage::relayout() {
                 ++next;
             y = lay_out_cards(index, next, left, available, y);
             break;
+        case BlockKind::list_item: {
+            // The bullet in its own room at the item's level; the text beside
+            // it, its lines hanging under the first.
+            const double level_left = left + list_indent * static_cast<double>(block.level);
+            decorations_.push_back(std::vector<Run>{Run{"\u2022", false, false, false, no_link}});
+            Flow bullet = flow;
+            bullet.left = level_left;
+            bullet.width = bullet_width;
+            static_cast<void>(flow_runs(decorations_.back(), bullet, y));
+            flow.left = level_left + bullet_width;
+            flow.width = std::max(80.0, std::min(available - (level_left - left) - bullet_width, paragraph_width));
+            y = flow_runs(block.runs, flow, y);
+            break;
+        }
+        case BlockKind::note: {
+            // A box with a bar, as a signature has; the kind's label in bold,
+            // the text beside it.
+            const std::size_t box_index = boxes_.size();
+            boxes_.push_back(Box{gf::Rect{left, y, available, 0.0}, Part::signature, no_link});
+            boxes_.push_back(Box{gf::Rect{left, y, 3.0, 0.0}, Part::signature_bar, no_link});
+            const std::string label = note_label(block.target);
+            double text_left = left + 12.0;
+            if (!label.empty()) {
+                decorations_.push_back(std::vector<Run>{Run{label + ":", false, true, false, no_link}});
+                Flow labelled = flow;
+                labelled.left = text_left;
+                labelled.width = available - 20.0;
+                static_cast<void>(flow_runs(decorations_.back(), labelled, y + note_padding));
+                text_left += width_of(label + ":", f.bold) + note_label_gap;
+            }
+            flow.left = text_left;
+            flow.width = std::max(80.0, std::min(left + available - 8.0 - text_left, paragraph_width));
+            const double bottom = flow_runs(block.runs, flow, y + note_padding);
+            boxes_[box_index].bounds.height = bottom + note_padding - y;
+            boxes_[box_index + 1U].bounds.height = bottom + note_padding - y;
+            y = bottom + note_padding;
+            break;
+        }
+        case BlockKind::image: {
+            // The book's images are SVG, which the toolkit does not draw yet:
+            // a framed placeholder holding the caption and the file's name.
+            const double box_width = std::min(available, 420.0 * unit);
+            const std::size_t box_index = boxes_.size();
+            boxes_.push_back(Box{gf::Rect{left, y, box_width, 0.0}, Part::preview, no_link});
+            flow.body = f.caption;
+            flow.line_height = std::round(f.caption.size * 1.4);
+            flow.part = Part::caption;
+            flow.left = left + 12.0;
+            flow.width = std::max(80.0, box_width - 24.0);
+            double bottom = flow_runs(block.runs, flow, y + 12.0);
+            decorations_.push_back(std::vector<Run>{Run{block.target, true, false, false, no_link}});
+            Flow file = flow;
+            file.body = f.small;
+            file.code = f.small_code;
+            file.line_height = std::round(f.small.size * 1.4);
+            bottom = flow_runs(decorations_.back(), file, bottom + 4.0);
+            boxes_[box_index].bounds.height = bottom + 12.0 - y;
+            y = bottom + 12.0;
+            break;
+        }
         }
         index = next;
     }
@@ -1031,9 +1151,17 @@ void ReferencePage::arrange(gf::Rect final_bounds) {
     // position it had is put back within it.
     const gf::Point kept = scroll_position();
     ScrollableControl::arrange(final_bounds);
-    relayout();
+    // The viewport for the extent laid now first (ScrollableControl's
+    // arrange gives it the whole width, before any scroll bar), so the
+    // width compared is the one the layout was made at; a page is laid out
+    // again only when its width, fonts or metrics changed.
     arrange_scroll_viewport(gf::Size{final_bounds.width, final_bounds.height},
                             gf::Size{content_width_, content_height_});
+    if (!layout_current()) {
+        relayout();
+        arrange_scroll_viewport(gf::Size{final_bounds.width, final_bounds.height},
+                                gf::Size{content_width_, content_height_});
+    }
     const gf::Rect viewport = viewport_rectangle();
     if (viewport.width > 0.0 && std::abs(viewport.width - laid_width_) > 0.5) {
         relayout();

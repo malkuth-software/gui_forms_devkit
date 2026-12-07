@@ -47,6 +47,9 @@ class Workspace:
         return ('views/a.o: #deps 2, deps mtime 1 (VALID)\n    ../views/a.cpp\n    ../.sdk/gui-forms-sdk/include/h.hpp\n'
                 '\nviews/b.o: #deps 1, deps mtime 1 (VALID)\n    ../views/b.cpp\n')
 
+    def archive_written(self) -> bool:
+        return (self.root / cache.CACHE_ASSET.format(platform='linux-x64')).exists()
+
     def pack(self) -> Path:
         environment: dict[str, str] = {'CCACHE_COMPILERCHECK': 'content', 'LANG': 'C.UTF-8'}
         archive: Path = cache.pack(self.root, 'linux-x64', self.build, 'b' * 40, self.compiler, self.deps(),
@@ -113,6 +116,43 @@ class PackTests(unittest.TestCase):
     def test_the_project_file_names_the_same_asset(self) -> None:
         devkit: project.Project = project.load(HARNESS.parent / 'projects' / 'gui_forms_devkit.toml')
         self.assertEqual(devkit.cache_asset('macos-arm64'), cache.CACHE_ASSET.format(platform='macos-arm64'))
+
+
+class StampTests(unittest.TestCase):
+    """A full local build's cache stamped as the expected cache of the SDK's revision."""
+
+    def setUp(self) -> None:
+        self.workspace: Workspace = Workspace()
+        self.addCleanup(shutil.rmtree, self.workspace.root, True)
+        root: Path = self.workspace.root
+        (root / build_guard.SDK_DIRECTORY / build_guard.SDK_RECORD).write_text(
+            json.dumps({'revision': 'c' * 40, 'platform': 'linux-x64'}), encoding='utf-8')
+        (self.workspace.build / 'CMakeCache.txt').write_text(
+            'CMAKE_CXX_COMPILER:FILEPATH=' + self.workspace.compiler.as_posix() + '\n'
+            + cache.COMPILE_ENVIRONMENT_ENTRY + 'CCACHE_COMPILERCHECK=content;LANG=C.UTF-8\n', encoding='utf-8')
+
+    def test_the_stamp_records_the_sdk_revision_the_compiler_and_the_launchers_environment(self) -> None:
+        cache.stamp(self.workspace.root, 'linux-x64', self.workspace.build, self.workspace.deps(), {'LANG': 'de_DE'})
+        manifest: dict[str, Any] = json.loads((self.workspace.root / build_guard.CACHE_MANIFEST).read_text())
+        self.assertEqual(manifest['kind'], build_guard.LOCAL_KIND)
+        self.assertEqual(manifest['gui_forms']['revision'], 'c' * 40)
+        self.assertEqual(manifest['compiler_sha256'], digest(self.workspace.compiler))
+        self.assertEqual(manifest['environment']['LANG'], 'C.UTF-8')
+        record: dict[str, Any] = json.loads((self.workspace.root / build_guard.DEPS_RECORD).read_text())
+        self.assertEqual(sorted(record['objects']), ['views/a.o', 'views/b.o'])
+        # The guard takes the stamp as the restored cache.
+        expected: dict[str, Any]
+        expected, _ = build_guard.expected_record(self.workspace.root)
+        self.assertEqual(expected['kind'], build_guard.LOCAL_KIND)
+        self.assertFalse(self.workspace.archive_written())
+
+    def test_no_sdk_or_no_configured_compiler_is_refused(self) -> None:
+        (self.workspace.build / 'CMakeCache.txt').write_text('CMAKE_BUILD_TYPE:STRING=Release\n', encoding='utf-8')
+        with self.assertRaises(cache.resolver.ResolveError):
+            cache.stamp(self.workspace.root, 'linux-x64', self.workspace.build, self.workspace.deps(), {})
+        (self.workspace.root / build_guard.SDK_DIRECTORY / build_guard.SDK_RECORD).unlink()
+        with self.assertRaises(cache.resolver.ResolveError):
+            cache.stamp(self.workspace.root, 'linux-x64', self.workspace.build, self.workspace.deps(), {})
 
 
 class ExpectationTests(unittest.TestCase):

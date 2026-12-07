@@ -71,7 +71,7 @@ the app sits in, else `../template_harness`, else `.devkit/` at the
 python3 -B harness/harness/devkit_build.py [--app DIR] [--project FILE] [--platform P]
     [--resolve] [--floor | --revision SHA] [--restore-devkit-cache]
     [--configure-only] [--no-tests] [--jobs N] [--build-dir DIR]
-    [--allow-full-build] [--dry-run]
+    [--allow-full-build] [--shared-ccache DIR] [--dry-run]
 ```
 
 | Option | Meaning |
@@ -87,7 +87,8 @@ python3 -B harness/harness/devkit_build.py [--app DIR] [--project FILE] [--platf
 | `--no-tests` | build, but do not run `ctest` |
 | `--jobs N` | parallel build jobs (default 4) |
 | `--build-dir DIR` | the build directory (default `DIR/.build/native-<platform>`) |
-| `--allow-full-build` | build even when the build guard objects |
+| `--allow-full-build` | build even when the build guard objects, then stamp the cache it filled as the expected cache of the SDK's revision ([no published cache](troubleshooting.md#no-published-cache-for-the-revision-you-build)) |
+| `--shared-ccache DIR` | one compiler cache directory shared by workspaces, in place of the workspace's `.ccache` (default `$GUI_FORMS_DEVKIT_SHARED_CCACHE`; [shared cache](troubleshooting.md#one-compiler-cache-for-several-workspaces)) |
 | `--dry-run` | print every step; change nothing |
 
 ### bootstrap (workspaces)
@@ -277,6 +278,7 @@ way.
 | Command | Source | What |
 |---|---|---|
 | `devkit_cache.py pack --workspace W --platform P --build-dir B --revision SHA --compiler PATH` | `harness/harness/devkit_cache.py` | packs the devkit's compiler cache with its manifest and dependency record |
+| `devkit_cache.py stamp --workspace W --platform P --build-dir B` | same | after a full local build, records the workspace's cache as the expected cache of the SDK's revision (`devkit_build.py --allow-full-build` runs it) |
 | `devkit_cache.py restore --workspace W --platform P [--repository R] [--tag TAG \| --revision SHA]` | same | restores the devkit cache of a `gf-` release |
 | `devkit_cache.py expect --workspace W --row ROW` | same | the cache proof's computed expected hits |
 | `devkit_cache.py prove --workspace W --platform P --row ROW --stats FILE [--gui-forms LABEL]` | same | the cache proof's verdict for a row |
@@ -338,13 +340,17 @@ gui-forms-mockup [FILE.form] [--fixture FILE] [--sheet FILE.theme.css] [--mockup
 | `GUI_FORMS_DEVKIT_DIR` | `build.py` | the devkit checkout to use |
 | `GUI_FORMS_DEVKIT_GITHUB` | `build.py` | replaces `https://github.com` when cloning `.devkit/` |
 | `GUI_FORMS_DEVKIT_ALLOW_FULL_BUILD` | the build guard | `1` builds even when the guard objects |
+| `GUI_FORMS_DEVKIT_SHARED_CCACHE` | `devkit_build.py`, the build guard | an absolute directory: the compiler cache every workspace that sets it shares; the guard then expects `CCACHE_DIR` to name it |
 | `GUI_FORMS_DEVKIT_CHECKS` | `run_checks.py` | the default check profile |
 | `HARNESS_PROJECT`, `HARNESS_WORKSPACE` | the harness tools | the project file and workspace (set by `bootstrap.py` and `devkit_build.py`) |
+| `HARNESS_LLVM_RUNTIME` (`<HARNESS_ENV_PREFIX>_LLVM_RUNTIME` when `HARNESS_ENV_PREFIX` is set) | `llvm22.cmake` | the C++ runtime prefix on macOS and Linux; `.ci/local-build-env.sh` sets it. On macOS a prefix with the static archives gives a program that needs no bundled runtime ([Run it on another Mac](using-with-a-product.md#run-it-on-another-mac)) |
 | `GUI_FORMS_MOCKUPS` | `gui-forms-mockup` | the mockups folder |
 
 ## CMake options (the devkit's own build)
 
-`CMakeLists.txt`, `views/CMakeLists.txt`, `pocket_reference/CMakeLists.txt`
+`CMakeLists.txt`, `views/CMakeLists.txt`, `pocket_reference/CMakeLists.txt`,
+`harness/harness/cmake/DevkitBuildGuard.cmake` (the guard's options hold in
+an app too)
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -352,6 +358,8 @@ gui-forms-mockup [FILE.form] [--fixture FILE] [--sheet FILE.theme.css] [--mockup
 | `GUI_FORMS_DEVKIT_BUILD_POCKET_REFERENCE` | `ON` | build Pocket Reference |
 | `GUI_FORMS_DEVKIT_BUILD_TESTS` | `ON` | build the program suites (`tests/programs_tests.cmake`) |
 | `GUI_FORMS_DEVKIT_ALLOW_FULL_BUILD` | `OFF` | build even when the build guard objects |
+| `GUI_FORMS_DEVKIT_WORKSPACE` | the source directory | the workspace root, which holds `.sdk/gui-forms-sdk`, `.ccache` and the cache manifest |
+| `GUI_FORMS_DEVKIT_SDK` | `<workspace>/.sdk/gui-forms-sdk` | the GUI.Forms SDK the build guard puts first on the package path; name another to [build against an SDK you built](using-with-a-product.md#build-against-an-sdk-you-built) |
 | `GUI_FORMS_DEVKIT_CODE_ZOOM_SOURCE` | `views/code_zoom/code_sheet.cpp` | the file Code Zoom shows |
 | `POCKET_REFERENCE_DOCS` | the SDK's docs when it ships them | a GUI.Forms checkout of the same build, for Pocket Reference's pages |
 | `POCKET_REFERENCE_COMMIT` | empty | the GUI.Forms commit the docs must match |
@@ -366,7 +374,7 @@ gui-forms-mockup [FILE.form] [--fixture FILE] [--sheet FILE.theme.css] [--mockup
 | `.build/native-<platform>/` | `devkit_build.py` | the build directory |
 | `.build/toolchain/` | `restore_local.py runtime` | the macOS and Linux C++ runtime |
 | `.toolchain/` | `restore_local.py toolchain` | the Windows CLANG64 toolchain |
-| `.ccache/` | the build, `restore_local.py cache`, `devkit_cache.py restore` | the compiler cache |
+| `.ccache/` | the build, `restore_local.py cache`, `devkit_cache.py restore` | the compiler cache (unused with a shared cache directory) |
 | `.devkit/` | `new-app`, `build.py` | the app's pinned devkit checkout |
 
 The app template's `.gitignore` ignores every one.

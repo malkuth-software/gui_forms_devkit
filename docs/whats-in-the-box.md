@@ -8,7 +8,7 @@ devkit.toml          the GUI.Forms pin: major, floor (minimum, minimum_revision)
 CMakeLists.txt       the devkit's own build: views, programs, Pocket Reference and their tests
 HOUSE_STYLE.md       the house programming style, a verbatim copy of the canonical text
 harness/             the devkit harness: tools, app template, example app, project files
-pocket_reference/    Pocket Reference, GUI.Forms' API reference as a desktop program
+pocket_reference/    Pocket Reference, the book of GUI.Forms as a desktop program and agent tools
 views/<id>/          demonstrator views, one static library each
 programs/            host mains, labs, the File Manager demoboard (Explore), packaging tools
 mockups/             mockups gui-forms-mockup lists: .form, .fixture, .theme.css
@@ -85,13 +85,20 @@ prebuilt SDK. A new app holds:
 | Path | What |
 |---|---|
 | `src/`, `tests/` | a greeter form and its entry point, the form's test, and the interaction test, which holds hover and drag to no layout work |
-| `reference/` | the reference custom control, a retained control to copy when you write your own |
 | `CMakeLists.txt`, `build.py` | the build against the prebuilt SDK, with the build guard |
 | `devkit.toml` | the GUI.Forms pin (major and floor) and the checks' profile |
 | `harness.toml`, `harness.lock` | the project file the devkit's tools read, and the devkit commit the app uses |
 | `test_build.py` | the tests of `build.py` itself |
 | `AGENTS.md`, `CLAUDE.md` | the rules for building on GUI.Forms, for you and for any coding agent you work with |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md` | the licence you chose with `--license`, and GUI.Forms' notices |
+
+The reference custom control, GUI.Forms' `LinkPage`, is not copied into
+the app. It is the retained control to copy when you write your own, and
+the SDK installs its sources at
+`.sdk/gui-forms-sdk/share/GUIForms/reference/link_page/`
+(`GUIForms_REFERENCE_DIR` in CMake). The interaction test compiles it from
+there, and a configure against an SDK without it stops and says to resolve
+a newer build.
 
 `harness/templates/` also holds the in-house parts (agents, CI, notes and
 desk templates) that `harness/new_app.sh` uses for the in-house tier;
@@ -101,15 +108,34 @@ with the harness.
 
 ## Pocket Reference
 
-`pocket_reference/` is GUI.Forms' API reference as a desktop program. It
-reads one file, `reference.pack`, made at build time from GUI.Forms'
-reference docs of exactly the GUI.Forms build it links: a page for every
-control and type, with a contents tree, links, search, find in page and
-selectable text. Each control's page shows the control as GUI.Forms draws
-it. Its **Mockups** menu opens the exhibits, the mockups and the devkit's
-showcase views. `pocket_reference/README.md` describes its command line
-(`--list-interfaces`, `--interface=<id>`, `--screenshots <dir>`) and its MCP
-tools.
+`pocket_reference/` is the book of GUI.Forms as a desktop program: the user
+guide, how GUI.Forms works, the API reference, the STXC proof, STXlib's
+pages when given, building, development and the release notes. It reads one
+file, `reference.pack`, made at build time from the docs of exactly the
+GUI.Forms build it links (the whole book from a checkout; an SDK ships only
+the API pages). Each control's page shows the control as GUI.Forms draws it.
+
+Every page, section and symbol has one address: a dotted path
+(`gui.forms.guide.painting-and-damage.the-frame`) or a C++ qualified name
+(`gui_forms::LiveSurface::try_acquire_write`). A person browses the
+contents or types in the search field: names show as they type, Enter gives
+the full results in labelled groups, each hit with its place, a snippet and
+why it matched; an address goes straight to its place. An agent calls four
+read-only tools over the program's MCP: `reference_outline`,
+`reference_read` (bounded by a byte budget), `reference_search` and
+`reference_symbol`, each replying in tab-separated rows that name the
+content's generation and end `ok` or `error`. Its **Mockups** menu opens the
+exhibits, the mockups and the devkit's showcase views.
+`pocket_reference/README.md` describes the search, the tools, its command
+line (`--list-interfaces`, `--interface=<id>`, `--screenshots <dir>`) and how
+the text is made and tested.
+
+Its three speed mockups (`market-board`, `card-stream` and `tile-sweep`, in
+`pocket_reference/src/mockups/`) are worked examples of animation and live
+content: each runs its moving part on a threaded sub-surface, steps on the
+sub-surface's own UI timer and damages only what changed. GUI.Forms'
+[Animation and live content](https://gui-forms.readthedocs.io/en/latest/user/animation-and-live-content.html)
+page explains the patterns.
 
 ## The demonstrator programs
 
@@ -148,6 +174,19 @@ add `mockups/<name>.form` (and, if it wants them, `<name>.fixture` and
 without a build. GUI.Forms' [Mockups](https://gui-forms.readthedocs.io/en/latest/user/mockups.html)
 page describes the fixture format and the library API (`FormMockup`).
 
+While it runs:
+
+- A refused file is shown in the window with its file, line, column and
+  code; the last good mockup stays on screen.
+- The Theme menu switches the base (windows-professional by default,
+  gui-forms), the mockup's sheet on or off, or a familiar theme; the Scheme
+  menu the system's, light or dark colour scheme. `--base`, `--no-sheet`,
+  `--familiar-theme` and `--scheme` choose them at start.
+- Declared handlers (`on-click="save_claim"`) and bound commands record
+  each time they run: the status line, a JSON line on standard output, and
+  over MCP (`--mcp-shared` or `--mcp-fcfs`) the tools `mockup_list`, `mockup_open`,
+  `mockup_reload`, `mockup_check` and `mockup_events`.
+- 
 ## Packaging and the program tests
 
 `programs/tools/package_programs.py` packages the built programs for one
@@ -168,6 +207,8 @@ devkit (`GUI_FORMS_DEVKIT_BUILD_TESTS`, on by default) and run with `ctest`.
 | Workflow | What |
 |---|---|
 | `lockstep.yml` | builds, packages, smoke-launches and proves the devkit against each GUI.Forms advance, then publishes into `gf-<GUI.Forms sha>` |
+| `gui-forms-head.yml` | builds the devkit against any GUI.Forms commit by hand; for a `checkpoint/*` branch it publishes like the lockstep |
+| `publish-devkit-cache.yml` | the publish and prune jobs the lockstep and a checkpoint build share |
 | `cache-proof.yml` | proves the compiler caches keep hitting as GUI.Forms advances |
 | `pull-request.yml` | tests and checks every pull request and push to main |
 | `release.yml` | the devkit's own release of the programs |

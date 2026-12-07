@@ -3,6 +3,7 @@
 
     python3 -B harness/harness/devkit_cache.py pack --workspace W --platform P --build-dir B
             --revision SHA --compiler PATH
+    python3 -B harness/harness/devkit_cache.py stamp --workspace W --platform P --build-dir B
     python3 -B harness/harness/devkit_cache.py restore --workspace W --platform P [--repository R]
             [--tag TAG | --revision SHA]
     python3 -B harness/harness/devkit_cache.py expect --workspace W --row ROW
@@ -25,6 +26,17 @@ pack
     consumer compiles with what this manifest records, so any other value
     (CCACHE_SLOPPINESS without `locale` hashes LANG) makes every key
     differ. Without a launcher the compiles saw the job's environment.
+
+stamp
+    After a full local build (devkit_build.py --allow-full-build runs it):
+    the workspace's ccache now holds that build's objects, so this records
+    it as the expected cache of the SDK it was built against, as pack does
+    but without an archive: .ci/devkit-deps.json from the build directory,
+    and cache-manifest.json with `kind` "local", the SDK's GUI.Forms
+    revision (devkit-sdk.json), the build's C++ compiler (CMakeCache.txt)
+    and launcher environment, and the workspace's HEAD as `revision`. The
+    build guard then counts later builds at that revision against it and
+    does not stop them. Restoring a published cache replaces the stamp.
 
 restore
     Extracts the newest devkit cache into the workspace: the newest
@@ -173,6 +185,64 @@ def pack(workspace: Path, platform: str, build_dir: Path, revision: str, compile
     return archive
 
 
+CXX_COMPILER_ENTRIES: tuple[str, ...] = ('CMAKE_CXX_COMPILER:FILEPATH=', 'CMAKE_CXX_COMPILER:STRING=',
+                                         'CMAKE_CXX_COMPILER:PATH=')
+
+
+def build_compiler(build_dir: Path) -> Path | None:
+    """The C++ compiler the build directory was configured with (CMakeCache.txt), or None."""
+    cache: Path = build_dir / 'CMakeCache.txt'
+    if not cache.is_file():
+        return None
+    line: str
+    for line in cache.read_text(encoding='utf-8', errors='replace').splitlines():
+        entry: str
+        for entry in CXX_COMPILER_ENTRIES:
+            if line.startswith(entry) and line[len(entry):].strip():
+                compiler: Path = Path(line[len(entry):].strip())
+                if not compiler.is_file() and Path(str(compiler) + '.exe').is_file():
+                    compiler = Path(str(compiler) + '.exe')
+                return compiler
+    return None
+
+
+def workspace_revision(workspace: Path) -> str:
+    """The workspace's HEAD commit, or "" outside a git checkout."""
+    completed: subprocess.CompletedProcess[str] = subprocess.run(['git', '-C', str(workspace), 'rev-parse', 'HEAD'],
+                                                                 capture_output=True, text=True, check=False)
+    revision: str = completed.stdout.strip() if completed.returncode == 0 else ''
+    return revision
+
+
+def stamp(workspace: Path, platform: str, build_dir: Path, deps_text: str,
+          environment: dict[str, str]) -> dict[str, Any]:
+    """Records the workspace's cache, just filled by a full local build, as the expected cache of the SDK's
+    revision: writes the dependency record and a local manifest; returns the manifest."""
+    sdk: dict[str, Any] = build_guard.read_json(workspace / build_guard.SDK_DIRECTORY / build_guard.SDK_RECORD)
+    revision: Any = sdk.get('revision')
+    if not isinstance(revision, str) or not revision:
+        raise resolver.ResolveError('no SDK at ' + (workspace / build_guard.SDK_DIRECTORY).as_posix() + ' to stamp the '
+                                    'cache for (no ' + build_guard.SDK_RECORD + ')')
+    compiler: Path | None = build_compiler(build_dir)
+    if compiler is None or not compiler.is_file():
+        raise resolver.ResolveError('no C++ compiler in ' + (build_dir / 'CMakeCache.txt').as_posix()
+                                    + ': stamp after the build has been configured and built')
+    record: dict[str, Any] = build_guard.deps_record(workspace, build_dir, deps_text)
+    deps: Path = workspace / build_guard.DEPS_RECORD
+    deps.parent.mkdir(parents=True, exist_ok=True)
+    deps.write_text(json.dumps(record, indent=1, sort_keys=True) + '\n', encoding='utf-8')
+    manifest: dict[str, Any] = cache_manifest(workspace, platform, workspace_revision(workspace), compiler,
+                                              compile_environment(build_dir, environment))
+    manifest['kind'] = build_guard.LOCAL_KIND
+    manifest['gui_forms'] = dict(manifest['gui_forms'], revision=revision)
+    (workspace / build_guard.CACHE_MANIFEST).write_text(json.dumps(manifest, indent=2, sort_keys=True) + '\n',
+                                                         encoding='utf-8')
+    print('Stamped the workspace cache as the expected cache of GUI.Forms ' + revision[:12] + ' ('
+          + str(len(record['objects'])) + ' recorded objects); later builds at that revision count against it',
+          flush=True)
+    return manifest
+
+
 def newest_cache(releases: list[dict[str, Any]], platform: str, tag: str,
                  revision: str = '') -> tuple[str, dict[str, Any]] | None:
     """(tag, asset) of the newest devkit pre-release carrying the platform's cache, or of `tag` when named;
@@ -318,6 +388,10 @@ def main(argv: list[str] | None = None) -> int:
     packing.add_argument('--build-dir', type=Path, required=True)
     packing.add_argument('--revision', required=True)
     packing.add_argument('--compiler', type=Path, required=True)
+    stamping: argparse.ArgumentParser = commands.add_parser('stamp')
+    stamping.add_argument('--workspace', type=Path, required=True)
+    stamping.add_argument('--platform', choices=resolver.PLATFORMS, required=True)
+    stamping.add_argument('--build-dir', type=Path, required=True)
     restoring: argparse.ArgumentParser = commands.add_parser('restore')
     restoring.add_argument('--workspace', type=Path, required=True)
     restoring.add_argument('--platform', choices=resolver.PLATFORMS, required=True)
@@ -349,6 +423,13 @@ def main(argv: list[str] | None = None) -> int:
                 compiler = Path(str(compiler) + '.exe')
             pack(workspace, arguments.platform, arguments.build_dir, arguments.revision, compiler,
                  completed.stdout, dict(os.environ))
+        elif arguments.command == 'stamp':
+            deps_listing: subprocess.CompletedProcess[str] = subprocess.run(
+                ['ninja', '-C', str(arguments.build_dir), '-t', 'deps'], capture_output=True, text=True, check=False)
+            if deps_listing.returncode != 0:
+                print('devkit_cache: ninja -t deps failed: ' + deps_listing.stderr.strip(), file=sys.stderr)
+                return 1
+            stamp(workspace, arguments.platform, arguments.build_dir.resolve(), deps_listing.stdout, dict(os.environ))
         elif arguments.command == 'restore':
             restore(workspace, arguments.platform, arguments.repository, arguments.tag, revision=arguments.revision)
         elif arguments.command == 'expect':

@@ -35,7 +35,9 @@ check (exit 0: go on; 3: stopped)
                  the one that built the SDK (devkit-sdk.json), when ccache
                  checks compilers by content;
     launcher     the compiler launcher is ccache;
-    ccache       CCACHE_BASEDIR is the workspace and CCACHE_DIR its .ccache,
+    ccache       CCACHE_BASEDIR is the workspace and CCACHE_DIR its .ccache
+                 (or, with GUI_FORMS_DEVKIT_SHARED_CCACHE set, the shared
+                 directory it names, which workspaces at the same SDK share),
                  CCACHE_COMPILERCHECK and CCACHE_SLOPPINESS are the recorded
                  ones (the compile's environment: the process's, with
                  --compile-env on top, which is what the CMake launcher sets);
@@ -64,10 +66,16 @@ check (exit 0: go on; 3: stopped)
                  Any other difference still counts (the SDK, the runtime, a
                  file nobody changed), and both rates are reported. Without
                  that commit in the checkout (fetch it) nothing is excused.
+                 When the restored cache is of another GUI.Forms revision
+                 than the SDK's (none is published for it), the fix names
+                 the local path: build once with --allow-full-build, which
+                 fills the workspace's cache and stamps it as the expected
+                 cache of that revision (devkit_cache.py stamp).
 
 environment
     Prints NAME=VALUE lines: the ccache settings and locale the compile must
-    have for the restored cache (or the SDK's producer) to hit. The CMake
+    have for the restored cache (or the SDK's producer) to hit, and
+    GUI_FORMS_DEVKIT_SHARED_CCACHE when the environment sets it. The CMake
     module puts them in the compiler launcher, so an IDE build has them
     whatever the IDE's environment.
 
@@ -98,6 +106,12 @@ OVERRIDE_VARIABLE: str = 'GUI_FORMS_DEVKIT_ALLOW_FULL_BUILD'
 # Set by the lockstep (build.yml with a revision) to the GUI.Forms commit it
 # advances to: the build that fills that revision's cache. lockstep_advance().
 ADVANCE_VARIABLE: str = 'GUI_FORMS_DEVKIT_LOCKSTEP_ADVANCE'
+# An absolute directory: the ccache directory every workspace that sets it
+# shares, in place of <workspace>/.ccache (devkit_build.py --shared-ccache).
+SHARED_VARIABLE: str = 'GUI_FORMS_DEVKIT_SHARED_CCACHE'
+# cache-manifest.json `kind` of a cache a local full build filled and
+# stamped (devkit_cache.py stamp); a published one has none.
+LOCAL_KIND: str = 'local'
 STOP_EXIT: int = 3
 HEADLINE: str = 'devkit build guard: likely misconfiguration preventing efficient incremental building.'
 SDK_DIRECTORY: str = '.sdk/gui-forms-sdk'
@@ -213,14 +227,25 @@ def expected_record(workspace: Path) -> tuple[dict[str, Any], str]:
     return {}, ''
 
 
-def expected_environment(workspace: Path) -> dict[str, str]:
-    """The ccache settings and locale the compile must have ("" for one to leave unset), with CCACHE_BASEDIR and
-    CCACHE_DIR for this workspace."""
+def cache_directory(workspace: Path, shared: str) -> Path:
+    """The ccache directory the compile must use: the shared one when SHARED_VARIABLE names one, else the
+    workspace's .ccache (where the published cache is restored)."""
+    directory: Path = Path(shared.strip()) if shared.strip() else workspace / '.ccache'
+    return directory
+
+
+def expected_environment(workspace: Path, shared: str = '') -> dict[str, str]:
+    """The ccache settings and locale the compile must have ("" for one to leave unset), with CCACHE_BASEDIR for
+    this workspace, CCACHE_DIR (cache_directory) and, when shared names a directory, SHARED_VARIABLE, so the
+    launcher carries it to the pre-build check."""
     record: dict[str, Any]
     record, _ = expected_record(workspace)
     recorded: Any = record.get('environment')
+    directory: Path = cache_directory(workspace.resolve(), shared)
     values: dict[str, str] = {'CCACHE_BASEDIR': workspace.resolve().as_posix(),
-                              'CCACHE_DIR': (workspace.resolve() / '.ccache').as_posix()}
+                              'CCACHE_DIR': (directory.resolve() if directory.is_absolute() else directory).as_posix()}
+    if shared.strip():
+        values[SHARED_VARIABLE] = values['CCACHE_DIR']
     if not isinstance(recorded, dict):
         values['CCACHE_COMPILERCHECK'] = 'content'
         return values
@@ -323,11 +348,23 @@ def check_environment(inputs: Inputs, expected: dict[str, str]) -> list[Finding]
                                 + inputs.workspace.as_posix() + ': absolute paths enter every key and nothing hits',
                                 'set CCACHE_BASEDIR=' + inputs.workspace.as_posix()
                                 + ' (. .ci/local-build-env.sh, or the devkit CMake launcher)'))
+    shared: str = actual.get(SHARED_VARIABLE, '').strip()
+    wanted: Path = cache_directory(inputs.workspace, shared)
     directory: str = actual.get('CCACHE_DIR', '')
-    if not directory or not same_path(Path(directory), inputs.workspace / '.ccache'):
+    if shared and not wanted.is_absolute():
+        findings.append(Finding('ccache', SHARED_VARIABLE + ' is ' + shared + ', not an absolute directory',
+                                'set ' + SHARED_VARIABLE + ' to the absolute path of the shared ccache directory '
+                                '(devkit_build.py --shared-ccache DIR), or unset it to use the workspace\'s .ccache'))
+    elif shared and (not directory or not same_path(Path(directory), wanted)):
+        findings.append(Finding('ccache', 'CCACHE_DIR is ' + (directory or 'unset') + ', not the shared cache '
+                                + wanted.as_posix() + ' that ' + SHARED_VARIABLE + ' names',
+                                'set CCACHE_DIR=' + wanted.as_posix() + ' (devkit_build.py --shared-ccache sets '
+                                'both), or unset ' + SHARED_VARIABLE + ' to use the workspace\'s .ccache'))
+    elif not shared and (not directory or not same_path(Path(directory), wanted)):
         findings.append(Finding('ccache', 'CCACHE_DIR is ' + (directory or 'unset') + ', not the restored cache '
-                                + (inputs.workspace / '.ccache').as_posix(),
-                                'set CCACHE_DIR=' + (inputs.workspace / '.ccache').as_posix()))
+                                + wanted.as_posix(),
+                                'set CCACHE_DIR=' + wanted.as_posix() + ', or to share one cache across '
+                                'workspaces set ' + SHARED_VARIABLE + ' to that directory as well'))
     name: str
     for name in CCACHE_VARIABLES:
         if name in expected and actual.get(name, '') != expected[name]:
@@ -346,7 +383,7 @@ def check_environment(inputs: Inputs, expected: dict[str, str]) -> list[Finding]
 
 def check_runtime(workspace: Path, platform: str) -> list[Finding]:
     """A warning when macOS or Linux has no restored C++ runtime: building one is slow, not wrong."""
-    if platform == 'windows-x64':
+    if platform.startswith('windows-'):
         return []
     directory: Path = workspace / RUNTIME_DIRECTORY
     found: list[Path] = [] if not directory.is_dir() else [
@@ -713,6 +750,26 @@ def lockstep_advance(inputs: Inputs) -> bool:
     return advance == resolved and isinstance(cached, str) and bool(cached) and cached != resolved
 
 
+def hit_rate_fix(inputs: Inputs) -> str:
+    """The fix of a low hit rate: when the restored cache is of another GUI.Forms revision than the SDK's, no
+    published cache matches it, so restore that revision's or fill and stamp one locally; else the headers moved."""
+    sdk: Any = read_json(inputs.workspace / SDK_DIRECTORY / SDK_RECORD).get('revision')
+    cached: Any = read_json(inputs.workspace / CACHE_MANIFEST).get('gui_forms', {}).get('revision')
+    if isinstance(sdk, str) and sdk and cached != sdk:
+        restored: str = (('of GUI.Forms ' + cached[:12]) if isinstance(cached, str) and cached
+                         else 'of no named revision')
+        return ('no cache of this SDK\'s GUI.Forms ' + sdk[:12] + ' is restored (the restored cache is ' + restored
+                + '): restore it when one is published (python3 -B harness/harness/devkit_cache.py restore '
+                '--workspace . --platform ' + inputs.platform + ' --revision ' + sdk + '); when none is, build once '
+                'with --allow-full-build (devkit_build.py), which fills this workspace\'s cache and stamps it as the '
+                'expected cache of ' + sdk[:12] + ', so later builds at that revision are not stopped (after a full '
+                'build by other means: python3 -B harness/harness/devkit_cache.py stamp --workspace . --platform '
+                + inputs.platform + ' --build-dir <build>)')
+    return ('their headers differ from the cache\'s build: fetch the SDK revision the cache was built on ('
+            + DEPS_RECORD + ' and ' + CACHE_MANIFEST + ' name it), or restore the cache of this SDK revision; a moved '
+            'workspace or SDK path also shows here')
+
+
 def check_hit_rate(inputs: Inputs, objects: list[str], record: dict[str, Any]) -> list[Finding]:
     """The projected hit rate against the restored cache's record.
 
@@ -754,9 +811,7 @@ def check_hit_rate(inputs: Inputs, objects: list[str], record: dict[str, Any]) -
                                + ' cached objects to compile (' + format(raw * 100.0, '.0f') + '%) have the inputs '
                                'the cache recorded' + own_text + ', below ' + format(inputs.threshold * 100.0, '.0f')
                                + '%; e.g. ' + ', '.join(projection.misses) + unchecked,
-                               'their headers differ from the cache\'s build: fetch the SDK revision the cache was '
-                               'built on (' + DEPS_RECORD + ' and ' + CACHE_MANIFEST + ' name it), or restore the '
-                               'cache of this SDK revision; a moved workspace or SDK path also shows here')
+                               hit_rate_fix(inputs))
     if lockstep_advance(inputs):
         finding = Finding('hit-rate', finding.what + ' (a lockstep advance from the restored cache\'s GUI.Forms '
                           'revision: expected)', 'none: this build fills the cache of the new revision', stops=False)
@@ -892,7 +947,7 @@ def main(argv: list[str] | None = None) -> int:
     if arguments.command == 'environment':
         name: str
         value: str
-        for name, value in sorted(expected_environment(workspace).items()):
+        for name, value in sorted(expected_environment(workspace, os.environ.get(SHARED_VARIABLE, '')).items()):
             print(name + '=' + value)
         return 0
     if arguments.command == 'record':

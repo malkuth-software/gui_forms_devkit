@@ -15,6 +15,14 @@
 # Each platform uploads the artifact devkit-<platform>[-floor]: the packages
 # and their receipts (with `package`), the devkit cache archive
 # (devkit_cache.py pack) and .ci/inputs.json, which publish_cache.py checks.
+# With `package` it also uploads pocket-reference-<platform>-gf<sha12> and
+# gallery-<platform>-gf<sha12> (the GUI.Forms commit built against; the
+# Gallery has no Linux package yet), each with .ci/gui_forms-resolved.json,
+# kept 3 days: runnable builds to compare without building (COLDSTONE).
+#
+# `head` (gui-forms-head.yml): `revision` is any GUI.Forms commit, such as a
+# pull request's head; without a green build of it, each platform takes the
+# SDK from that commit's CI run's test cache (resolve --or-run).
 name: devkit build
 on:
   workflow_call:
@@ -39,6 +47,18 @@ on:
         description: the lockstep's build of `revision`, which fills its cache (the guard's hit rate only warns)
         type: boolean
         default: false
+      head:
+        description: "`revision` may have no green build (a pull request head): take its CI run's test cache SDK"
+        type: boolean
+        default: false
+      artifact-days:
+        description: days to keep devkit-<platform> (0 for the repository's default)
+        type: number
+        default: 0
+      windows-arm64:
+        description: add the windows-arm64 row (windows-11-arm), which continues on error until it is green
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -46,18 +66,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {runner: macos-15, platform: macos-arm64, shell: bash}
-          - {runner: windows-2022, platform: windows-x64, shell: 'msys2 {0}'}
-          - {runner: ubuntu-24.04, platform: linux-x64, shell: bash}
-          - {runner: ubuntu-24.04-arm, platform: linux-arm64, shell: bash}
+        # windows-arm64 (aarch64-pc-windows-msvc on windows-11-arm; owner,
+        # 2026-12-05, the windows-arm64 study D7) only when a caller asks
+        # (`windows-arm64`: checkpoint pull requests, a dispatched lockstep)
+        # until its builds are green; it needs a GUI.Forms build that
+        # publishes a windows-arm64 SDK. devkit.toml does not list it yet.
+        include: ${{ fromJSON(inputs.windows-arm64 && '[{"runner":"macos-15","platform":"macos-arm64","shell":"bash"},{"runner":"windows-2022","platform":"windows-x64","shell":"msys2 {0}"},{"runner":"ubuntu-24.04","platform":"linux-x64","shell":"bash"},{"runner":"ubuntu-24.04-arm","platform":"linux-arm64","shell":"bash"},{"runner":"windows-11-arm","platform":"windows-arm64","shell":"msys2 {0}"}]' || '[{"runner":"macos-15","platform":"macos-arm64","shell":"bash"},{"runner":"windows-2022","platform":"windows-x64","shell":"msys2 {0}"},{"runner":"ubuntu-24.04","platform":"linux-x64","shell":"bash"},{"runner":"ubuntu-24.04-arm","platform":"linux-arm64","shell":"bash"}]') }}
     runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ matrix.platform == 'windows-arm64' }}
     timeout-minutes: 90
     defaults:
       run:
         shell: ${{ matrix.shell }}
     env:
-      GH_TOKEN: ${{ github.token }}
+      # macOS builds use the macOS 15 SDK (owner ruling, 2026-12-04); the image's
+      # default Xcode may move to 26, so name Xcode 16.4 (SDK 15.5) explicitly.
+      DEVELOPER_DIR: ${{ startsWith(matrix.runner, 'macos') && '/Applications/Xcode_16.4.app/Contents/Developer' || '' }}
+      # A token with actions:read on GUI.Forms, when the repository has one,
+      # downloads its runs' test caches (`head`); the job's own token
+      # otherwise.
+      GH_TOKEN: ${{ secrets.GUI_FORMS_ARTIFACT_TOKEN || github.token }}
       BUILD_DIR: .build/devkit
       CC: clang
       CXX: clang++
@@ -65,6 +93,9 @@ jobs:
       # The lockstep restores the previous revision's cache to fill this one's
       # (harness/harness/build_guard.py lockstep_advance).
       GUI_FORMS_DEVKIT_LOCKSTEP_ADVANCE: ${{ inputs.advance && inputs.revision || '' }}
+      # The Windows target (harness/harness/windows_target.py; GUI.Forms'
+      # own_runtime.py and toolchain file read it): empty except windows-arm64.
+      HARNESS_WINDOWS_ARCH: ${{ matrix.platform == 'windows-arm64' && 'arm64' || '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/devkit-setup
@@ -75,7 +106,9 @@ jobs:
       - name: Resolve GUI.Forms
         run: |
           if [ -n "${{ inputs.revision }}" ]; then
-            python -B harness/harness/resolve_gui_forms.py resolve --revision "${{ inputs.revision }}"
+            or_run=""
+            if [ "${{ inputs.head }}" = "true" ]; then or_run="--or-run"; fi
+            python -B harness/harness/resolve_gui_forms.py resolve --revision "${{ inputs.revision }}" $or_run
           elif [ "${{ inputs.floor }}" = "true" ]; then
             python -B harness/harness/resolve_gui_forms.py resolve --floor
           else
@@ -91,20 +124,27 @@ jobs:
         run: python -B harness/harness/restore_local.py runtime --platform ${{ matrix.platform }}
       - name: Name the resolved revision
         id: resolved
-        run: python -c 'import json; print("revision=" + json.load(open(".ci/gui_forms-resolved.json"))["revision"])' >> "$GITHUB_OUTPUT"
+        run: |
+          python -c 'import json; r = json.load(open(".ci/gui_forms-resolved.json"))["revision"]; print("revision=" + r); print("short=" + r[:12])' >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/windows-own-runtime
         id: own-runtime
         if: runner.os == 'Windows'
         with:
           revision: ${{ steps.resolved.outputs.revision }}
-      # Pocket Reference's pages come from GUI.Forms' reference docs
-      # (docs/api, manifests/controls.json) of exactly the resolved build. The
-      # SDK does not install them yet, so they come from the public
-      # repository at the resolved revision, a sparse checkout under .sdk/;
-      # once the SDK ships share/GUIForms/docs/api this step skips itself and
-      # the pack is made from the SDK alone.
+          arch: ${{ matrix.platform == 'windows-arm64' && 'arm64' || 'x64' }}
+      # Pocket Reference's pages come from GUI.Forms' docs of exactly the
+      # resolved build: the reference (docs/api, manifests/controls.json) and
+      # the written books (the user guide, development, building, the
+      # release notes and the STXC proof, with the files their numbers and
+      # includes are read from). The SDK does not install them yet, so they
+      # come from the public repository at the resolved revision, a sparse
+      # checkout under .sdk/. The SDK ships the API reference
+      # (share/GUIForms/docs/api) but not the books, so the step asks for the
+      # books themselves: it skips itself only once the SDK ships
+      # share/GUIForms/docs/user, and the pack is then made from the SDK
+      # alone.
       - name: Check out GUI.Forms' reference docs at the resolved revision
-        if: hashFiles('.sdk/gui-forms-sdk/share/GUIForms/docs/api/**') == ''
+        if: hashFiles('.sdk/gui-forms-sdk/share/GUIForms/docs/user/**') == ''
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: malkuth-software/gui_forms
@@ -115,6 +155,15 @@ jobs:
           sparse-checkout: |
             /CMakeLists.txt
             /docs/api/
+            /docs/user/
+            /docs/dev/
+            /docs/building/
+            /docs/release/
+            /docs/integrity/STXC.md
+            /packaging/RELEASE_NOTES.md
+            /include/gui_forms/c/gf_abi.h
+            /include/gui_forms/drawing_c_api.h
+            /include/gui_forms/host/types/host_capabilities/host_capabilities.hpp
             /manifests/controls.json
       - name: Restore the devkit's cache of the resolved revision, or its newest
         run: |
@@ -148,6 +197,12 @@ jobs:
           mkdir -p .ci
           ccache --print-stats > .ci/ccache-stats.txt
           ccache --show-stats
+      # Every linked Mach-O must list each function offset once in its
+      # __unwind_info (harness/harness/check_unwind_unique.py,
+      # harness/docs/patched-linker.md); also after a failed build.
+      - name: Check the macOS unwind tables
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: python -B harness/harness/check_unwind_unique.py "$BUILD_DIR"
       # The program suites that moved from gui_forms_tests (tests/), headless;
       # Linux gives them a virtual display.
       - name: Run the program tests
@@ -182,6 +237,26 @@ jobs:
           else
             python -B programs/tools/smoke_package.py --platform ${{ matrix.platform }} --dist dist
           fi
+      # Runnable packages named by the GUI.Forms commit, for comparing builds
+      # on another machine; upload only, kept 3 days.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: inputs.package
+        with:
+          name: pocket-reference-${{ matrix.platform }}-gf${{ steps.resolved.outputs.short }}
+          if-no-files-found: error
+          retention-days: 3
+          path: |
+            dist/PocketReference-*
+            .ci/gui_forms-resolved.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: inputs.package
+        with:
+          name: gallery-${{ matrix.platform }}-gf${{ steps.resolved.outputs.short }}
+          if-no-files-found: ${{ runner.os == 'Linux' && 'ignore' || 'error' }}
+          retention-days: 3
+          path: |
+            dist/*-gallery-*
+            .ci/gui_forms-resolved.json
       # The cache keeps what this build used (ci_cache.py evict), with each
       # object's inputs, for the next run and the cache proof's expectation.
       - name: Pack the devkit cache
@@ -193,6 +268,7 @@ jobs:
         with:
           name: devkit-${{ matrix.platform }}${{ inputs.floor && '-floor' || '' }}
           if-no-files-found: error
+          retention-days: ${{ inputs.artifact-days > 0 && inputs.artifact-days || '' }}
           path: |
             gui-forms-devkit-cache-${{ matrix.platform }}.tar.gz
             .ci/inputs.json

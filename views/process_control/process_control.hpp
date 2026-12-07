@@ -147,7 +147,6 @@ private:
     bool lamps_enabled_{true};
     MotionValue lamp_;
     MotionValue press_;
-    engine_light::LightPlaneRaster raster_{};
 };
 
 // The program's theme sheet for the paint at `paint` (an index into

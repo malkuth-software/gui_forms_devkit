@@ -49,6 +49,7 @@ import shutil
 import subprocess
 from typing import Any, BinaryIO
 
+import macos_sdk
 import project
 
 BUILD_ENVIRONMENT_RECORD: str = '.ci/local-build-env.json'
@@ -73,6 +74,8 @@ RECORDED_VARIABLES: tuple[str, ...] = CCACHE_VARIABLES + LOCALE_VARIABLES
 RECORDED_BEFORE: dict[str, dict[str, str]] = {
     'windows-x64': {'CCACHE_COMPILERCHECK': 'content', 'CCACHE_SLOPPINESS': 'pch_defines,time_macros',
                     'LANG': 'en_US.UTF-8'},
+    'windows-arm64': {'CCACHE_COMPILERCHECK': 'content', 'CCACHE_SLOPPINESS': 'pch_defines,time_macros',
+                      'LANG': 'en_US.UTF-8'},
     'linux-x64': {'CCACHE_COMPILERCHECK': 'content', 'CCACHE_SLOPPINESS': 'pch_defines,time_macros'},
     'linux-arm64': {'CCACHE_COMPILERCHECK': 'content', 'CCACHE_SLOPPINESS': 'pch_defines,time_macros'},
     'macos-arm64': {'CCACHE_COMPILERCHECK': 'content', 'CCACHE_SLOPPINESS': 'pch_defines,time_macros'}}
@@ -135,7 +138,7 @@ def build_environment(product: project.Project, platform: str, settings: list[tu
     for name in LAUNCHER_VARIABLES:
         values[name] = 'ccache'
     record: Path = workspace / TOOLCHAIN_PATH_RECORD
-    if platform == 'windows-x64' and record.is_file():
+    if platform.startswith('windows-') and record.is_file():
         directories: list[str] = record.read_text(encoding='utf-8').splitlines()
         values['PATH'] = os.pathsep.join(directories) + os.pathsep + PATH_PLACEHOLDER
     values['HARNESS_ENV_PREFIX'] = product.env_prefix
@@ -188,8 +191,11 @@ def compatibility(manifest: dict[str, Any], platform: str, environment: dict[str
                             + '): every object misses')
     sdk: str = str(manifest.get('sdk_version', ''))
     if platform == 'macos-arm64' and sdk and shutil.which('xcrun') is not None:
-        local: str = subprocess.run(['xcrun', '--show-sdk-version'], capture_output=True, text=True,
-                                    check=False).stdout.strip()
+        try:
+            local: str = macos_sdk.pinned_sdk_version()
+        except (RuntimeError, OSError, ValueError, subprocess.CalledProcessError) as missing:
+            local = ''
+            problems.append('no macOS SDK the harness builds with: ' + str(missing))
         if local and local != sdk:
             problems.append('the cache was filled with the macOS ' + sdk + ' SDK and this machine has ' + local
                             + ': every object that includes a system header misses')

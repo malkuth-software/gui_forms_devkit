@@ -77,6 +77,18 @@ class DevkitBuildTests(unittest.TestCase):
         linux: list[str] = devkit_build.build_steps(self.options('linux-x64'), [], display=True)[0].command
         self.assertFalse([argument for argument in linux if argument.startswith('-DGUI_FORMS_MSVC_RUNTIME')])
 
+    def test_windows_arm64_prepares_and_configures_as_windows_naming_its_target(self) -> None:
+        steps: list[devkit_build.Step] = devkit_build.preparation(self.options('windows-arm64'))
+        self.assertTrue([step for step in steps if step.what == 'restoring the Windows toolchain'])
+        self.assertTrue([step for step in steps if step.what == 'restoring or building the own runtime'])
+        settings: list[tuple[str, str]] = devkit_build.settings_of(
+            'GUI_FORMS_OWN_RUNTIME_SOURCE=C:/r/stxlib\nCMAKE_TOOLCHAIN_FILE=C:/t/llvm22-windows-msvc.cmake\n')
+        configure: list[str] = devkit_build.build_steps(self.options('windows-arm64'), settings, display=True)[0].command
+        self.assertIn('-DGUI_FORMS_MSVC_RUNTIME=OWN', configure)
+        self.assertIn('-DGUI_FORMS_WINDOWS_ARCH=arm64', configure)
+        x64: list[str] = devkit_build.build_steps(self.options('windows-x64'), settings, display=True)[0].command
+        self.assertFalse([argument for argument in x64 if argument.startswith('-DGUI_FORMS_WINDOWS_ARCH')])
+
     def test_a_consumer_configures_with_llvm22_and_the_guard_of_this_harness(self) -> None:
         steps: list[devkit_build.Step] = devkit_build.build_steps(self.options('linux-x64'), [], display=False)
         self.assertEqual(self.whats(steps), ['configuring', 'building', 'testing'])
@@ -84,6 +96,7 @@ class DevkitBuildTests(unittest.TestCase):
         self.assertIn('-DCMAKE_TOOLCHAIN_FILE=' + devkit_build.TOOLCHAIN.as_posix(), configure)
         self.assertIn('-DGUI_FORMS_DEVKIT_HARNESS_ROOT=' + devkit_build.HARNESS_ROOT.as_posix(), configure)
         self.assertNotIn('-DGUI_FORMS_DEVKIT_ALLOW_FULL_BUILD=ON', configure)
+        self.assertIn('-DGUI_FORMS_DEVKIT_ALLOW_FULL_BUILD=OFF', configure)
         self.assertEqual(configure[configure.index('-B') + 1], str(self.app / '.build' / 'native-linux-x64'))
         # Linux without a display runs the tests under xvfb-run.
         self.assertEqual(steps[2].command[:3], ['xvfb-run', '-a', 'ctest'])
@@ -100,6 +113,34 @@ class DevkitBuildTests(unittest.TestCase):
         own: list[devkit_build.Step] = devkit_build.build_steps(devkit, [], display=True)
         self.assertEqual(self.whats(own), ['configuring', 'building'])
         self.assertFalse([argument for argument in own[0].command if 'GUI_FORMS_DEVKIT_HARNESS_ROOT' in argument])
+
+    def test_the_override_stamps_the_cache_it_filled_and_its_absence_clears_it(self) -> None:
+        steps: list[devkit_build.Step] = devkit_build.build_steps(
+            self.options('linux-x64', allow_full_build=True), [], display=True)
+        self.assertEqual(self.whats(steps), ['configuring', 'building', 'stamping the workspace cache', 'testing'])
+        self.assertEqual(Path(steps[2].command[2]).name, 'devkit_cache.py')
+        self.assertEqual(steps[2].command[3:], ['stamp', '--workspace', str(self.app), '--platform', 'linux-x64',
+                                                '--build-dir', str(self.app / '.build' / 'native-linux-x64')])
+        plain: list[devkit_build.Step] = devkit_build.build_steps(self.options('linux-x64'), [], display=True)
+        self.assertNotIn('stamping the workspace cache', self.whats(plain))
+        # An earlier override does not stay in the CMake cache.
+        self.assertIn('-DGUI_FORMS_DEVKIT_ALLOW_FULL_BUILD=OFF', plain[0].command)
+
+    def test_a_shared_ccache_sets_the_switch_and_the_directory(self) -> None:
+        shared: Path = self.app.parent / 'shared-ccache'
+        step: devkit_build.Step = devkit_build.environment_step(self.options('linux-x64', shared_ccache=shared), [])
+        self.assertIn('GUI_FORMS_DEVKIT_SHARED_CCACHE=' + shared.as_posix(), step.command)
+        self.assertIn('CCACHE_DIR=' + shared.as_posix(), step.command)
+        plain: devkit_build.Step = devkit_build.environment_step(self.options('linux-x64'), [])
+        self.assertFalse([argument for argument in plain.command if argument.startswith('CCACHE_DIR=')])
+
+    def test_the_shared_ccache_comes_from_the_option_else_the_environment(self) -> None:
+        variable: str = 'GUI_FORMS_DEVKIT_SHARED_CCACHE'
+        self.assertIsNone(devkit_build.shared_ccache(None, {}))
+        self.assertEqual(devkit_build.shared_ccache(None, {variable: str(self.app.parent / 'env')}),
+                         (self.app.parent / 'env').resolve())
+        self.assertEqual(devkit_build.shared_ccache(self.app.parent / 'flag', {variable: '/env'}),
+                         (self.app.parent / 'flag').resolve())
 
     def test_the_devkit_cache_is_restored_only_when_asked(self) -> None:
         asked: list[devkit_build.Step] = devkit_build.preparation(self.options('linux-x64', restore_devkit_cache=True))

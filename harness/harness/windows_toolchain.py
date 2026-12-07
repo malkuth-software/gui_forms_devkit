@@ -15,6 +15,15 @@ D:\\a\\_temp\\msys64.) A packaging run builds with setup-msys2's tree in
 RUNNER_TEMP, so its cache hits only there; the next run restores the
 published archive under the workspace.
 
+On an arm64 host (windows-arm64, owner 2026-12-05) restore also extracts
+the native LLVM compiler windows_llvm_native.json pins, LLVM's official
+aarch64-pc-windows-msvc archive, under .toolchain/llvm-<arch>-<digest>/ and
+puts its bin/ ahead of clang64/bin in the msys2 login shell
+(NATIVE_PROFILE_SCRIPT): the CLANG64 tree then supplies only the programs
+around the compiler (bash, cmake, ninja, python, ccache), run under Windows'
+x64 emulation. An x64 host builds both targets with the CLANG64 clang, which
+emits every LLVM target; windows-arm64 is a cross build there.
+
 Requires Python 3.14 (stdlib zstd) for packing and extraction.
 """
 from __future__ import annotations
@@ -23,25 +32,34 @@ import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
+import shutil
 import subprocess
 import tarfile
 import tempfile
 from typing import Any, BinaryIO, TextIO
+import urllib.request
 
 import ci_reuse
 import project
+import windows_target
 
+# The toolchain's own platform: the CLANG64 tree is x64 programs on every
+# Windows host, so its archive keeps this name for both targets.
 PLATFORM: str = 'windows-x64'
-# <toolchain.asset_prefix>windows-x64.tar.zst and .json, and the cache asset
-# (GUI.Forms: gui-forms-toolchain-windows-x64.tar.zst, gui-forms-cache-windows-x64.tar.gz).
+# <toolchain.asset_prefix>windows-x64.tar.zst and .json
+# (GUI.Forms: gui-forms-toolchain-windows-x64.tar.zst).
 ARCHIVE_NAME: str = project.current().toolchain_asset_prefix + PLATFORM + '.tar.zst'
 MANIFEST_NAME: str = project.current().toolchain_asset_prefix + PLATFORM + '.json'
+# The platform of what is built, which names the compiler cache
+# (gui-forms-cache-windows-x64.tar.gz, gui-forms-cache-windows-arm64.tar.gz):
+# objects of one target never fill the other's cache.
+CACHE_PLATFORM: str = windows_target.current().platform
 # The compiler-cache archive beside the toolchain, or None for a product that
 # publishes no caches: only the cache publication and fetch-recorded read it
 # (through project.cache_asset, which names the missing field), so such a
 # product still restores the toolchain.
 CACHE_NAME: str | None = (None if project.current().cache_asset_prefix is None
-                          else project.current().cache_asset(PLATFORM))
+                          else project.current().cache_asset(CACHE_PLATFORM))
 # Under the workspace root: one extracted toolchain per specification digest
 # (restore_local.py's TOOLCHAIN_DIRECTORY).
 TOOLCHAIN_DIRECTORY: str = '.toolchain'
@@ -61,6 +79,27 @@ COMPILER_MEMBER: str = 'msys64/clang64/bin/clang.exe'
 # Changing what the archive omits or how it is laid out requires a new
 # toolchain even when the package specification is unchanged.
 LAYOUT: int = 2
+# How an extraction is made usable, recorded in EXTRACTION_STAMP beside its
+# msys64/. 1 (before template_harness 78172a2): MSYS2's hard links kept, so
+# clang.exe and clang++.exe were one file and clang.exe compiled C as C++ once
+# clang++ had run (stx#16, template_harness#31's games bootstrap). 2: every
+# program in COMPILER_DIRECTORY a file of its own. An extraction is used only
+# at the current version: an older one, or one with no stamp (whatever made
+# it), is repaired first (ready_extraction). The version is not part of the
+# directory's name or the specification digest on purpose: the directory is
+# inside CCACHE_BASEDIR, so its relative path (clang's resource headers)
+# enters every compiler-cache key, and the digest names the published
+# release; renaming either would make every published cache miss.
+EXTRACTION: int = 2
+EXTRACTION_STAMP: str = 'extraction.json'
+COMPILER_DIRECTORY: str = 'clang64/bin'
+# Driver programs that must never be one file: each pair is checked after
+# every extraction and every reuse.
+DRIVER_PAIRS: tuple[tuple[str, str], ...] = (
+    ('clang.exe', 'clang++.exe'), ('clang.exe', 'clang-cpp.exe'), ('clang.exe', 'clang-cl.exe'),
+    ('clang++.exe', 'clang-cl.exe'), ('ld.lld.exe', 'lld-link.exe'), ('ld.lld.exe', 'ld64.lld.exe'),
+    ('ld.lld.exe', 'wasm-ld.exe'), ('llvm-ar.exe', 'llvm-ranlib.exe'), ('llvm-ar.exe', 'llvm-lib.exe'),
+    ('llvm-ar.exe', 'llvm-dlltool.exe'), ('llvm-objcopy.exe', 'llvm-strip.exe'))
 ZSTD_LEVEL: int = 10
 # Bounded discovery: recent releases only, and few manifest downloads.
 RELEASE_PAGES: int = 3
@@ -81,6 +120,29 @@ GNUPG_DIRECTORY: str = 'etc/pacman.d/gnupg'
 # MSYS2 login profile points TMP and TEMP at /tmp, and std::filesystem's
 # temp_directory_path() rejects a missing directory.
 EMPTY_DIRECTORIES: tuple[str, ...] = ('tmp', 'var/tmp', 'home')
+# The native compiler of an arm64 host (module docstring).
+NATIVE_SPEC_PATH: Path = Path(__file__).resolve().parent / 'windows_llvm_native.json'
+LOCAL_NATIVE_MANIFEST: Path = ci_reuse.STATE / 'windows-llvm-native.json'
+NATIVE_STAMP: str = 'native-llvm.json'
+NATIVE_COMPILER: str = 'bin/clang.exe'
+# What is kept of the release archive (after its one top directory): the
+# programs and their DLLs in bin/, and clang's resource directory. Its static
+# libraries, LLVM's headers and share/ are left out (the hosted arm64 runner
+# has a 14 GB disk).
+NATIVE_KEPT_DIRECTORY: str = 'lib/clang/'
+NATIVE_KEPT_SUFFIXES: tuple[str, ...] = ('.exe', '.dll')
+# The programs the toolchain files name; a release that ships one only under
+# another name gets a copy of that file under this one (a copy, never a link:
+# separate_file's reason holds here too).
+NATIVE_PROGRAMS: dict[str, tuple[str, ...]] = {
+    'clang.exe': (), 'clang++.exe': ('clang.exe',), 'clang-cl.exe': ('clang.exe',),
+    'lld-link.exe': ('lld.exe',), 'ld.lld.exe': ('lld.exe', 'lld-link.exe'),
+    'llvm-ar.exe': (), 'llvm-ranlib.exe': ('llvm-ar.exe',), 'llvm-lib.exe': ('llvm-ar.exe',),
+    'llvm-dlltool.exe': ('llvm-ar.exe',), 'llvm-rc.exe': ()}
+# Sourced by the msys2 login shell after it has set PATH (/etc/profile reads
+# /etc/profile.d/*.sh last), so the native bin/ comes before clang64/bin.
+NATIVE_PROFILE_SCRIPT: str = 'etc/profile.d/harness-native-llvm.sh'
+DOWNLOAD_CHUNK: int = 1024 * 1024
 
 
 def file_digest(path: Path) -> str:
@@ -229,6 +291,93 @@ def verify_archive(archive: Path, manifest: dict[str, Any]) -> None:
         raise ValueError('Windows toolchain archive digest mismatch')
 
 
+def separate_file(path: Path) -> None:
+    """Replace path by a copy of itself: a file of its own with the same bytes and times.
+
+    MSYS2 installs clang.exe, clang++.exe and their siblings as hard links of
+    one file. Windows keeps one image section per file and reports the module
+    name it was first loaded under, so once clang++.exe has run, clang.exe
+    started from the same file believes it is clang++ and compiles C as C++
+    (stx#16's stx_skia, the devkit's floor configure, template_harness#31's
+    games bootstrap: "The CMAKE_C_COMPILER is set to a C++ compiler").
+    Separate files carry their own names."""
+    copy: Path = path.with_name(path.name + '.separate')
+    shutil.copyfile(path, copy)
+    shutil.copystat(path, copy)
+    os.replace(copy, path)
+
+
+def separate_linked_programs(msys_root: Path) -> list[str]:
+    """Make every file in COMPILER_DIRECTORY whose link count is above one a file of its own; return
+    their names, sorted. A copy left by an interrupted separation is removed first."""
+    directory: Path = msys_root / COMPILER_DIRECTORY
+    separated: list[str] = []
+    if not directory.is_dir():
+        return separated
+    leftover: Path
+    for leftover in sorted(directory.glob('*.separate')):
+        leftover.unlink()
+    path: Path
+    for path in sorted(directory.iterdir()):
+        if path.is_symlink() or not path.is_file():
+            continue
+        if path.stat().st_nlink > 1:
+            separate_file(path)
+            separated.append(path.name)
+    return separated
+
+
+def linked_drivers(msys_root: Path) -> list[str]:
+    """Each DRIVER_PAIRS pair that is still one file, or a driver still linked elsewhere, as text."""
+    directory: Path = msys_root / COMPILER_DIRECTORY
+    found: list[str] = []
+    first: str
+    second: str
+    for first, second in DRIVER_PAIRS:
+        one: Path = directory / first
+        other: Path = directory / second
+        if one.is_file() and other.is_file() and os.path.samefile(one, other):
+            found.append(first + ' and ' + second + ' are one file')
+    name: str
+    for name in sorted({name for pair in DRIVER_PAIRS for name in pair}):
+        path: Path = directory / name
+        if path.is_file() and not path.is_symlink() and path.stat().st_nlink > 1:
+            found.append(name + ' has ' + str(path.stat().st_nlink) + ' links')
+    return found
+
+
+def extraction_version(destination: Path) -> int:
+    """The EXTRACTION version an extraction's stamp records; 0 without a readable stamp."""
+    stamp: Path = destination / EXTRACTION_STAMP
+    try:
+        recorded: object = json.loads(stamp.read_text(encoding='utf-8')).get('extraction')
+    except (OSError, ValueError, AttributeError):
+        return 0
+    version: int = recorded if type(recorded) is int else 0
+    return version
+
+
+def ready_extraction(destination: Path) -> Path:
+    """Make the extraction under destination usable, fresh or reused, and return its msys64 root:
+    every program in COMPILER_DIRECTORY a file of its own (a toolchain extracted before 78172a2, by
+    an older pinned harness or restored from any cache, is repaired here), each driver pair checked,
+    and the current EXTRACTION recorded. Raises ValueError when a driver pair cannot be separated."""
+    msys_root: Path = destination / ARCHIVE_ROOT
+    separated: list[str] = separate_linked_programs(msys_root)
+    if separated:
+        print('Separated ' + str(len(separated)) + ' hard-linked programs of ' + str(msys_root / COMPILER_DIRECTORY)
+              + ' (extraction version ' + str(extraction_version(destination)) + ' -> ' + str(EXTRACTION) + '): '
+              + ' '.join(separated), flush=True)
+    still: list[str] = linked_drivers(msys_root)
+    if still:
+        raise ValueError('The Windows toolchain at ' + str(msys_root) + ' still shares files between compiler '
+                         'drivers (' + '; '.join(still) + '): Windows would run one under the other\'s name. '
+                         'Delete ' + str(destination) + ' and restore it again.')
+    if extraction_version(destination) != EXTRACTION:
+        (destination / EXTRACTION_STAMP).write_text(json.dumps({'extraction': EXTRACTION}) + '\n', encoding='utf-8')
+    return msys_root
+
+
 def extract(archive: Path, manifest: dict[str, Any], destination: Path) -> Path:
     """Extract a verified archive below destination; return the new msys64 root."""
     verify_archive(archive, manifest)
@@ -244,6 +393,7 @@ def extract(archive: Path, manifest: dict[str, Any], destination: Path) -> Path:
                     or not (member.isfile() or member.isdir() or member.islnk() or member.issym())):
                 raise ValueError('Unexpected toolchain archive member: ' + member.name)
         payload.extractall(destination, filter='data')
+    ready_extraction(destination)
     # Layout 1 archives omitted these directories entirely.
     empty: str
     for empty in EMPTY_DIRECTORIES:
@@ -410,13 +560,24 @@ def cache_toolchain(cache_archive: Path) -> dict[str, Any]:
     return record
 
 
-def cache_record(manifest: dict[str, Any]) -> dict[str, Any]:
-    """The toolchain fields that a cache manifest carries."""
+def cache_record(manifest: dict[str, Any], native: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The toolchain fields that a cache manifest carries. With the native compiler of an arm64 host,
+    compiler_sha256 is that compiler's (the one that filled the cache) and native_llvm records it."""
     record: dict[str, Any] = {
         'archive': manifest['archive'], 'manifest': MANIFEST_NAME,
         'sha256': manifest['archive_sha256'], 'spec_sha256': manifest['spec_sha256'],
         'compiler_sha256': manifest['compiler_sha256'], 'msys_root': manifest['producer']['msys_root']}
+    if native is not None:
+        record['compiler_sha256'] = native['compiler_sha256']
+        record['native_llvm'] = {'archive': native['archive'], 'sha256': native['sha256'],
+                                 'compiler_sha256': native['compiler_sha256']}
     return record
+
+
+def compiler_sha256(manifest: dict[str, Any], native: dict[str, Any] | None) -> str:
+    """The digest of the clang this host compiles with: the native one when restored, else CLANG64's."""
+    result: str = manifest['compiler_sha256'] if native is None else native['compiler_sha256']
+    return result
 
 
 def publication_files(root: Path) -> list[Path]:
@@ -425,8 +586,10 @@ def publication_files(root: Path) -> list[Path]:
     manifest_path: Path = root / MANIFEST_NAME
     manifest: dict[str, Any] = json.loads(manifest_path.read_text(encoding='utf-8'))
     verify_archive(archive, manifest)
-    record: dict[str, Any] = cache_toolchain(root / project.current().cache_asset(PLATFORM))
-    if record['sha256'] != manifest['archive_sha256'] or record['compiler_sha256'] != manifest['compiler_sha256']:
+    record: dict[str, Any] = cache_toolchain(root / project.current().cache_asset(CACHE_PLATFORM))
+    native: Any = record.get('native_llvm')
+    expected: str = manifest['compiler_sha256'] if not isinstance(native, dict) else native.get('compiler_sha256')
+    if record['sha256'] != manifest['archive_sha256'] or record['compiler_sha256'] != expected:
         raise ValueError('Toolchain does not match the one recorded by the cache archive')
     files: list[Path] = [archive, manifest_path]
     return files
@@ -440,6 +603,177 @@ def workspace_destination(workspace: Path, digest: str) -> Path:
 
 def packaging_requested(environ: dict[str, str]) -> bool:
     return environ.get(PACKAGE_VARIABLE, '').strip().lower() in ('1', 'true')
+
+
+def load_native_spec() -> dict[str, Any]:
+    spec: dict[str, Any] = json.loads(NATIVE_SPEC_PATH.read_text(encoding='utf-8'))
+    if spec.get('schema') != 1 or not isinstance(spec.get('archives'), dict):
+        raise ValueError('Unsupported native Windows LLVM specification')
+    return spec
+
+
+def native_archive(spec: dict[str, Any], arch: str) -> dict[str, Any] | None:
+    """The pinned release archive of the native compiler for a host architecture, or None (x64 hosts
+    use the CLANG64 clang)."""
+    entry: Any = spec['archives'].get(arch)
+    if entry is None:
+        return None
+    if not isinstance(entry, dict) or set(entry) != {'name', 'url', 'sha256', 'bytes'}:
+        raise ValueError('native Windows LLVM archive for ' + arch + ' needs name, url, sha256 and bytes')
+    return entry
+
+
+def native_destination(workspace: Path, arch: str, entry: dict[str, Any]) -> Path:
+    """Under the workspace, so that the resource headers' paths fall inside CCACHE_BASEDIR, as the
+    CLANG64 tree's do (module docstring)."""
+    destination: Path = workspace / TOOLCHAIN_DIRECTORY / ('llvm-' + arch + '-' + entry['sha256'][:16])
+    return destination
+
+
+def native_member(name: str) -> str | None:
+    """The kept path of a release archive member below its one top directory, or None for one not kept.
+    Raises ValueError for a member outside that layout."""
+    path: PurePosixPath = PurePosixPath(name)
+    if path.is_absolute() or '..' in path.parts or not path.parts:
+        raise ValueError('Unexpected native LLVM archive member: ' + name)
+    if len(path.parts) == 1:
+        return None
+    relative: str = PurePosixPath(*path.parts[1:]).as_posix()
+    if relative.startswith(NATIVE_KEPT_DIRECTORY):
+        return relative
+    if len(path.parts) == 3 and path.parts[1] == 'bin' and relative.lower().endswith(NATIVE_KEPT_SUFFIXES):
+        return relative
+    return None
+
+
+def download_native(entry: dict[str, Any], destination: Path) -> Path:
+    """Fetch the pinned archive to destination and check its size and digest; raises on a mismatch."""
+    archive: Path = destination / entry['name']
+    destination.mkdir(parents=True, exist_ok=True)
+    digest: Any = hashlib.sha256()
+    size: int = 0
+    with urllib.request.urlopen(entry['url']) as response, archive.open('wb') as output:
+        while True:
+            chunk: bytes = response.read(DOWNLOAD_CHUNK)
+            if not chunk:
+                break
+            digest.update(chunk)
+            size += len(chunk)
+            output.write(chunk)
+    if size != entry['bytes'] or digest.hexdigest() != entry['sha256']:
+        archive.unlink()
+        raise ValueError('The native LLVM archive ' + entry['name'] + ' is ' + str(size) + ' bytes with sha256 '
+                         + digest.hexdigest() + ', not the pinned ' + str(entry['bytes']) + ' bytes, '
+                         + entry['sha256'])
+    return archive
+
+
+def complete_native_programs(directory: Path) -> list[str]:
+    """Give every NATIVE_PROGRAMS name a file of its own (a copy of the first alternative present);
+    return the names copied. Raises ValueError when a program and all its alternatives are missing."""
+    copied: list[str] = []
+    name: str
+    alternatives: tuple[str, ...]
+    for name, alternatives in NATIVE_PROGRAMS.items():
+        if (directory / name).is_file():
+            continue
+        found: Path | None = next((directory / other for other in alternatives if (directory / other).is_file()), None)
+        if found is None:
+            raise ValueError('The native LLVM release has no ' + name + ' in ' + str(directory))
+        shutil.copyfile(found, directory / name)
+        copied.append(name)
+    return copied
+
+
+def extract_native(archive: Path, entry: dict[str, Any], destination: Path) -> dict[str, Any]:
+    """Extract the kept members of a verified archive into destination; return its record (stamped)."""
+    if destination.exists():
+        shutil.rmtree(destination)
+    destination.mkdir(parents=True)
+    with tarfile.open(archive, 'r:xz') as payload:
+        member: tarfile.TarInfo
+        for member in payload:
+            kept: str | None = native_member(member.name)
+            if kept is None or not (member.isfile() or member.isdir()):
+                continue
+            target: Path = destination / kept
+            if member.isdir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            stream: BinaryIO | None = payload.extractfile(member)
+            if stream is None:
+                raise ValueError('Unreadable native LLVM archive member: ' + member.name)
+            with stream, target.open('wb') as output:
+                shutil.copyfileobj(stream, output)
+    copied: list[str] = complete_native_programs(destination / 'bin')
+    record: dict[str, Any] = {
+        'schema': 1, 'llvm': load_native_spec()['llvm'], 'archive': entry['name'], 'sha256': entry['sha256'],
+        'compiler': NATIVE_COMPILER, 'compiler_sha256': file_digest(destination / NATIVE_COMPILER),
+        'copied_programs': copied, 'bin': str(destination / 'bin')}
+    (destination / NATIVE_STAMP).write_text(json.dumps(record, indent=2) + '\n', encoding='utf-8')
+    return record
+
+
+def native_record(destination: Path, entry: dict[str, Any]) -> dict[str, Any] | None:
+    """The stamp of a complete earlier extraction of entry under destination, or None."""
+    try:
+        record: Any = json.loads((destination / NATIVE_STAMP).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(record, dict) or record.get('sha256') != entry['sha256']:
+        return None
+    if not (destination / NATIVE_COMPILER).is_file():
+        return None
+    if file_digest(destination / NATIVE_COMPILER) != record.get('compiler_sha256'):
+        return None
+    return record
+
+
+def restore_native(workspace: Path, arch: str | None, download: Path) -> dict[str, Any] | None:
+    """The native compiler's record for a Windows host architecture (windows_target.windows_host_arch),
+    extracted under the workspace when it is not there already; None on a host whose compiler is the
+    CLANG64 clang, and for None (not a Windows host)."""
+    if arch is None:
+        return None
+    entry: dict[str, Any] | None = native_archive(load_native_spec(), arch)
+    if entry is None:
+        return None
+    destination: Path = native_destination(workspace, arch, entry)
+    record: dict[str, Any] | None = native_record(destination, entry)
+    if record is not None:
+        return record
+    archive: Path = download_native(entry, download)
+    try:
+        record = extract_native(archive, entry, destination)
+    finally:
+        archive.unlink(missing_ok=True)
+    return record
+
+
+def msys_path(path: Path) -> str:
+    """A Windows path as the msys2 shell spells it (D:\\a\\x -> /d/a/x); a POSIX path unchanged."""
+    text: str = str(path).replace('\\', '/')
+    if len(text) >= 2 and text[1] == ':':
+        text = '/' + text[0].lower() + text[2:]
+    return text
+
+
+def write_native_profile(msys_root: Path, record: dict[str, Any] | None) -> Path:
+    """Write NATIVE_PROFILE_SCRIPT for the native compiler, or remove it when there is none (an
+    extraction reused on an x64 host)."""
+    script: Path = msys_root / NATIVE_PROFILE_SCRIPT
+    if record is None:
+        script.unlink(missing_ok=True)
+        return script
+    script.parent.mkdir(parents=True, exist_ok=True)
+    lines: list[str] = [
+        '# Written by template_harness windows_toolchain.py restore: the native LLVM ' + record['llvm']
+        + ' of this arm64 host',
+        '# (' + record['archive'] + ') comes before clang64/bin, whose x64 programs run emulated.',
+        'export PATH="' + msys_path(Path(record['bin'])) + ':$PATH"', '']
+    script.write_text('\n'.join(lines), encoding='utf-8', newline='\n')
+    return script
 
 
 def restore_command(repository: str) -> None:
@@ -473,14 +807,27 @@ def restore_command(repository: str) -> None:
     archive: Path = download_release_archive(repository, tag, manifest, ci_reuse.ROOT)
     destination: Path = workspace_destination(project.current().workspace_root(), digest)
     if (destination / COMPILER_MEMBER).is_file():
-        msys_root: Path = destination / ARCHIVE_ROOT
+        msys_root: Path = ready_extraction(destination)
     else:
         destination.mkdir(parents=True, exist_ok=True)
         msys_root = extract(archive, manifest, destination)
+    native: dict[str, Any] | None = restore_native(project.current().workspace_root(),
+                                                   windows_target.windows_host_arch(), ci_reuse.STATE)
+    write_native_profile(msys_root, native)
     temporary: Path = Path(os.environ['RUNNER_TEMP'])
     wrapper: Path = write_wrapper(msys_root, temporary / 'setup-msys2', manifest['msystem'])
     append_line('GITHUB_PATH', str(wrapper.parent))
     append_line('GITHUB_ENV', 'MSYSTEM=' + manifest['msystem'])
+    # The host's own machine for the toolchain files (cmake/llvm22-windows-target.cmake): cmake.exe
+    # runs emulated on an arm64 host and cannot tell.
+    append_line('GITHUB_ENV', 'HARNESS_WINDOWS_NATIVE_ARCH=' + windows_target.native_arch())
+    if native is not None:
+        append_line('GITHUB_ENV', project.current().variable('WINDOWS_LLVM_BIN') + '=' + native['bin'])
+        ci_reuse.write_json(LOCAL_NATIVE_MANIFEST, native)
+        print('Restored the native LLVM ' + native['llvm'] + ' (' + native['archive'] + ') to ' + native['bin'],
+              flush=True)
+    else:
+        LOCAL_NATIVE_MANIFEST.unlink(missing_ok=True)
     ci_reuse.write_json(LOCAL_MANIFEST, manifest)
     print('Restored toolchain ' + manifest['archive_sha256'] + ' from ' + tag + ' without network package installs',
           flush=True)
@@ -502,7 +849,7 @@ def pack_command(msys_root: Path) -> None:
 
 
 def fetch_recorded_command(repository: str) -> None:
-    record: dict[str, Any] = cache_toolchain(ci_reuse.ROOT / project.current().cache_asset(PLATFORM))
+    record: dict[str, Any] = cache_toolchain(ci_reuse.ROOT / project.current().cache_asset(CACHE_PLATFORM))
     archive_sha256: str = record['sha256']
     found: tuple[str, dict[str, Any]] | None = None
     pin: dict[str, Any] = json.loads(PIN_PATH.read_text(encoding='utf-8'))
@@ -520,6 +867,20 @@ def fetch_recorded_command(repository: str) -> None:
         raise ValueError('Fetched toolchain is not the one recorded by the promoted cache')
 
 
+def ready_workspace(workspace: Path) -> list[Path]:
+    """ready_extraction for every extracted toolchain under workspace/TOOLCHAIN_DIRECTORY (whatever
+    harness extracted it); return their msys64 roots."""
+    roots: list[Path] = []
+    directory: Path = workspace / TOOLCHAIN_DIRECTORY
+    if not directory.is_dir():
+        return roots
+    destination: Path
+    for destination in sorted(directory.iterdir()):
+        if (destination / COMPILER_MEMBER).is_file():
+            roots.append(ready_extraction(destination))
+    return roots
+
+
 def release_repository() -> str:
     """Where restore looks for the published toolchain: the project's [toolchain] repository, else
     GITHUB_REPOSITORY (the running repository). A consumer of another product's toolchain, such as the
@@ -531,10 +892,16 @@ def release_repository() -> str:
 
 def main() -> None:
     parser: argparse.ArgumentParser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=('restore', 'pack', 'fetch-recorded'))
+    parser.add_argument('command', choices=('restore', 'pack', 'fetch-recorded', 'ready'))
     parser.add_argument('--root', type=Path, help='Installed msys64 directory to package')
+    parser.add_argument('--workspace', type=Path,
+                        help='ready: repair every extracted toolchain under WORKSPACE/' + TOOLCHAIN_DIRECTORY)
     args: argparse.Namespace = parser.parse_args()
-    if args.command == 'restore':
+    if args.command == 'ready':
+        if args.workspace is None:
+            raise ValueError('ready requires --workspace')
+        ready_workspace(args.workspace.resolve())
+    elif args.command == 'restore':
         restore_command(release_repository())
     elif args.command == 'pack':
         if args.root is None:

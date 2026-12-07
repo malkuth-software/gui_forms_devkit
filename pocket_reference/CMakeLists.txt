@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: MIT
-# Pocket Reference: GUI.Forms' API reference as a program. Its pages are
-# generated from GUI.Forms' reference docs (POCKET_REFERENCE_DOCS: a GUI.Forms
-# checkout, or an installed SDK that ships them under share/GUIForms), each
-# control page's figure is that control's stock specimen rendered through
-# the SDK, and the whole is coded into reference.pack with the coder in
-# pack_coder/ (copied from Pocket Library).
+# Pocket Reference: the book of GUI.Forms as a program. Its pages are
+# generated from GUI.Forms' docs (POCKET_REFERENCE_DOCS: a GUI.Forms checkout,
+# which gives the whole book, or an installed SDK, which ships only the API
+# reference under share/GUIForms), and from STXlib's pages when
+# POCKET_REFERENCE_STXLIB_DOCS names them; each control page's figure is that
+# control's stock specimen rendered through the SDK, and the whole is coded
+# into reference.pack with the coder in pack_coder/ (copied from Pocket
+# Library).
 cmake_minimum_required(VERSION 3.25)
 project(PocketReference VERSION 0.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
@@ -59,6 +61,8 @@ if(POCKET_REFERENCE_DOCS AND NOT IS_ABSOLUTE "${POCKET_REFERENCE_DOCS}")
 endif()
 set(POCKET_REFERENCE_COMMIT "" CACHE STRING
     "The GUI.Forms commit the program is built against, which the pages name (the docs checkout's HEAD by default)")
+set(POCKET_REFERENCE_STXLIB_DOCS "" CACHE PATH
+    "A folder of STXlib's pages (an STXlib checkout's docs/) the book takes as its STXlib part; empty for none")
 
 add_library(pocket_reference_coder STATIC pack_coder/lz_coder.cpp pack_coder/sha256.cpp)
 target_compile_features(pocket_reference_coder PUBLIC cxx_std_20)
@@ -70,6 +74,23 @@ target_link_libraries(pocket-reference-pack PRIVATE pocket_reference_coder)
 add_executable(pocket-reference-figures tools/figures_main.cpp)
 target_link_libraries(pocket-reference-figures PRIVATE GUIForms::Application)
 
+# The two build-time tools above, as the pack's rules run them: these
+# targets in a native build; in a cross build, which cannot run what it
+# compiles, a native build's (GUI.Forms' host-tool mechanism,
+# GUIFormsHostTools.cmake: GUI_FORMS_HOST_TOOLS_DIR names that build, and a
+# missing tool stops the configure). Their outputs do not depend on the
+# target: the figures are drawn headless in the windows-professional theme
+# whatever the platform, and the pack's words are little-endian
+# (tools/pack_main.cpp). The form compiler gui_forms_add_form runs (below)
+# resolves through the same mechanism.
+if(COMMAND gui_forms_add_host_tool)
+  gui_forms_add_host_tool(pocket-reference-figures pocket-reference-figures)
+  gui_forms_add_host_tool(pocket-reference-pack pocket-reference-pack)
+elseif(CMAKE_CROSSCOMPILING)
+  message(FATAL_ERROR "A cross build of Pocket Reference runs its build-time tools from a native build, "
+                      "which needs a GUI.Forms with GUIFormsHostTools.cmake (cmake/HostTools.cmake)")
+endif()
+
 # The interfaces the Mockups menu, --interface and --screenshots open
 # (src/interfaces/interface_catalogue.hpp): the exhibits, the chat-stress
 # mockup, the catalogue and its launcher. In the devkit the catalogue also
@@ -80,7 +101,8 @@ add_library(pocket_reference_interfaces STATIC
   src/exhibits/signal_model.cpp src/exhibits/signal_analyser.cpp
   src/exhibits/claim_rules.cpp src/exhibits/claim_form.cpp
   src/exhibits/node_dataflow.cpp src/exhibits/node_graph_exhibit.cpp
-  src/mockups/chat_stress.cpp
+  src/mockups/chat_stress.cpp src/mockups/frame_meter.cpp src/mockups/speed_stage.cpp src/mockups/market_board.cpp
+  src/mockups/card_stream.cpp src/mockups/tile_sweep.cpp
   src/interfaces/interface_catalogue.cpp src/interfaces/interface_launcher.cpp)
 target_compile_features(pocket_reference_interfaces PUBLIC cxx_std_20)
 target_include_directories(pocket_reference_interfaces PUBLIC src)
@@ -100,7 +122,7 @@ if(pocket_reference_has_devkit_views)
 endif()
 
 set(pocket_reference_sources src/main.cpp src/reference_document.cpp src/reference_page.cpp
-                             src/reference_browser.cpp)
+                             src/reference_browser.cpp src/reference_index.cpp src/reference_tools.cpp)
 if(APPLE)
   add_executable(pocket-reference MACOSX_BUNDLE ${pocket_reference_sources})
   set_target_properties(pocket-reference PROPERTIES
@@ -131,12 +153,33 @@ add_executable(pocket-reference-page-tests tests/reference_page_tests.cpp src/re
 target_include_directories(pocket-reference-page-tests PRIVATE src)
 target_link_libraries(pocket-reference-page-tests PRIVATE GUIForms::Application stxlib::algorithms
                                                           pocket_reference_coder)
+# The book's engine and its four agent tools, held to the golden replies
+# tools/reference_oracle.py writes over tests/fixtures/reference_fixture.txt
+# (regenerate them with `reference_oracle.py golden` when the oracle or the
+# fixture changes; tools/test_reference_oracle.py checks they are current).
+add_executable(pocket-reference-index-tests tests/reference_index_tests.cpp src/reference_document.cpp
+                                            src/reference_index.cpp src/reference_tools.cpp)
+target_include_directories(pocket-reference-index-tests PRIVATE src)
+target_compile_definitions(pocket-reference-index-tests PRIVATE
+                           POCKET_REFERENCE_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+target_link_libraries(pocket-reference-index-tests PRIVATE GUIForms::Application stxlib::algorithms
+                                                           pocket_reference_coder)
 # The round Back and Forward buttons drawn off screen in every state at 1x
 # and 2x through the program's theme: one continuous, concentric ring
 # inside the button.
 # It reads the theme header gui_forms_add_theme generates for the program
 # below (gui_forms_themes/pocket_reference_theme.hpp): one rule makes it,
 # so the suite waits for the program's target instead of adding another.
+# The devkit's layout audit (harness/layout_audit) over every page of the
+# fixture book: scrolling, hovering and resizing run no layout whose inputs
+# are unchanged.
+add_executable(pocket-reference-layout-audit-tests tests/layout_audit_tests.cpp src/reference_document.cpp
+                                                   src/reference_page.cpp)
+target_include_directories(pocket-reference-layout-audit-tests PRIVATE src)
+target_compile_definitions(pocket-reference-layout-audit-tests PRIVATE
+                           POCKET_REFERENCE_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+target_link_libraries(pocket-reference-layout-audit-tests PRIVATE GUIForms::Application stxlib::algorithms
+                                                                  pocket_reference_coder)
 add_executable(pocket-reference-nav-button-tests tests/nav_button_tests.cpp)
 target_link_libraries(pocket-reference-nav-button-tests PRIVATE GUIForms::Application)
 target_include_directories(pocket-reference-nav-button-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/gui_forms_themes")
@@ -150,7 +193,9 @@ gui_forms_use_library_allocator(pocket-reference-interface-tests)
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   enable_testing()
   add_test(NAME pocket_reference_page_tests COMMAND pocket-reference-page-tests)
+  add_test(NAME pocket_reference_index_tests COMMAND pocket-reference-index-tests)
   add_test(NAME pocket_reference_nav_button_tests COMMAND pocket-reference-nav-button-tests)
+  add_test(NAME pocket_reference_layout_audit_tests COMMAND pocket-reference-layout-audit-tests)
   add_test(NAME pocket_reference_interface_tests COMMAND pocket-reference-interface-tests)
 endif()
 
@@ -167,6 +212,8 @@ gui_forms_add_form(pocket-reference forms/contents_pane.form CLASS ContentsPane 
 gui_forms_add_form(pocket-reference forms/page_pane.form CLASS PagePane NAMESPACE pocket_reference DERIVED
                    TYPES "reference_page,pocket_reference::ReferencePage,scrollable_control,reference_page.hpp")
 target_include_directories(pocket-reference PRIVATE src)
+# The version the business card names.
+target_compile_definitions(pocket-reference PRIVATE POCKET_REFERENCE_VERSION="${PROJECT_VERSION}")
 gui_forms_add_theme(pocket-reference themes/pocket_reference FUNCTION pocket_reference_theme
                     NAMESPACE pocket_reference
                     FORMS forms/reference_window.form forms/contents_pane.form forms/page_pane.form)
@@ -202,22 +249,42 @@ if(POCKET_REFERENCE_DOCS)
   endif()
   file(GLOB pocket_reference_rst CONFIGURE_DEPENDS "${pocket_reference_api}/*.rst"
        "${pocket_reference_api}/generated/*.rst")
+  # The written books of a checkout (docs/*/**.md, and what they include),
+  # and STXlib's pages when given.
+  set(pocket_reference_book_sources "")
+  if(EXISTS "${POCKET_REFERENCE_DOCS}/docs/user")
+    file(GLOB_RECURSE pocket_reference_book_sources CONFIGURE_DEPENDS "${POCKET_REFERENCE_DOCS}/docs/user/*.md"
+         "${POCKET_REFERENCE_DOCS}/docs/dev/*.md" "${POCKET_REFERENCE_DOCS}/docs/building/*.md"
+         "${POCKET_REFERENCE_DOCS}/docs/release/*.md" "${POCKET_REFERENCE_DOCS}/docs/integrity/STXC.md")
+  endif()
+  if(POCKET_REFERENCE_STXLIB_DOCS)
+    list(APPEND pocket_reference_build_arguments --stxlib "${POCKET_REFERENCE_STXLIB_DOCS}")
+    file(GLOB_RECURSE pocket_reference_stxlib_pages CONFIGURE_DEPENDS "${POCKET_REFERENCE_STXLIB_DOCS}/*.md")
+    list(APPEND pocket_reference_book_sources ${pocket_reference_stxlib_pages})
+  endif()
   add_custom_command(OUTPUT "${pocket_reference_text}"
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tools/make_reference_text.py"
             --gui-forms "${POCKET_REFERENCE_DOCS}" ${pocket_reference_build_arguments} --out "${pocket_reference_text}"
-    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tools/make_reference_text.py" ${pocket_reference_rst}
-            "${pocket_reference_registry}"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tools/make_reference_text.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/make_book_text.py" "${CMAKE_CURRENT_SOURCE_DIR}/tools/reference_oracle.py"
+            ${pocket_reference_rst} ${pocket_reference_book_sources} "${pocket_reference_registry}"
     COMMENT "Pocket Reference: writing the page text"
     VERBATIM)
+  set(pocket_reference_figures_tool pocket-reference-figures)
+  set(pocket_reference_pack_tool pocket-reference-pack)
+  if(COMMAND gui_forms_host_tool_for)
+    gui_forms_host_tool_for(pocket_reference_figures_tool pocket-reference-figures)
+    gui_forms_host_tool_for(pocket_reference_pack_tool pocket-reference-pack)
+  endif()
   add_custom_command(OUTPUT "${pocket_reference_figures_list}"
-    COMMAND pocket-reference-figures "${pocket_reference_text}" "${pocket_reference_figures}"
-    DEPENDS pocket-reference-figures "${pocket_reference_text}"
+    COMMAND ${pocket_reference_figures_tool} "${pocket_reference_text}" "${pocket_reference_figures}"
+    DEPENDS ${pocket_reference_figures_tool} "${pocket_reference_text}"
     COMMENT "Pocket Reference: rendering the figures"
     VERBATIM)
   add_custom_command(OUTPUT "${pocket_reference_pack}"
-    COMMAND pocket-reference-pack "${pocket_reference_text}" "${pocket_reference_figures_list}"
+    COMMAND ${pocket_reference_pack_tool} "${pocket_reference_text}" "${pocket_reference_figures_list}"
             "${pocket_reference_pack}"
-    DEPENDS pocket-reference-pack "${pocket_reference_text}" "${pocket_reference_figures_list}"
+    DEPENDS ${pocket_reference_pack_tool} "${pocket_reference_text}" "${pocket_reference_figures_list}"
     COMMENT "Pocket Reference: coding the pack"
     VERBATIM)
   add_custom_target(pocket-reference-pack-file DEPENDS "${pocket_reference_pack}")
@@ -231,4 +298,11 @@ if(POCKET_REFERENCE_DOCS)
     COMMAND ${CMAKE_COMMAND} -E make_directory "${pocket_reference_pack_destination}"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${pocket_reference_pack}" "${pocket_reference_pack_destination}/reference.pack"
     VERBATIM)
+endif()
+
+# Built on its own, it records its build-time tools for a cross build's
+# GUI_FORMS_HOST_TOOLS_DIR (<build>/gui_forms_host_tools.cmake); inside the
+# devkit, the devkit's top level does.
+if(PROJECT_IS_TOP_LEVEL AND COMMAND gui_forms_write_host_tools)
+  gui_forms_write_host_tools()
 endif()
