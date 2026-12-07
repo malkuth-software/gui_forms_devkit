@@ -427,6 +427,17 @@ class Book(unittest.TestCase):
         self.assertIn(wanted, result.stderr)
         self.assertFalse(self.out.exists())
 
+    def test_glossary_term_role_spans_and_raw(self) -> None:
+        (self.root / "docs/user/painting.md").write_text(
+            PAINTING + "\n```{glossary}\nsettle\n  The step that decides each control once.\n```\n\n"
+            "The {term}`settle` runs first; <span class=\"proof-gate\">Gate</span> stays as text.\n\n"
+            "```{raw} html\n<div id=\"map\"></div>\n```\n")
+        lines = self.page(self.write(), "doc/guide/painting")
+        self.assertIn("dt\tsettle\t" + BOLD + "settle" + BOLD, lines)
+        self.assertIn("dd\tThe step that decides each control once.", lines)
+        self.assertIn("p\tThe settle runs first; Gate stays as text.", lines)
+        self.assertIn("note\tnote\tThis view is interactive and is shown on the documentation site.", lines)
+
     def test_an_unknown_directive_names_its_file_and_line(self) -> None:
         self.refused("painting.md", PAINTING + "\n```{mermaid}\ngraph\n```\n", "docs/user/painting.md:16")
 
