@@ -868,6 +868,10 @@ class Library:
 
     def __init__(self, docs: Path | None, stxlib: Path | None, substitutions: dict[str, str]) -> None:
         self.docs = docs
+        # The book's SVG figures with their text as outlines (svg_outline.py),
+        # by the file name they get beside the reference text, in book_figures/.
+        self.outliner = None
+        self.figures: dict[str, str] = {}
         self.links = Links()
         self.substitutions = substitutions
         self.books: dict[str, tuple[BookSpec, BookPage | None, list[BookPage]]] = {}
@@ -888,6 +892,21 @@ class Library:
             specs.append(self.folder_spec("dev", "Development", docs / "dev", exclude=docs / "dev/how-it-works"))
             specs.append(self.folder_spec("release", "Release notes", docs / "release"))
         self.parse(specs)
+
+    def figure_target(self, source: "Source", target: str) -> str:
+        """The image line's target for `target` named on `source`'s page: an SVG
+        figure of the docs becomes book_figures/<its docs path, dashed>.svg, its
+        text outlined so pocket-reference-figures can rasterize it; anything
+        else stays as written."""
+        if self.outliner is None or self.docs is None or not target.endswith(".svg") or "://" in target:
+            return target
+        path = (source.path.parent / target).resolve()
+        if not path.is_file() or not path.is_relative_to(self.docs):
+            return target
+        name = path.relative_to(self.docs).as_posix().replace("/", "-")
+        if name not in self.figures:
+            self.figures[name] = self.outliner.outline(path.read_text(encoding="utf-8"), source.display)
+        return "book_figures/" + name
 
     @staticmethod
     def folder_spec(key: str, label: str, folder: Path, exclude: Path | None = None) -> BookSpec:
@@ -1173,7 +1192,8 @@ class Library:
             if block.kind == "para":
                 lone = re.fullmatch(r"\s*!\[([^\]]*)\]\(([^)\s]+)[^)]*\)\s*", block.text)
                 if lone is not None:
-                    body.append(f"image\t{clean(lone.group(2))}\t{inline.convert(lone.group(1))}")
+                    target = self.figure_target(source, lone.group(2))
+                    body.append(f"image\t{clean(target)}\t{inline.convert(lone.group(1))}")
                     continue
                 body.append(f"p\t{inline.convert(block.text)}")
                 continue
@@ -1199,7 +1219,7 @@ class Library:
                     body.append(f"dd\t{inline.convert(definition)}")
                 continue
             if block.kind == "image":
-                body.append(f"image\t{clean(block.name)}\t{inline.convert(block.text)}")
+                body.append(f"image\t{clean(self.figure_target(source, block.name))}\t{inline.convert(block.text)}")
                 continue
             if block.kind == "fig":
                 body.append(f"fig\t{clean(block.name)}\t{clean(block.text)}")

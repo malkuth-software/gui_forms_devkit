@@ -139,6 +139,14 @@ class ReferencePage final : public gui_forms::ScrollableControl {
     [[nodiscard]] bool paints_scrolled_content() const noexcept override { return true; }
 
   private:
+    // The figure under `content` (content coordinates), or empty.
+    [[nodiscard]] std::string figure_at(gui_forms::Point content) const;
+    // Shows the figure `id` over the page at a size its labels read at
+    // (at least 1.25 times its own, and filling the view); moving the
+    // pointer pans it, a click or Escape closes it.
+    void open_figure(const std::string &id);
+    void close_figure();
+    void paint_zoom(gui_forms::Painter &painter) const;
     // A part of the anatomy, by its index in part_names.
     enum class Part : std::uint8_t {
         paper,
@@ -172,6 +180,9 @@ class ReferencePage final : public gui_forms::ScrollableControl {
         code_inline,
         // Every second body row of a table, so rows read across.
         table_cell_alt,
+        // A book figure's panel, and the figure on it (a click opens it full size).
+        figure_panel,
+        figure_image,
     };
     static constexpr std::size_t no_cell = static_cast<std::size_t>(-1);
     // A stretch of text on one line, in content coordinates. The page's
@@ -321,6 +332,16 @@ class ReferencePage final : public gui_forms::ScrollableControl {
     ReferencePageListener *listener_{};
     const Book *figure_book_{};
     std::shared_ptr<gui_forms::ImageList> figure_images_;
+    // The book figure shown full size over the page (open_figure), or empty:
+    // its id, its size in logical units, where the pointer is in the view as
+    // fractions of its width and height (the part of the figure shown), and
+    // where the press that may close it began.
+    std::string zoom_figure_;
+    gui_forms::Size zoom_size_{};
+    gui_forms::Point zoom_fraction_{0.5, 0.5};
+    gui_forms::Point zoom_press_{};
+    // Whether the pointer was last over a figure (its cursor is the hand).
+    bool figure_hovered_{};
     Page page_;
     std::vector<Piece> pieces_;
     // Text the layout adds to the page's own (a bullet, a note's label, an

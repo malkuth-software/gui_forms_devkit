@@ -35,13 +35,14 @@
   find-line: #9a6316;
 }
 
-/* The frame and the body behind the panes. */
+/* The frame and the body behind the panes: the desk, the greyest layer, as
+   on the documentation site (depth order: back is greyer than the sheet). */
 panel.frame::part(face), panel.pane::part(face), split-container::part(face) {
-  background: #f5f5f3;
+  background: #eceef1;
   border: none;
 }
 split-container::part(seam) {
-  background: #f5f5f3;
+  background: #eceef1;
 }
 
 /* The menu bar: flat stock. */
@@ -204,14 +205,18 @@ status-strip::part(face) {
 }
 
 /* The page: paper in a dark frame. */
+/* The page: GUI.Forms' own typeface, as on the documentation site; code is
+   Portsmouth Mono (ReferencePage::fonts). The paper is the reading sheet: a
+   real edge and a soft shadow on the desk. */
 reference-page {
-  font-family: Selawik, content;
-  font-size: 13px;
+  font-family: "Portsmouth Rapids", content;
+  font-size: 14px;
 }
 reference-page::part(paper) {
-  background: #ffffff;
-  border: 1px solid role(well-line);
-  border-radius: 0;
+  background: #fdfeff;
+  border: 1px solid #b7c4d5;
+  border-radius: 3px;
+  box-shadow: 0 2px 10px #1e3c6e1a;
 }
 reference-page::part(text), reference-page::part(code-text) {
   color: role(page-ink);
@@ -229,7 +234,7 @@ reference-page::part(code-inline) {
   color: role(code-accent);
 }
 reference-page::part(section-rule) {
-  background: #e3e3e1;
+  background: linear-gradient(to right, #1d6cc2, #1d6cc200 70%);
 }
 reference-page::part(code-span) {
   background: transparent;
@@ -297,6 +302,20 @@ reference-page::part(selection) {
 reference-page::part(preview) {
   background: #f7f7f5;
   border: 1px solid role(rule-line);
+  border-radius: 0;
+}
+/* A book figure: on a raised panel, white with a soft shadow, as on the
+   documentation site; the figure itself has no frame. Opened full size, the
+   panel fills the view. */
+reference-page::part(figure-panel) {
+  background: #ffffff;
+  border: 1px solid #c9d4e2;
+  border-radius: 3px;
+  box-shadow: 0 1px 4px #1e3c6e1f;
+}
+reference-page::part(figure-image) {
+  background: transparent;
+  border: none;
   border-radius: 0;
 }
 reference-page::part(caption), reference-page::part(purpose) {
