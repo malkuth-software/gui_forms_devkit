@@ -36,7 +36,7 @@ name_prefixes = []
 # Ubuntu 24.04.
 [linux_packages.devkit]
 packages = [
-    "cmake", "ninja-build", "ccache", "clang-23", "clang-tidy-23", "lld-23", "pkg-config",
+    "cmake", "ninja-build", "ccache", "pkg-config",
     "libx11-dev", "libxext-dev", "libxrandr-dev", "libxcursor-dev", "libxfixes-dev", "libxi-dev",
     "libatk1.0-dev", "libatk-bridge2.0-dev",
     "xvfb", "xauth", "xdotool", "patchelf", "dpkg-dev", "dbus", "at-spi2-core",

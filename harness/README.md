@@ -91,7 +91,10 @@ path-for-path copy.
   copied path for path (`lld-23.1.7-gf1`, checksums pending publication; no
   runtime pinned), `windows_toolchain.json` and `windows_llvm_native.json`
   at 23.1.7, and every 22 package, path and release in the kept tools,
-  tests and documents at 23.
+  tests and documents at 23. Linux takes template_harness's pinned release
+  archive: `linux_llvm.py`, `test_linux_llvm.py`, the `[linux_llvm.*]`
+  tables of `toolchain.lock` and `install_linux_ci_packages.sh` copied path
+  for path, and no LLVM package in the project files' package tables.
 
 ## What is kept
 
