@@ -303,6 +303,22 @@ jobs:
           else
             brew install lld@23
           fi
+      # The pinned LLVM (harness/linux_llvm.py), trimmed to what builds read, from
+      # actions/cache keyed on the archive's sha256 and the trim recipe: a job
+      # downloads the 1.2 GB archive only on a miss, and install reuses a hit
+      # only when its tree digest checks.
+      - name: Key the pinned LLVM cache
+        id: linux-llvm-key
+        if: steps.skip.outputs.skip != 'true'
+        run: |
+          echo "HARNESS_TOOLCHAIN_CACHE=$RUNNER_TEMP/linux-llvm" >> "$GITHUB_ENV"
+          python3 harness/harness/linux_llvm.py cache-key --cache "$RUNNER_TEMP/linux-llvm" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: linux-llvm
+        if: steps.skip.outputs.skip != 'true'
+        with:
+          path: ${{ steps.linux-llvm-key.outputs.path }}
+          key: ${{ steps.linux-llvm-key.outputs.key }}
       - name: Restore GUI.Forms' cache and runtime, and its build environment
         if: steps.skip.outputs.skip != 'true'
         run: |
@@ -318,6 +334,11 @@ jobs:
           python -B harness/harness/restore_local.py env --platform ${{ matrix.target.platform }}
           . .ci/local-build-env.sh
           python -B harness/harness/prepare_build.py --platform ${{ matrix.target.platform }}
+      - uses: actions/cache/save@v4
+        if: (steps.skip.outputs.skip != 'true') && steps.linux-llvm-key.outputs.key != '' && steps.linux-llvm.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        with:
+          path: ${{ steps.linux-llvm-key.outputs.path }}
+          key: ${{ steps.linux-llvm-key.outputs.key }}
       - name: Build GUI.Forms at R
         if: steps.skip.outputs.skip != 'true'
         run: |

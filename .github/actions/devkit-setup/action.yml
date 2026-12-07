@@ -104,6 +104,23 @@ runs:
       with:
         path: ${{ runner.temp }}/apt-archives
         key: devkit-debs-v1-${{ runner.arch }}-${{ hashFiles('harness/harness/install_linux_ci_packages.sh', 'harness/projects/gui_forms_devkit.toml') }}-${{ steps.linux-image.outputs.image }}
+    # The pinned LLVM (harness/linux_llvm.py), trimmed to what builds read, from
+    # actions/cache keyed on the archive's sha256 and the trim recipe: a job
+    # downloads the 1.2 GB archive only on a miss, and install reuses a hit
+    # only when its tree digest checks.
+    - name: Key the pinned LLVM cache
+      id: linux-llvm-key
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        echo "HARNESS_TOOLCHAIN_CACHE=$RUNNER_TEMP/linux-llvm" >> "$GITHUB_ENV"
+        python3 harness/harness/linux_llvm.py cache-key --cache "$RUNNER_TEMP/linux-llvm" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      id: linux-llvm
+      if: runner.os == 'Linux'
+      with:
+        path: ${{ steps.linux-llvm-key.outputs.path }}
+        key: ${{ steps.linux-llvm-key.outputs.key }}
     - name: Install Linux dependencies
       if: runner.os == 'Linux'
       shell: bash
@@ -112,6 +129,11 @@ runs:
         echo /usr/lib/llvm-23/bin >> "$GITHUB_PATH"
         directory="$(python harness/harness/linux_runtime_manifest.py --directory-name)"
         echo "GUI_FORMS_DEVKIT_LLVM_RUNTIME=$GITHUB_WORKSPACE/.build/toolchain/$directory" >> "$GITHUB_ENV"
+    - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      if: (runner.os == 'Linux') && steps.linux-llvm-key.outputs.key != '' && steps.linux-llvm.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+      with:
+        path: ${{ steps.linux-llvm-key.outputs.path }}
+        key: ${{ steps.linux-llvm-key.outputs.key }}
     - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       if: runner.os == 'Linux' && inputs.save-packages == 'true' && steps.linux-packages.outputs.cache-hit != 'true'
       with:
