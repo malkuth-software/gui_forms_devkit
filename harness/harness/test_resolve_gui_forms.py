@@ -97,9 +97,9 @@ class PinTests(unittest.TestCase):
             resolver.load_pin(path)
 
     def test_the_repository_file_names_the_revision_floor(self) -> None:
-        # gui_forms/types/string/string.hpp appeared at GUI.Forms 3b865142c, within 1.0.6.
+        # GUI.Forms' layer-order header paths first reached main at b44331f45 (step 13).
         loaded: resolver.Pin = resolver.load_pin(resolver.DEVKIT_FILE)
-        self.assertEqual(loaded.minimum_revision, '3b865142cc42172fbfd38daa4d10100b8ba103bc')
+        self.assertEqual(loaded.minimum_revision, 'b44331f45e84e0ce37cdffcdf7a163a49ccd2e05')
 
     def test_a_revision_floor_is_optional_and_must_be_a_full_commit(self) -> None:
         base: str = '[gui_forms]\nrepository = "a/b"\nmajor = 1\nminimum = "1.0.0"\n'

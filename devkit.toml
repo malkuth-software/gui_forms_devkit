@@ -18,9 +18,10 @@
 repository = "malkuth-software/gui_forms"
 major = 1
 minimum = "1.0.6"
-# gui_forms/types/string/string.hpp (the STXC batch, merged in GUI.Forms #498)
-# appeared within 1.0.6.
-minimum_revision = "3b865142cc42172fbfd38daa4d10100b8ba103bc"
+# GUI.Forms' layer-order header paths (gui_forms/engine/part_painting,
+# gui_forms/theme/authored_gradient, gui_forms/types/engine_types), which the
+# devkit includes since deccf9f, first reached main in step 13 (GUI.Forms #519).
+minimum_revision = "b44331f45e84e0ce37cdffcdf7a163a49ccd2e05"
 # "main": the newest build-<sha> pre-release carrying every platform's SDK and
 # cache; "stable": the newest v<major>.* release.
 channel = "main"
