@@ -13,14 +13,13 @@
 #include <cstdio>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
+#include <span>
 #include <utility>
 
 namespace pocket_reference::exhibits {
 namespace {
 
-// The frame clock asks for a tick every 8 ms (a 120 Hz display); the timer
-// is paint-gated, so it never runs ahead of the frames actually painted.
-constexpr gf::FrameInterval frame_interval = std::chrono::milliseconds(8);
 // A step never advances the model by more than this, so a stall shows as a
 // pause rather than a leap.
 constexpr double longest_step = 0.1;
@@ -50,89 +49,244 @@ std::string_view drop_last_code_point(std::string_view text) {
 
 } // namespace
 
+// -- the bar: the control that places the program's own surface ------------------------
+
+MeterBar::MeterBar(gf::StableId stable_id) : gf::Control(std::move(stable_id)) {}
+
+void MeterBar::on_detached_from_window() noexcept {
+    gf::Control::on_detached_from_window();
+    // A window lets its placement go with the control; the next window the
+    // bar joins places the surface again at the first frame drawn there.
+    placed_ = false;
+}
+
+// The surface takes the bar's size in device pixels here, in the layout
+// pass, when the size or the window's scale changed: never per frame. A
+// frame at the new size is drawn at once, so a paused meter shows its bar.
+void MeterBar::on_layout() {
+    gf::Control::on_layout();
+    const gf::BorrowedPointer<gf::Window> window = attached_window();
+    if (window == nullptr)
+        return;
+    const gf::SurfaceRoot &root = *window;
+    const gf::Rect bounds = client_rectangle();
+    const std::uint32_t width = static_cast<std::uint32_t>(std::max(1L, std::lround(bounds.width * root.scale())));
+    const std::uint32_t height = static_cast<std::uint32_t>(std::max(1L, std::lround(bounds.height * root.scale())));
+    if (surface_ && width == width_ && height == height_)
+        return;
+    bool made = false;
+    gf::LiveSurfaceDescription description{};
+    description.width = width;
+    description.height = height;
+    description.pixel_format = gf::native_live_surface_pixel_format();
+    // Every pixel the bar writes is opaque: the window copies the frame and
+    // paints nothing under it.
+    description.opaque = true;
+    if (surface_) {
+        // The window keeps showing the old frame, scaled, until one at the
+        // new size is published.
+        if (!(*surface_).reconfigure(description))
+            return;
+    } else {
+        surface_ = gf::LiveSurface::create(description);
+        if (!surface_)
+            return;
+        made = true;
+    }
+    width_ = width;
+    height_ = height;
+    static_cast<void>(draw(sweep_));
+    if (made && surface_made_)
+        surface_made_();
+}
+
+bool MeterBar::draw(double sweep) {
+    sweep_ = sweep;
+    const gf::BorrowedPointer<gf::Window> window = attached_window();
+    if (!surface_ || window == nullptr)
+        return false;
+    if (!placed_) {
+        // From now on the window puts each new frame of the surface over the
+        // bar itself; the bar's paint is recorded once more, to show it.
+        placed_ = (*window).queue_live_surface_presentation(shared_from_this(), surface_);
+        invalidate(gf::Dirty::paint);
+    }
+    // Refused, not blocked, when every free buffer is ahead of the screen.
+    gf::LiveSurfaceWriteLease lease = (*surface_).try_acquire_write();
+    if (!lease)
+        return false;
+    const std::uint32_t width = lease.width();
+    const std::uint32_t height = lease.height();
+    const std::uint64_t row_bytes = lease.row_bytes();
+    const std::span<std::byte> pixels = lease.pixels();
+    const double marker_span = std::max(1.0, std::round(static_cast<double>(width) * sweep_marker));
+    const std::uint32_t marker_width = static_cast<std::uint32_t>(std::min(marker_span, static_cast<double>(width)));
+    const double along = static_cast<double>(width - marker_width) * std::clamp(sweep, 0.0, 1.0);
+    const std::uint32_t marker_left = static_cast<std::uint32_t>(std::lround(along));
+    // The whole bar is written each frame (a few thousand pixels). A larger
+    // picture writes only what changed since the buffer's own frame
+    // (LiveSurfaceWriteLease::held_generation) and publishes that rectangle.
+    for (std::uint32_t y = 0U; y < height; ++y) {
+        std::byte *row = pixels.data() + static_cast<std::size_t>(row_bytes) * y;
+        for (std::uint32_t x = 0U; x < width; ++x) {
+            const bool on_marker = x >= marker_left && x < marker_left + marker_width;
+            const gf::Color colour = on_marker ? speed::marker : speed::track;
+            // Premultiplied BGRA; opaque, so the channels are the colour's.
+            std::byte *pixel = row + static_cast<std::size_t>(x) * 4U;
+            pixel[0] = static_cast<std::byte>(colour.blue);
+            pixel[1] = static_cast<std::byte>(colour.green);
+            pixel[2] = static_cast<std::byte>(colour.red);
+            pixel[3] = std::byte{0xFF};
+        }
+    }
+    static_cast<void>(lease.publish(gf::Rect{0.0, 0.0, static_cast<double>(width), static_cast<double>(height)}));
+    return true;
+}
+
+void MeterBar::on_paint(gf::Painter &painter, gf::Rect local_damage) {
+    static_cast<void>(local_damage);
+    const gf::Rect bounds = client_rectangle();
+    if (placed_) {
+        painter.draw_live_surface(surface_, bounds);
+        return;
+    }
+    // Before the window places the surface: the bar drawn the ordinary way.
+    painter.fill_rect(bounds, speed::track);
+    const double marker_width = bounds.width * sweep_marker;
+    painter.fill_rect(
+        gf::Rect{bounds.x + (bounds.width - marker_width) * sweep_, bounds.y, marker_width, bounds.height},
+        speed::marker);
+}
+
+// -- the meter: the producer, stepped by its surface's pacer -------------------------------
+
 FrameMeter::FrameMeter(gf::StableId stable_id, std::string title)
     : gf::Control(std::move(stable_id)), title_(std::move(title)), rate_text_("-- fps") {}
+
+void FrameMeter::initialize_control_tree() {
+    if (bar_)
+        return;
+    bar_ = gf::make_control<MeterBar>(gf::StableId(std::string(stable_id().value()) + ".bar"));
+    (*bar_).set_surface_made(SurfaceMade{std::static_pointer_cast<FrameMeter>(shared_from_this())});
+    add_child(bar_);
+}
 
 void FrameMeter::set_running(bool running) {
     if (running_ == running)
         return;
     running_ = running;
-    has_last_tick_ = false;
-    if (running_)
-        start_clock();
-    else
-        timer_.stop();
+    has_last_step_ = false;
+    has_window_start_ = false;
+    if (pacer_) {
+        if (running_)
+            (*pacer_).arm();
+        else
+            (*pacer_).idle();
+    }
     lay_out_readings();
     invalidate(gf::Dirty::paint);
 }
 
 void FrameMeter::on_attached_to_window() {
     gf::Control::on_attached_to_window();
-    if (running_)
-        start_clock();
+    connect_pacer();
 }
 
 void FrameMeter::on_detached_from_window() noexcept {
     gf::Control::on_detached_from_window();
-    timer_.stop();
-    has_last_tick_ = false;
+    // The connection ends with the pacer: no step posted to the old window
+    // runs.
+    pacer_.reset();
+    paced_surface_.reset();
+    has_last_step_ = false;
+    has_window_start_ = false;
 }
 
-void FrameMeter::start_clock() {
-    if (attached_window() == nullptr)
+void FrameMeter::connect_pacer() {
+    const gf::BorrowedPointer<gf::Window> window = attached_window();
+    if (window == nullptr || !bar_)
         return;
-    timer_.start(*this, frame_interval, Tick{std::static_pointer_cast<FrameMeter>(shared_from_this())});
-}
-
-gf::AnimationTickResult FrameMeter::Tick::operator()(gf::FrameTime now) const {
-    const std::shared_ptr<FrameMeter> live = meter.lock();
-    if (!live)
-        return gf::AnimationTickResult::unchanged;
-    return (*live).tick(now);
-}
-
-gf::AnimationTickResult FrameMeter::tick(gf::FrameTime now) {
-    double seconds = 0.0;
-    if (has_last_tick_)
-        seconds = std::chrono::duration<double>(now - last_tick_).count();
+    const std::shared_ptr<gf::LiveSurface> &surface = (*bar_).surface();
+    if (!surface || surface == paced_surface_)
+        return;
+    paced_surface_ = surface;
+    pacer_ = std::make_unique<gf::LiveSurfacePacer>(surface);
+    (*pacer_).connect_ready((*window).dispatcher(),
+                            Ready{std::static_pointer_cast<FrameMeter>(shared_from_this())});
+    // arm() posts the first step; paused, the pacer idles until set_running.
+    if (running_)
+        (*pacer_).arm();
     else
-        window_start_ = now;
-    last_tick_ = now;
-    has_last_tick_ = true;
-    seconds = std::clamp(seconds, 0.0, longest_step);
+        (*pacer_).idle();
+}
 
+void FrameMeter::SurfaceMade::operator()() const {
+    const std::shared_ptr<FrameMeter> live = meter.lock();
+    if (live)
+        (*live).connect_pacer();
+}
+
+void FrameMeter::Ready::operator()() const {
+    const std::shared_ptr<FrameMeter> live = meter.lock();
+    if (live)
+        (*live).step_frame();
+}
+
+std::uint64_t FrameMeter::shown_presents() const noexcept {
+    std::shared_ptr<gf::LiveSurface> surface = host_ ? (*host_).live_surface() : (*bar_).surface();
+    return surface ? (*surface).presentation_record().presents : 0U;
+}
+
+// One step, posted by the pacer: the window showed the bar's last frame (or
+// the meter was armed). The pacer decides whether a frame is due; while one
+// still waits for the window, the step does nothing and the next report
+// posts it again.
+void FrameMeter::step_frame() {
+    if (!running_ || !pacer_)
+        return;
+    const gf::LivePacingResult decision = (*pacer_).plan(gf::FrameClock::now());
+    if (decision.outcome != gf::LivePacingOutcome::frame && decision.outcome != gf::LivePacingOutcome::deadline)
+        return;
+    const gf::FrameTime now = decision.frame_time;
+    ++steps_;
+    if (!has_window_start_) {
+        window_start_ = now;
+        presents_seen_ = shown_presents();
+        has_window_start_ = true;
+    }
+    // Motion by display time: the time since the previous step's frame,
+    // refreshes the window did not show included, so the marker keeps its
+    // speed; capped, so a stall (or a rest in an occluded window) shows as a
+    // pause, not a leap.
+    const double seconds =
+        has_last_step_ ? std::clamp(std::chrono::duration<double>(now - last_step_).count(), 0.0, longest_step)
+                       : 0.0;
+    last_step_ = now;
+    has_last_step_ = true;
     sweep_ = std::fmod(sweep_ + seconds / sweep_period, 1.0);
     if (step_ != nullptr)
         (*step_).step(seconds);
+    // The producer's own drawing: the bar's next frame. Nothing is painted;
+    // the window copies the frame at its next refresh and reports it shown,
+    // which posts the next step.
+    static_cast<void>((*bar_).draw(sweep_));
 
-    // The rate is the paints counted over each whole second.
+    // The rate is the frames the window showed over each whole second.
     const double elapsed = std::chrono::duration<double>(now - window_start_).count();
-    if (elapsed >= 1.0) {
-        shown_rate_ = static_cast<std::uint32_t>(std::lround(static_cast<double>(frames_in_window_) / elapsed));
-        rate_text_ = std::to_string(shown_rate_) + " fps";
-        // With a sub-surface, the frames of it the window showed.
-        if (host_) {
-            const std::shared_ptr<gf::LiveSurface> surface = (*host_).live_surface();
-            const std::uint64_t presents = surface ? (*surface).presentation_record().presents : 0U;
-            const double shown = static_cast<double>(presents - presents_seen_) / elapsed;
-            presents_seen_ = presents;
-            shown_rate_ = static_cast<std::uint32_t>(std::lround(shown));
-            std::array<char, 64> text{};
-            std::snprintf(text.data(), text.size(), "%.0f fps", shown);
-            rate_text_ = text.data();
-        }
-        frames_in_window_ = 0U;
-        window_start_ = now;
-        read_frame_cost();
-        lay_out_readings();
-        // The readings changed: the whole strip.
-        invalidate(gf::Dirty::paint);
-    } else {
-        // Only the bar moves between readings.
-        const gf::Rect client = client_rectangle();
-        invalidate(gf::Rect{client.x, client.y + client.height - 16.0, client.width, 12.0});
-    }
-    return gf::AnimationTickResult::damaged;
+    if (elapsed < 1.0)
+        return;
+    const std::uint64_t presents = shown_presents();
+    const double shown = static_cast<double>(presents - presents_seen_) / elapsed;
+    presents_seen_ = presents;
+    window_start_ = now;
+    shown_rate_ = static_cast<std::uint32_t>(std::lround(shown));
+    std::array<char, 64> text{};
+    std::snprintf(text.data(), text.size(), "%.0f fps", shown);
+    rate_text_ = text.data();
+    read_frame_cost();
+    lay_out_readings();
+    // The readings changed: the strip is painted again, once a second.
+    invalidate(gf::Dirty::paint);
 }
 
 // The window's own count of what each frame cost it: the presents of the
@@ -188,6 +342,14 @@ FrameMeter::ReadingSpans FrameMeter::reading_spans() const noexcept {
     return spans;
 }
 
+// The bar along the strip's foot, a track the width of the strip.
+void FrameMeter::arrange(gf::Rect final_bounds) {
+    arrange_self(final_bounds);
+    if (bar_)
+        set_child_layout(bar_,
+                         gf::Rect{10.0, final_bounds.height - 14.0, std::max(0.0, final_bounds.width - 20.0), 8.0});
+}
+
 void FrameMeter::on_layout() {
     gf::Control::on_layout();
     lay_out_readings();
@@ -234,13 +396,11 @@ void FrameMeter::lay_out_readings() {
 
 void FrameMeter::on_paint(gf::Painter &painter, gf::Rect local_damage) {
     static_cast<void>(local_damage);
-    timer_.note_painted();
-    ++frames_in_window_;
     const gf::Rect bounds = client_rectangle();
     painter.fill_rect(bounds, speed::panel);
 
     // The readings where lay_out_readings placed them: nothing is measured
-    // here.
+    // here. The bar is a child (MeterBar), drawn by the producer.
     if (!readings_.title.empty())
         painter.draw_text_utf8(gf::Point{bounds.x + text_margin, bounds.y + 38.0}, readings_.title, title_font(),
                                speed::ink_strong);
@@ -250,13 +410,6 @@ void FrameMeter::on_paint(gf::Painter &painter, gf::Rect local_damage) {
         const std::string &cost = readings_.cost == CostForm::whole ? cost_text_ : cost_short_;
         painter.draw_text_utf8(gf::Point{readings_.cost_x, bounds.y + 34.0}, cost, cost_font(), speed::ink_soft);
     }
-
-    // The bar: a track the width of the strip, the marker moving along it.
-    const gf::Rect track{bounds.x + 10.0, bounds.y + bounds.height - 14.0, std::max(0.0, bounds.width - 20.0), 8.0};
-    painter.fill_rect(track, speed::track);
-    const double marker_width = track.width * sweep_marker;
-    const double marker_left = track.x + (track.width - marker_width) * sweep_;
-    painter.fill_rect(gf::Rect{marker_left, track.y, marker_width, track.height}, speed::marker);
 }
 
 } // namespace pocket_reference::exhibits

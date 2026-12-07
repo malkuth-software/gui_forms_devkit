@@ -31,9 +31,11 @@ should follow the behaviour of the reference application code, GUI.Forms'
   controls").
 - **Animation and live content:** GUI.Forms `docs/user/animation-and-live-content.md`
   ("Animation and live content") says when to use an `AnimationTimer`, a
-  `SubSurfaceHost` or a raw `LiveSurface`, and how. Worked examples: the
-  devkit's Pocket Reference speed mockups, `pocket_reference/src/mockups/`
-  (`speed_stage.hpp` is the smallest sub-surface pattern).
+  `SubSurfaceHost` or a `LiveSurface` paced by its `LiveSurfacePacer`, and
+  how. Worked examples: the devkit's Pocket Reference speed mockups,
+  `pocket_reference/src/mockups/` (`speed_stage.hpp` is the smallest
+  sub-surface pattern; `frame_meter.hpp` the smallest pacer pattern, for
+  pixels drawn on the window's thread).
 
 ## This app's notes
 
