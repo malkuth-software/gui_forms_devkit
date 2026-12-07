@@ -287,22 +287,10 @@ jobs:
         if: steps.skip.outputs.skip != 'true'
         with:
           platform: ${{ matrix.target.platform }}
-      # devkit-setup installs no lld@23: macOS links run the pinned, patched
-      # ld64.lld. A GUI.Forms revision from before that pin (its
-      # cmake/llvm.cmake does not run pinned_lld.py) still looks for
-      # ld64.lld in Homebrew's lld@23 keg, so it gets that keg here.
-      - name: Install lld@23 for a GUI.Forms revision before the pinned linker
-        if: steps.skip.outputs.skip != 'true' && runner.os == 'macOS'
-        shell: bash
-        env:
-          HOMEBREW_NO_INSTALL_CLEANUP: '1'
-          HOMEBREW_NO_AUTO_UPDATE: '1'
-        run: |
-          if grep -q 'pinned_lld.py' gui_forms/cmake/llvm.cmake; then
-            echo "GUI.Forms at this revision links macOS with the pinned ld64.lld"
-          else
-            brew install lld@23
-          fi
+      # devkit-setup installs no Homebrew LLVM: macOS links run the pinned,
+      # patched ld64.lld. A GUI.Forms revision from before that pin (its
+      # cmake/llvm.cmake does not run pinned_lld.py) finds ld64.lld beside
+      # clang in the pinned toolchain package (harness/pinned_toolchain.py).
       # The pinned LLVM (harness/linux_llvm.py), trimmed to what builds read, from
       # actions/cache keyed on the archive's sha256 and the trim recipe: a job
       # downloads the 1.2 GB archive only on a miss, and install reuses a hit
