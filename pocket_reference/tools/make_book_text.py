@@ -13,11 +13,12 @@ The sources are MyST markdown. What this importer understands:
                 thematic breaks, front matter
     directives  note, tip, warning, caution, important, attention, danger,
                 hint, seealso, admonition; toctree; include; image, figure,
-                gf-preview; list-table; code-block, code, sourcecode
+                gf-preview; list-table; glossary; raw (a line saying the view is on
+                the site); code-block, code, sourcecode
     inline      code spans, **bold**, *italic* and _italic_, links (to
                 another page of the book, an anchor, or outside it),
                 autolinks, backslash escapes, {{ substitutions }}, the roles
-                {src}, {doc} and {ref}
+                {src}, {doc}, {ref} and {term}, and <span> tags (their text kept)
 
 Anything else stops the import with an error naming the file and the line:
 nothing is dropped in silence. The book's inline code, bold, italic and links
@@ -364,6 +365,9 @@ class Inline:
             page_id, anchor, title = self.links.labels[target]
             made = page_id + (("#" + anchor) if anchor else "")
             return self.hold(LINK_ON + made + LINK_MID + clean(label or title) + LINK_OFF)
+        if name == "term":
+            # A glossary term: its words, as the reader sees them in the sentence.
+            return self.hold(clean(label or target))
         raise self.fail(f"the role {{{name}}} is not one the importer understands")
 
     def bracket_end(self, text: str, start: int) -> int:
@@ -390,6 +394,8 @@ class Inline:
         return -1
 
     def convert(self, text: str, in_link: bool = False) -> str:
+        # A <span class="..."> only colors a cell on the site; its text is the content.
+        text = re.sub(r"</?span\b[^>]*>", "", text)
         pieces: list[str] = []
         index = 0
         n = len(text)
@@ -814,6 +820,19 @@ def directive_blocks(info: str, rest: str, body: list[str], source: Source, star
             elif text and rows:
                 rows[-1][-1] += " " + text
         return [Raw("table", start, rows=rows, head=options.get("header-rows", "0") != "0")]
+    if name == "raw":
+        # Raw HTML is a view the site draws (the code map's widget); the page says where it is.
+        return [Raw("note", start, text="This view is interactive and is shown on the documentation site.",
+                    name="note")]
+    if name == "glossary":
+        # A term on its own line at the left, its definition indented under it.
+        entries: list[list[str]] = []
+        for line in content:
+            if line.strip() and not line[:1].isspace():
+                entries.append([line.strip(), ""])
+            elif line.strip() and entries:
+                entries[-1][1] = (entries[-1][1] + " " + line.strip()).strip()
+        return [Raw("glossary", start, rows=entries)]
     raise fail(f"the directive {{{name}}} is not one the importer understands")
 
 
@@ -1170,6 +1189,11 @@ class Library:
                 for number, row in enumerate(block.rows):
                     tag = "th" if (block.head and number == 0) else "tr"
                     body.append("\t".join([tag] + [inline.convert(cell) for cell in row]))
+                continue
+            if block.kind == "glossary":
+                for term, definition in block.rows:
+                    body.append(f"dt\t{text.anchor(heading_slug(clean(term)))}\t{BOLD}{inline.convert(term)}{BOLD}")
+                    body.append(f"dd\t{inline.convert(definition)}")
                 continue
             if block.kind == "image":
                 body.append(f"image\t{clean(block.name)}\t{inline.convert(block.text)}")
