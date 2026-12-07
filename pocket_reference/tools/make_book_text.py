@@ -39,6 +39,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+# A paragraph that is only an image: ![alt](target "title").
+LONE_IMAGE = re.compile(r"\s*!\[([^\]]*)\]\(([^)\s]+)[^)]*\)\s*")
 CODE_ON = "\x01"
 CODE_OFF = "\x02"
 LINK_ON = "\x03"
@@ -1159,7 +1161,8 @@ class Library:
 
     def first_words(self, page: BookPage, limit: int = 110) -> str:
         for block in page.blocks:
-            if block.kind == "para" and len(block.text) > 30:
+            # A paragraph that is only an image (a figure) has no words to give.
+            if block.kind == "para" and len(block.text) > 30 and LONE_IMAGE.fullmatch(block.text) is None:
                 where = page.source.where(block.line)
                 words = plain(Inline(self.links, self.substitutions, page.source.relative, page.id, where[0],
                                      where[1]).convert(block.text))
@@ -1190,7 +1193,7 @@ class Library:
                 text.sections.append(Section(level, anchor, "heading", plain(marked)))
                 continue
             if block.kind == "para":
-                lone = re.fullmatch(r"\s*!\[([^\]]*)\]\(([^)\s]+)[^)]*\)\s*", block.text)
+                lone = LONE_IMAGE.fullmatch(block.text)
                 if lone is not None:
                     target = self.figure_target(source, lone.group(2))
                     body.append(f"image\t{clean(target)}\t{inline.convert(lone.group(1))}")
