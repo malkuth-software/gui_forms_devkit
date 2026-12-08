@@ -83,6 +83,26 @@ path-for-path copy.
   `build_environment.py` (the devkit's copy keeps its own other changes).
   `cache_manifest.py` and `lockstep.py` are not in the devkit. The macOS CI
   jobs name Xcode 16.4 (`DEVELOPER_DIR`), whose SDK is 15.5.
+- Resynced from template_harness 4c5dfd15c (2026-12-07, no MSYS2; owner,
+  2026-12-06), so the devkit's compiler identity and Windows compiler are
+  those of GUI.Forms' build cache. Path for path:
+  `harness/windows_toolchain.py` and `windows_toolchain.json` (schema 2:
+  LLVM 22.1.8's, CMake's, Ninja's and ccache's official release archives per
+  host, sha256-pinned, extracted under `.toolchain/windows-<arch>-<digest>/`),
+  `compiler_identity.py`, `restore_local.py`, `windows_target.py`,
+  `toolchain.lock`, `harness/cmake/llvm22.cmake`, `llvm22-lld-name.cmake`,
+  `llvm22-macos-sdk.cmake`, `docs/patched-linker.md`, their tests and the
+  template's `test_project_names_{{app}}.py`; the new
+  `.github/actions/windows-tools` at the repository root. Removed:
+  `windows_llvm_native.json` and `windows_toolchain_release.json`. By hand
+  in the files that differ here: `publish_cache.py` publishes no toolchain
+  (`--no-toolchain` gone, with its callers), `build_environment.py` writes
+  Git Bash's PATH without cygpath (`posix_path`), and `projects/gui_forms.toml`
+  takes GUI.Forms' Linux packages (`clang-tidy-22`, `lld-22`,
+  `libclang-cpp22-dev`) and `[bootstrap.windows-arm64]`. The devkit's
+  Windows legs run on Git Bash (`shell: bash`) through `windows-tools`, on
+  GUI.Forms' own-runtime toolchain options (`toolkit_configure.py
+  toolchain`), and check every build with `own_runtime.py evidence`.
 
 ## What is kept
 
@@ -92,7 +112,7 @@ path-for-path copy.
 | `harness/new_local_app.py`, `templates/consumer/` | new: `new-app NAME [DIR]`, an outsider's app from `templates/app/` without its in-house parts: `devkit.toml` (major and floor), the consumer check profile, the reference control, the interaction tests and the build guard; git init and a first commit, never a push |
 | `harness/devkit_build.py` | new: resolve, fetch, runtime (the own runtime on Windows), build environment, configure with the build guard, build and test against the prebuilt SDK; an app's `build.py` runs it, and so does the devkit's bootstrap smoke build |
 | `harness/own_runtime_local.py` | new: the Windows own runtime on a developer machine, as CI's `windows-own-runtime` action makes it (restored from the runtime asset, else built), printing its settings and `CMAKE_TOOLCHAIN_FILE` |
-| `harness/restore_local.py` | restores the published toolchain, runtime and caches on a developer machine |
+| `harness/restore_local.py` | restores the pinned Windows tools, the runtime and the caches on a developer machine |
 | `harness/build_environment.py` | reproduces CI's build environment from the cache manifest, so restored caches hit |
 | `harness/lock.py`, `.github/actions/harness-checkout/` | reads and bumps an app's `harness.lock`; the CI checkout of the pinned harness |
 | `harness/project.py`, `projects/example_app.toml`, `projects/gui_forms.toml` | the project files bootstrap and restore read |
@@ -107,7 +127,7 @@ path-for-path copy.
 | `harness/build_guard.py`, `harness/cmake/DevkitBuildGuard.cmake` | new: stops a build that would not use the prebuilt SDK and restored cache ("likely misconfiguration preventing efficient incremental building"); a runtime to build is a warning only |
 | `harness/build_macos_runtimes.py`, `build_linux_runtimes.py` | the fallback when no published runtime asset verifies: `restore_local.py runtime` builds one from source |
 | `harness/devkit_cache.py` | new: the devkit's own compiler cache (pack, restore from the newest `gf-` pre-release) and the cache proof's computed expectation and verdicts (`.github/workflows/cache-proof.yml`) |
-| `harness/publish_cache.py`, `prune_cache_releases.py`, `projects/gui_forms_devkit.toml` | the devkit publishes its own cache and packages per lockstep run (`--tag gf-<GUI.Forms sha>`, `--no-toolchain`, `--asset`) and keeps the five newest (`--tag-prefix gf-`); a consumer's CI can publish its cache the same way |
+| `harness/publish_cache.py`, `prune_cache_releases.py`, `projects/gui_forms_devkit.toml` | the devkit publishes its own cache and packages per lockstep run (`--tag gf-<GUI.Forms sha>`, `--asset`) and keeps the five newest (`--tag-prefix gf-`); a consumer's CI can publish its cache the same way |
 | `harness/prepare_build.py` | new: runs a project's `[bootstrap.<platform>]` prepare commands in CI and puts their settings in the build environment, as `bootstrap.py` does on a machine (GUI.Forms on Windows: the own runtime, reused from the restored runtime asset or built) |
 | `harness/compiler_identity.py` | a consumer's own CI keys its caches on the compiler's identity, as ours does |
 | `harness/ci_cache.py` | a consumer's own CI saves and restores its ccache the same way |

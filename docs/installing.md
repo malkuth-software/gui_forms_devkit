@@ -33,9 +33,10 @@ Per platform:
   display. As on macOS, the first build builds the C++ runtime once.
 - **Windows (x64)**: Git for Windows, whose Git Bash runs the bootstrap
   (`bootstrap.ps1` finds `bash.exe` beside `git.exe`, else in the default
-  install directory). The build restores GUI.Forms' published LLVM (CLANG64)
-  toolchain and its own C++ runtime itself; restoring the toolchain needs
-  Python 3.14 (`harness/bootstrap.sh`, `harness/harness/windows_toolchain.py`).
+  install directory). The build restores the pinned Windows tools itself,
+  the official release archives of LLVM 22.1.8, CMake, Ninja and ccache
+  (`harness/harness/windows_toolchain.py`; no MSYS2), and GUI.Forms' own C++
+  runtime.
 
 You do not need a GUI.Forms checkout, and you should not have one on the
 build's path: the build guard stops a build that would compile GUI.Forms

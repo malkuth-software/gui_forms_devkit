@@ -2,17 +2,16 @@
 """Publish one tested platform without waiting for other matrix jobs.
 
     python3 harness/harness/publish_cache.py --platform P [--tag TAG] [--inputs FILE] [--asset FILE ...]
-            [--no-toolchain]
 
 --tag names the pre-release (default build-<sha>; the devkit's lockstep
 publishes into gf-<GUI.Forms sha>, made on the devkit commit); --inputs is
 the identity record (default .ci/inputs.json: platform and revision, which
 must be GITHUB_SHA); each --asset is one more archive published after the
-cache (the devkit's program and Pocket Reference packages); --no-toolchain
-leaves the Windows toolchain out (the devkit builds with the one GUI.Forms
-publishes and republishes none).
+cache (the devkit's program and Pocket Reference packages). No Windows
+toolchain is published: the Windows tools are the official release archives
+harness/windows_toolchain.json pins.
 
-Into the build-<sha> pre-release: the Windows toolchain, the runtime archive
+Into the build-<sha> pre-release: the runtime archive
 (ci.runtime_asset_prefix), the compiler cache and the installed SDK
 (ci.sdk_asset_prefix), the optional ones when the job made them.
 """
@@ -27,7 +26,6 @@ from typing import Any
 
 from ci_reuse import api, file_digest
 import project
-import windows_toolchain
 
 
 def ensure_release(repository: str, revision: str, tag: str = '') -> str:
@@ -76,16 +74,11 @@ def main() -> None:
     parser.add_argument('--tag', default='')
     parser.add_argument('--inputs', type=Path, default=Path('.ci/inputs.json'))
     parser.add_argument('--asset', type=Path, action='append', default=[])
-    parser.add_argument('--no-toolchain', action='store_true')
     args: argparse.Namespace = parser.parse_args()
     identity: dict[str, Any] = json.loads(args.inputs.read_text())
     if identity['platform'] != args.platform or identity['revision'] != os.environ['GITHUB_SHA']:
         raise ValueError('Publication identity mismatch')
     archives: list[Path] = []
-    if args.platform == windows_toolchain.PLATFORM and not args.no_toolchain:
-        # Publish the toolchain first: a consumer never sees a Windows cache
-        # without the exact compiler tree that filled it.
-        archives.extend(windows_toolchain.publication_files(Path('.')))
     product: project.Project = project.current()
     # The runtime the cache's objects were compiled against comes before the cache, and the
     # installed SDK after it; each only when the product names it and this job made it

@@ -65,7 +65,8 @@ python3 build.py --jobs 4
 3. sets up the toolchain and runtime: on macOS and Linux the static runtime
    under `.build/toolchain/` (verified when restored, else built, several
    minutes, once) with `harness/harness/cmake/llvm22.cmake`; on Windows the
-   published CLANG64 toolchain and GUI.Forms' own runtime;
+   pinned official LLVM, CMake, Ninja and ccache archives and GUI.Forms' own
+   runtime;
 4. writes the build environment to `.ci/local-build-env.sh` and `.ps1`;
 5. configures with CMake and Ninja into `.build/native-<platform>`, with the
    build guard on;

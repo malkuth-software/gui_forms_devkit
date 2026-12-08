@@ -20,8 +20,8 @@ project file is --project, else DIR/harness.toml. In order:
    until asked to move);
 2. fetch: the resolved SDK at DIR/.sdk/gui-forms-sdk (the fixed path the
    build guard checks), and the build's runtime asset when it has one;
-3. the toolchain and the C++ runtime: on Windows the published CLANG64
-   toolchain (restore_local.py toolchain) and the own runtime
+3. the toolchain and the C++ runtime: on Windows the pinned official LLVM,
+   CMake, Ninja and ccache archives (restore_local.py toolchain) and the own runtime
    (own_runtime_local.py: restored from the runtime asset, else built),
    whose toolchain file the configure uses; on macOS and Linux the runtime
    under .build/toolchain/ (restore_local.py runtime: verified when

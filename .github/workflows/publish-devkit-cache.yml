@@ -92,7 +92,7 @@ jobs:
             [ -f "$file" ] && assets="$assets --asset $file"
           done
           python -B harness/harness/publish_cache.py --platform ${{ matrix.platform }} \
-            --tag "gf-${{ inputs.revision }}" --inputs .ci/inputs.json --no-toolchain $assets
+            --tag "gf-${{ inputs.revision }}" --inputs .ci/inputs.json $assets
 
   prune:
     needs: publish

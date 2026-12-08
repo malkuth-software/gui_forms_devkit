@@ -165,7 +165,7 @@ python3 -B harness/harness/restore_local.py toolchain|cache|runtime|env --platfo
 
 | Command | What |
 |---|---|
-| `toolchain` | Windows: the published CLANG64 toolchain under `.toolchain/`; Linux: prints the package installation (needs sudo; not run); macOS: verifies the runtime or prints how to build it |
+| `toolchain` | Windows: the pinned official LLVM, CMake, Ninja and ccache archives under `.toolchain/windows-<arch>-<digest>/` (`windows_toolchain.json`); Linux: prints the package installation (needs sudo; not run); macOS: verifies the runtime or prints how to build it |
 | `cache` | the newest compiler cache published for the project; `--revision SHA` takes that commit's |
 | `runtime` | macOS and Linux: verifies a restored C++ runtime under `.build/toolchain/`, else builds one with clang 22.1 |
 | `env` | writes the build environment to `.ci/local-build-env.json`, `.sh` and `.ps1`; each `--set NAME=VALUE` adds one variable |
@@ -236,8 +236,9 @@ python3 -B programs/tools/package_programs.py --build-dir DIR --version X.Y.Z --
 
 Packages each enabled program in `programs/packaging/programs.json`.
 `--runtime` is the macOS LLVM runtime prefix (default
-`$GUI_FORMS_LLVM_RUNTIME`), `--runtime-dir` the Windows CLANG64 `bin`
-directory, `--sdk` the SDK whose notices ship (default `.sdk/gui-forms-sdk`),
+`$GUI_FORMS_LLVM_RUNTIME`), `--runtime-dir` (Windows, optional) a toolchain
+`bin` directory whose prefix supplies `$MSYS_PREFIX` notices (none are listed
+with the own runtime), `--sdk` the SDK whose notices ship (default `.sdk/gui-forms-sdk`),
 `--no-installer` writes archives only.
 
 ### smoke_package.py
@@ -282,7 +283,7 @@ way.
 | `devkit_cache.py restore --workspace W --platform P [--repository R] [--tag TAG \| --revision SHA]` | same | restores the devkit cache of a `gf-` release |
 | `devkit_cache.py expect --workspace W --row ROW` | same | the cache proof's computed expected hits |
 | `devkit_cache.py prove --workspace W --platform P --row ROW --stats FILE [--gui-forms LABEL]` | same | the cache proof's verdict for a row |
-| `publish_cache.py --platform P [--tag TAG] [--inputs FILE] [--asset FILE ...] [--no-toolchain]` | `harness/harness/publish_cache.py` | publishes one platform's cache and assets into a pre-release |
+| `publish_cache.py --platform P [--tag TAG] [--inputs FILE] [--asset FILE ...]` | `harness/harness/publish_cache.py` | publishes one platform's cache and assets into a pre-release |
 | `prune_cache_releases.py [--repo R] [--keep N] [--pinned FILE] [--tag-prefix P] [--apply]` | `harness/harness/prune_cache_releases.py` | lists, and with `--apply` deletes, cache pre-releases nothing pins |
 
 ## Program command line
@@ -373,7 +374,7 @@ an app too)
 | `.ci/local-build-env.sh`, `.ps1`, `.json` | `restore_local.py env` | the build environment |
 | `.build/native-<platform>/` | `devkit_build.py` | the build directory |
 | `.build/toolchain/` | `restore_local.py runtime` | the macOS and Linux C++ runtime |
-| `.toolchain/` | `restore_local.py toolchain` | the Windows CLANG64 toolchain |
+| `.toolchain/` | `restore_local.py toolchain`, `.github/actions/windows-tools` | the pinned Windows tools (LLVM, CMake, Ninja, ccache) |
 | `.ccache/` | the build, `restore_local.py cache`, `devkit_cache.py restore` | the compiler cache (unused with a shared cache directory) |
 | `.devkit/` | `new-app`, `build.py` | the app's pinned devkit checkout |
 

@@ -982,9 +982,11 @@ class Packager:
         reason refused_dependency gives where it has one. Nothing is copied
         beside the executable; `bundle` is where it was staged.
         """
-        objdump = self.tool("objdump") or self.tool("llvm-objdump")
+        # The pinned LLVM's tools first: Git Bash's PATH may also hold the
+        # runner's MinGW binutils, which are not the toolchain's.
+        objdump = self.tool("llvm-objdump") or self.tool("objdump")
         if objdump is None:
-            raise RuntimeError("objdump (or llvm-objdump) is needed to check a Windows package's imports")
+            raise RuntimeError("llvm-objdump (or objdump) is needed to check a Windows package's imports")
         imports = self.run([objdump, "-p", str(executable)])
         names = re.findall(r"DLL Name:\s*(\S+)", imports)
         self.log(f"  imports of {executable.name} in {bundle.name}: {len(names)} system DLLs")
@@ -1064,7 +1066,7 @@ class Packager:
         executable = bundle / entry.executable
         shutil.copy2(plan.built, executable)
         self.windows_closure(bundle, executable)
-        strip = self.tool("strip") or self.tool("llvm-strip")
+        strip = self.tool("llvm-strip") or self.tool("strip")
         if strip:
             for binary in bundle.iterdir():
                 if binary.suffix.lower() in (".exe", ".dll"):
@@ -1273,7 +1275,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--runtime", type=Path, default=None,
                         help="macOS: LLVM 22 runtime prefix whose lib/ supplies libc++ (default $GUI_FORMS_LLVM_RUNTIME)")
     parser.add_argument("--runtime-dir", type=Path, default=None,
-                        help="Windows: the CLANG64 bin directory (for example /clang64/bin); its prefix supplies the "
+                        help="Windows, optional: a toolchain bin directory; its prefix supplies the "
                              "licences of the statically linked runtimes ($MSYS_PREFIX in packaging/licenses.json). "
                              "No DLL is copied from it.")
     parser.add_argument("--stx-source", type=Path, default=None,

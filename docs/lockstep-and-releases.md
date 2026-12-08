@@ -64,7 +64,7 @@ the commit. `.github/workflows/lockstep.yml` then:
 4. **cache-proof**: `cache-proof.yml` (below);
 5. **publish**: on success, publishes each platform's devkit compiler cache
    and packages into the pre-release `gf-<GUI.Forms sha>`, made on the
-   devkit commit (`publish_cache.py --tag gf-<sha> --no-toolchain --asset ...`),
+   devkit commit (`publish_cache.py --tag gf-<sha> --asset ...`),
    through `publish-devkit-cache.yml`;
 6. **prune**: keeps the five newest `gf-` pre-releases and any pinned
    (`prune_cache_releases.py --tag-prefix gf- --apply`), in the same

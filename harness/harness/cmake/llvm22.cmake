@@ -12,7 +12,7 @@ set(CMAKE_OBJCXX_COMPILER "${_harness_clangxx}" CACHE FILEPATH "LLVM Objective-C
 
 # The linker is LLVM's lld from the compiler's own release (owner,
 # 2026-11-29: one pinned system, lld on every platform): ld64.lld on macOS,
-# ld.lld on Linux and for MSYS2 CLANG64's *-windows-gnu, lld-link for
+# ld.lld on Linux and for MinGW-w64's *-windows-gnu, lld-link for
 # *-windows-msvc, as GUI.Forms' cmake/llvm22.cmake does. It is named by
 # path, never looked up on PATH: -fuse-ld=lld tells the driver the linker is
 # lld (on macOS the driver then passes -platform_version with the deployment
@@ -30,7 +30,7 @@ set(CMAKE_OBJCXX_COMPILER "${_harness_clangxx}" CACHE FILEPATH "LLVM Objective-C
 # refuses a configure whose links would run any other linker.
 # harness/compiler_identity.py looks in the same places.
 # The program's name follows the target (llvm22-lld-name.cmake): lld-link
-# for *-windows-msvc, ld.lld for *-windows-gnu (MSYS2 CLANG64) and Linux,
+# for *-windows-msvc, ld.lld for *-windows-gnu (MinGW-w64) and Linux,
 # ld64.lld on macOS. The triple is the toolchain's CMAKE_<LANG>_COMPILER_TARGET,
 # else, when Windows is the host or the target, what clang links for by
 # default (-print-target-triple, which compiles nothing).
@@ -110,7 +110,9 @@ if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
     endif()
     include("${CMAKE_CURRENT_LIST_DIR}/llvm22-macos-sdk.cmake")
     harness_macos_sdk(_harness_sdk "${_harness_sdk_override}" ${_harness_sdk_folders})
-    set(CMAKE_OSX_SYSROOT "${_harness_sdk}" CACHE PATH "macOS SDK (harness/cmake/llvm22.cmake: macOS 15 unless HARNESS_MACOS_SDK)" FORCE)
+    # In a build tree configured against another SDK, the cached library and
+    # framework paths of that SDK are dropped and looked up again.
+    harness_macos_sdk_pin("${_harness_sdk}" "macOS SDK (harness/cmake/llvm22.cmake: macOS 15 unless HARNESS_MACOS_SDK)")
     list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES HARNESS_MACOS_SDK)
     set(CMAKE_OSX_ARCHITECTURES arm64 CACHE STRING "Supported Apple architecture")
     set(CMAKE_OSX_DEPLOYMENT_TARGET 14.0 CACHE STRING "Minimum supported macOS")
