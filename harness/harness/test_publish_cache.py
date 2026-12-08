@@ -1,5 +1,6 @@
 """Concurrent platforms may create one release, but cannot replace its bytes."""
 from __future__ import annotations
+import contextlib
 from pathlib import Path
 import subprocess
 import tempfile
@@ -85,8 +86,47 @@ class PublicationTests(unittest.TestCase):
             self.publish(fixture)
 
 
+class ReleaseTagRuleTests(unittest.TestCase):
+    """The class: a release tag names a commit. It is accepted only when it names the tested source
+    commit (build-<revision>) or, under the project's declared convention, the full commit the
+    build recorded; every other name is refused, whatever its shape."""
+    TESTED: str = 'c' * 40
+    RECORDED: str = 'a' * 40
+
+    def test_no_tag_is_the_tested_commits_build_release(self) -> None:
+        self.assertEqual(publish_cache.release_tag(self.TESTED, '', None, None), 'build-' + self.TESTED)
+        self.assertEqual(publish_cache.release_tag(self.TESTED, '', 'gf-', self.RECORDED), 'build-' + self.TESTED)
+
+    def test_a_tag_naming_the_tested_or_the_declared_commit_is_accepted(self) -> None:
+        self.assertEqual(publish_cache.release_tag(self.TESTED, 'build-' + self.TESTED, None, None),
+                         'build-' + self.TESTED)
+        self.assertEqual(publish_cache.release_tag(self.TESTED, 'gf-' + self.RECORDED, 'gf-', self.RECORDED),
+                         'gf-' + self.RECORDED)
+
+    def test_every_other_tag_is_refused(self) -> None:
+        refused: list[tuple[str, str | None, str | None]] = [
+            ('gf-' + self.RECORDED, None, None),                  # no declared convention
+            ('gf-' + self.RECORDED, 'gf-', None),                 # the build recorded no commit
+            ('gf-' + 'b' * 40, 'gf-', self.RECORDED),             # another commit
+            ('gf-' + self.TESTED, 'gf-', self.RECORDED),          # the tested commit under the declared prefix
+            ('gf-' + self.RECORDED[:12], 'gf-', self.RECORDED),   # an abbreviation
+            ('gf-' + self.RECORDED.upper(), 'gf-', self.RECORDED),
+            ('gf-' + self.RECORDED + 'x', 'gf-', self.RECORDED),
+            ('build-' + self.RECORDED, 'gf-', self.RECORDED),     # build- of a commit not tested here
+            ('gx-' + self.RECORDED, 'gf-', self.RECORDED),        # another prefix
+            ('gf-' + self.RECORDED[:12], 'gf-', self.RECORDED[:12]),  # an abbreviated record
+        ]
+        tag: str
+        prefix: str | None
+        recorded: str | None
+        for tag, prefix, recorded in refused:
+            with self.subTest(tag=tag, prefix=prefix, recorded=recorded):
+                with self.assertRaises(ValueError):
+                    publish_cache.release_tag(self.TESTED, tag, prefix, recorded)
+
+
 class MainTests(unittest.TestCase):
-    def test_the_devkit_publishes_cache_and_packages_into_its_tag_without_a_toolchain(self) -> None:
+    def run_main(self, tag: str, resolved: str | None) -> list[tuple[str, str, str]]:
         import json
         import os
         import project
@@ -94,19 +134,33 @@ class MainTests(unittest.TestCase):
                                                / 'gui_forms_devkit.toml')
         published: list[tuple[str, str, str]] = []
         with tempfile.TemporaryDirectory() as directory:
-            inputs: Path = Path(directory) / 'inputs.json'
+            workspace: Path = Path(directory)
+            (workspace / '.ci').mkdir()
+            inputs: Path = workspace / '.ci' / 'inputs.json'
             inputs.write_text(json.dumps({'platform': 'windows-x64', 'revision': 'c' * 40}))
-            arguments: list[str] = ['publish_cache.py', '--platform', 'windows-x64', '--tag', 'gf-' + 'a' * 40,
+            if resolved is not None:
+                (workspace / '.ci' / 'gui_forms-resolved.json').write_text(json.dumps({'revision': resolved}))
+            arguments: list[str] = ['publish_cache.py', '--platform', 'windows-x64', '--tag', tag,
                                     '--inputs', str(inputs), '--asset', 'dist/a.zip']
-            with patch("sys.argv", arguments), \
+            with contextlib.chdir(workspace), patch("sys.argv", arguments), \
                  patch.dict(os.environ, {'GITHUB_SHA': 'c' * 40, 'GITHUB_REPOSITORY': 'owner/devkit'}), \
                  patch.object(publish_cache.project, 'current', return_value=devkit), \
                  patch.object(publish_cache, 'publish',
                               side_effect=lambda repository, revision, archive, tag: published.append(
                                   (archive.as_posix(), revision, tag))):
                 publish_cache.main()
+        return published
+
+    def test_the_devkit_publishes_cache_and_packages_into_its_tag_without_a_toolchain(self) -> None:
+        published: list[tuple[str, str, str]] = self.run_main('gf-' + 'a' * 40, 'a' * 40)
         self.assertEqual(published, [('gui-forms-devkit-cache-windows-x64.tar.gz', 'c' * 40, 'gf-' + 'a' * 40),
                                      ('dist/a.zip', 'c' * 40, 'gf-' + 'a' * 40)])
+
+    def test_the_devkit_refuses_a_gf_tag_its_build_did_not_record(self) -> None:
+        with self.assertRaisesRegex(ValueError, 'does not name the recorded commit'):
+            self.run_main('gf-' + 'b' * 40, 'a' * 40)
+        with self.assertRaisesRegex(ValueError, 'recorded no full commit'):
+            self.run_main('gf-' + 'a' * 40, None)
 
 
 if __name__ == '__main__':

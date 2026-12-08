@@ -65,7 +65,11 @@ the commit. `.github/workflows/lockstep.yml` then:
 5. **publish**: on success, publishes each platform's devkit compiler cache
    and packages into the pre-release `gf-<GUI.Forms sha>`, made on the
    devkit commit (`publish_cache.py --tag gf-<sha> --asset ...`),
-   through `publish-devkit-cache.yml`;
+   through `publish-devkit-cache.yml`. The tag must name the GUI.Forms
+   commit the build recorded (`ci.release_tag_prefix` and
+   `ci.release_tag_record` in `harness/projects/gui_forms_devkit.toml`) and
+   point at the tested devkit commit. A `gf-` release of the same GUI.Forms
+   commit made on an older devkit commit, or a checkpoint's, is replaced;
 6. **prune**: keeps the five newest `gf-` pre-releases and any pinned
    (`prune_cache_releases.py --tag-prefix gf- --apply`), in the same
    workflow;

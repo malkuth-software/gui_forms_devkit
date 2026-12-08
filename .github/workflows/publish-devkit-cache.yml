@@ -11,8 +11,12 @@
 # cache", and a checkpoint never replaces a gf- release that exists (the
 # lockstep's, or an earlier run's: publish_cache.py refuses changed bytes).
 # The lockstep replaces a checkpoint's release of the same GUI.Forms commit
-# (a checkpoint that reached main unchanged), since publish_cache.py refuses
-# a release tag made on another devkit commit.
+# (a checkpoint that reached main unchanged), and an earlier lockstep's
+# release of it made on an older devkit commit (devkit main moved on, the
+# GUI.Forms pin did not), since publish_cache.py refuses a release tag made
+# on another devkit commit. A release made on this commit is kept (a rerun:
+# equal bytes are accepted); one made on a commit that is not an ancestor of
+# this one is refused, never replaced.
 name: publish devkit cache
 on:
   workflow_call:
@@ -51,11 +55,23 @@ jobs:
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
               --title "Checkpoint cache ${GITHUB_SHA:0:7}" \
               --notes "The devkit's compiler cache and packages built against the GUI.Forms checkpoint commit ${{ inputs.revision }}. The lockstep replaces this release if that commit reaches main."
-          else
+          elif [ -n "$title" ]; then
+            made_on="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)"
             case "$title" in
               "Checkpoint cache "*)
                 echo "replacing the checkpoint release $TAG" >> "$GITHUB_STEP_SUMMARY"
                 gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes;;
+              *)
+                if [ "$made_on" != "$GITHUB_SHA" ]; then
+                  # ahead: the release's commit is an ancestor of this one.
+                  status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$made_on...$GITHUB_SHA" --jq .status)"
+                  if [ "$status" != "ahead" ]; then
+                    echo "::error::$TAG ($title) was made on $made_on, which is not an ancestor of $GITHUB_SHA ($status); not replaced"
+                    exit 1
+                  fi
+                  echo "replacing $TAG ($title), made on the older devkit commit $made_on" >> "$GITHUB_STEP_SUMMARY"
+                  gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes
+                fi;;
             esac
           fi
           echo "publish=true" >> "$GITHUB_OUTPUT"

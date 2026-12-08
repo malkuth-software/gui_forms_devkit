@@ -322,17 +322,26 @@ jobs:
           python -B harness/harness/restore_local.py env --platform ${{ matrix.target.platform }}
           . .ci/local-build-env.sh
           python -B harness/harness/prepare_build.py --platform ${{ matrix.target.platform }}
+      # The row measures the compiler cache, so it builds, installs and runs
+      # the installed reference examples, and leaves GUI.Forms' source gates
+      # (CERT tidy, analyser, STXC passes) to GUI.Forms' own CI, which ran
+      # them at R before R was published. ci_build.py runs those gates on the
+      # plain linux-x64 tree in any GitHub run, over every unit outside a pull
+      # request: about 90 minutes per linux-x64 row, while the compile hit
+      # 1425 of 1429. A GUI.Forms revision without --defer-gates builds as before.
       - name: Build GUI.Forms at R
         if: steps.skip.outputs.skip != 'true'
         run: |
           . .ci/local-build-env.sh
           ccache --zero-stats
+          gates=""
+          if grep -q -- "--defer-gates" gui_forms/tools/ci_build.py; then gates="--defer-gates"; fi
           # The installed reference examples' tests include an MCP launch
           # that opens a window; Linux gives them a virtual display.
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run -a python gui_forms/tools/ci_build.py --install-only
+            xvfb-run -a python gui_forms/tools/ci_build.py --install-only $gates
           else
-            python gui_forms/tools/ci_build.py --install-only
+            python gui_forms/tools/ci_build.py --install-only $gates
           fi
           mkdir -p .ci
           ccache --print-stats > .ci/ccache-stats-gui-forms-${{ matrix.cache }}.txt

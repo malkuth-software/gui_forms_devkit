@@ -22,6 +22,11 @@ cache_asset_prefix = "gui-forms-devkit-cache-"
 native_workflow = ".github/workflows/lockstep.yml"
 native_job = "lockstep"
 pinned_cache_revisions = "harness/projects/gui_forms_devkit_pinned.json"
+# publish_cache.py --tag gf-<sha> is accepted only when <sha> is the GUI.Forms
+# commit the build recorded (resolve_gui_forms.py's record), and the release
+# must still be made on the tested devkit commit.
+release_tag_prefix = "gf-"
+release_tag_record = ".ci/gui_forms-resolved.json"
 
 [toolchain]
 # The Windows CLANG64 toolchain GUI.Forms publishes and built the SDK with.
