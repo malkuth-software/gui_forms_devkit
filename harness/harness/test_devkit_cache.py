@@ -258,6 +258,39 @@ class RestoreTests(unittest.TestCase):
         self.assertFalse(cache.restore(self.target, 'linux-x64', 'owner/devkit', '', lambda _: [],
                                        lambda *_: self.archive))
 
+    def test_a_cache_of_another_compiler_is_skipped(self) -> None:
+        # The newest cache was built by another compiler: restore takes the older one built by this
+        # build's compiler, and with none such the build runs cold (the class: a cache the build
+        # guard would refuse is never restored).
+        ours: Path = self.workspace.root / 'ours.tar.gz'
+        shutil.copy2(self.archive, ours)
+        self.workspace.compiler.write_bytes(b'another compiler')
+        theirs: Path = self.workspace.pack()
+        self.workspace.compiler.write_bytes(b'compiler')
+        archives: dict[str, Path] = {'gf-' + '1' * 40: ours, 'gf-' + '2' * 40: theirs}
+        releases: list[dict[str, Any]] = []
+        for tag, published in (('gf-' + '1' * 40, '2026-11-20T00:00:00Z'), ('gf-' + '2' * 40, '2026-11-22T00:00:00Z')):
+            releases.append({'tag_name': tag, 'prerelease': True, 'published_at': published,
+                             'assets': [{'name': self.archive.name, 'digest': 'sha256:' + digest(archives[tag])}]})
+        taken: list[str] = []
+
+        def download(repository: str, tag: str, name: str, directory: Path) -> Path:
+            taken.append(tag)
+            return archives[tag]
+        compiler_digest: str = cache.build_compiler_digest(self.workspace.compiler, {})
+        self.assertTrue(cache.restore(self.target, 'linux-x64', 'owner/devkit', '', lambda _: releases, download,
+                                      compiler_digest=compiler_digest))
+        self.assertEqual(taken, ['gf-' + '2' * 40, 'gf-' + '1' * 40])
+        restored: dict[str, Any] = json.loads((self.target / build_guard.CACHE_MANIFEST).read_text())
+        self.assertEqual(restored['compiler_sha256'], compiler_digest)
+        cold: Path = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, cold, True)
+        self.assertFalse(cache.restore(cold, 'linux-x64', 'owner/devkit', '', lambda _: releases[1:], download,
+                                       compiler_digest=compiler_digest))
+        self.assertFalse((cold / build_guard.CACHE_MANIFEST).exists())
+        # ccache not comparing compilers by content: no check, as the build guard.
+        self.assertEqual(cache.build_compiler_digest(self.workspace.compiler, {'CCACHE_COMPILERCHECK': 'mtime'}), '')
+
     def test_a_wrong_digest_is_refused(self) -> None:
         releases: list[dict[str, Any]] = [self.release('gf-' + '1' * 40, '2026-11-20T00:00:00Z', 'f' * 64)]
         with self.assertRaises(cache.resolver.ResolveError):
