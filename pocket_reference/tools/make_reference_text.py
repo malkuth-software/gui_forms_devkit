@@ -68,6 +68,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+from svg_outline import Outliner  # noqa: E402
 from make_book_text import (BOLD, CODE_OFF, CODE_ON, ITALIC, LINK_MID, LINK_OFF, LINK_ON, BookError, Library,
                             PageText, Section, Writer, clean, heading_slug, plain, read_substitutions, slug)
 
@@ -508,9 +509,10 @@ class Phrasing:
 
 # ---------------------------------------------------------------- the whole text
 
-def write_text(inputs: Inputs, version: str, commit: str, stxlib: Path | None) -> tuple[str, list[str]]:
-    """The reference text and the notes worth saying (links leaving the book,
-    pages in no toctree)."""
+def write_text(inputs: Inputs, version: str, commit: str, stxlib: Path | None) -> tuple[str, list[str], dict[str, str]]:
+    """The reference text, the notes worth saying (links leaving the book,
+    pages in no toctree), and the book's figures with their text outlined, by
+    file name (written to book_figures/ beside the text)."""
     registry: list[dict] = json.loads(inputs.registry.read_text())["controls"]
     api: Path = inputs.api
     generated: Path = api / "generated"
@@ -535,13 +537,16 @@ def write_text(inputs: Inputs, version: str, commit: str, stxlib: Path | None) -
     docs = inputs.docs.resolve() if inputs.docs is not None else None
     substitutions = read_substitutions(docs.parent) if docs is not None else {}
     library = Library(docs, stxlib.resolve() if stxlib is not None else None, substitutions)
+    fonts = docs.parent / "assets/fonts" if docs is not None else None
+    if fonts is not None and (fonts / "Portsmouth.ttf").is_file():
+        library.outliner = Outliner(fonts)
     library.links.types = set(PAGES.types)
     library.links.topics = {stem for stem, _, _ in topics}
 
     writer = Writer()
     for name in PAGES.types:
         writer.reserve(f"{NAMESPACE}::{name}", f"type/{name}")
-    home_label: str = f"GUI.Forms {version}"
+    home_label: str = "GUI.Forms"
     home: tuple[str, str] = ("home", home_label)
     writer.tree_row(0, "home", home_label, "root")
 
@@ -549,11 +554,10 @@ def write_text(inputs: Inputs, version: str, commit: str, stxlib: Path | None) -
     before_api = [key for key in ("guide", "how") if library.has(key)]
     after_api = [key for key in ("stxc", "stxlib", "building", "dev", "release") if library.has(key)]
     home_body: list[str] = [
-        f"h1\tThe book of GUI.Forms {version}",
-        "p\tGUI.Forms " + version + " at commit " + CODE_ON + commit + CODE_OFF + ": the guide, how it works, the "
-        "API reference generated from the library's public headers, the STXC proof, building, development and the "
-        "release notes. Pick a part below or in the contents, or type a name, words or an address in the search "
-        "field.",
+        "h1\tThe book of GUI.Forms",
+        "p\tThe user guide (how GUI.Forms works and the STXC rules among it), the controls, the API reference "
+        "generated from the library's public headers, building, development and the release notes. Pick a part "
+        "below or in the contents, or type a name, words or an address in the search field.",
     ]
     for key in before_api:
         home_body.append(f"card\tgroup/{key}\t{clean(library.label(key))}\t")
@@ -651,7 +655,7 @@ def write_text(inputs: Inputs, version: str, commit: str, stxlib: Path | None) -
     phrasing.from_registry(registry, symbols)
     text_out = "\n".join(head + ["@@phrasing", *phrasing.lines()] + writer.pages) + "\n"
     notes = list(dict.fromkeys(library.notes + library.links.notes))
-    return text_out, notes
+    return text_out, notes, dict(library.figures)
 
 
 def main() -> int:
@@ -671,7 +675,7 @@ def main() -> int:
     if arguments.stxlib is not None and not arguments.stxlib.is_dir():
         raise SystemExit(f"--stxlib {arguments.stxlib} is not a folder")
     try:
-        text, notes = write_text(inputs, version, commit, arguments.stxlib)
+        text, notes, figures = write_text(inputs, version, commit, arguments.stxlib)
     except BookError as error:
         print(f"make_reference_text.py: {error}", file=sys.stderr)
         return 1
@@ -679,6 +683,10 @@ def main() -> int:
         print(f"note: {note}")
     arguments.out.parent.mkdir(parents=True, exist_ok=True)
     arguments.out.write_text(text, encoding="utf-8", newline="\n")
+    figure_folder = arguments.out.parent / "book_figures"
+    figure_folder.mkdir(exist_ok=True)
+    for name, svg in figures.items():
+        (figure_folder / name).write_text(svg, encoding="utf-8", newline="\n")
     pages = text.count("\n@@page\t")
     sections = text.split("\n@@addresses\n", 1)[1].split("\n@@phrasing\n", 1)[0].count("\n") + 1
     print(f"{arguments.out}: {len(text.encode()):,} bytes, {pages} pages, {sections} addresses")

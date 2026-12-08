@@ -67,7 +67,8 @@ class CheckoutRoot(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(pack_line(self.out), ["@@pack", "1.0.5", self.commit[:12]])
         text = self.out.read_text(encoding="utf-8")
-        self.assertIn("The book of GUI.Forms 1.0.5", text)
+        self.assertIn("The book of GUI.Forms\n", text)
+        self.assertNotIn("The book of GUI.Forms 1.0.5", text)
         self.assertIn("@@page\ttype/button", text)
         self.assertIn("@@page\ttopic/commands", text)
 
@@ -335,7 +336,7 @@ class Book(unittest.TestCase):
     def test_contents_in_the_books_order(self) -> None:
         text = self.write()
         tops = [row.split("\t")[2] for row in self.section(text, "@@tree") if row.split("\t")[0] in ("0", "1")]
-        self.assertEqual(tops, ["GUI.Forms 1.0.9", "User guide", "Controls", "Library", "All types, A to Z", "STXC",
+        self.assertEqual(tops, ["GUI.Forms", "User guide", "Controls", "Library", "All types, A to Z",
                                 "Building", "Development", "Release notes"])
         rows = self.section(text, "@@tree")
         guide = rows.index("1\tgroup/guide\tUser guide\tbook")
@@ -387,7 +388,7 @@ class Book(unittest.TestCase):
         self.assertEqual(by_address["gui_forms::Window::show"][3], "show")
         self.assertEqual(by_address["gui_forms::Window::show-2"][3:7], ["show-2", "function", "show",
                                                                          "gui_forms::Window::show"])
-        self.assertIn("gui.forms.stxc.claims", by_address)
+        self.assertNotIn("gui.forms.stxc.claims", by_address)
         # Every page has its row, and every heading or signature with an
         # anchor has one, so the reader puts every block in a section.
         places = {(row[2], row[3]) for row in rows}

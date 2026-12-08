@@ -13,23 +13,35 @@
 // (StockSpecimen::blank_reason) is shown as it is, since that is its look;
 // a type the catalogue has no specimen of (a component, a dialog) gets no
 // figure, and the page leaves its figure out.
+//
+// Each "image" line naming a book figure (book_figures/<name>.svg, written
+// beside the page text by make_reference_text.py with its text already
+// outlined, tools/svg_outline.py) is read with VectorDrawing and
+// rasterized at its own size, scale 1 and 2, onto the figure's file name;
+// figures.txt lists it under the image line's target, which is how the page
+// finds it.
 #include "gui_forms/application.hpp"
 #include "gui_forms/capture/offscreen_raster/offscreen_raster.hpp"
 #include "gui_forms/controls/stock_specimens.hpp"
 #include "gui_forms/engine/effect_registry/effect_registry.hpp"
 #include "gui_forms/paint_framebuffer.hpp"
+#include "gui_forms/resources/vector_drawing/vector_drawing.hpp"
 #include "gui_forms/window.hpp"
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -150,6 +162,82 @@ bool capture(const gf::StockSpecimen &row, gf::OffscreenRaster &raster, double s
     return true;
 }
 
+// The book figures the page text names ("image" lines whose target is under
+// book_figures/), each once, in order.
+std::vector<std::string> book_figure_targets(const std::filesystem::path &text_path) {
+    std::ifstream input(text_path, std::ios::binary);
+    std::vector<std::string> targets;
+    std::set<std::string> seen;
+    std::string line;
+    while (std::getline(input, line)) {
+        if (!line.starts_with("image\t"))
+            continue;
+        const std::size_t end = line.find('\t', 6U);
+        const std::string target = line.substr(6U, end == std::string::npos ? std::string::npos : end - 6U);
+        if (target.starts_with("book_figures/") && target.ends_with(".svg") && seen.insert(target).second)
+            targets.push_back(target);
+    }
+    return targets;
+}
+
+// One book figure at one density: the drawing fitted to its own size times
+// `density`, encoded as a PNG of that density, written to `path`.
+bool rasterize_figure(const gf::VectorDrawing &drawing, int density, const std::filesystem::path &path) {
+    const gf::Size size = drawing.intrinsic_size();
+    const auto width = static_cast<std::uint32_t>(std::lround(size.width * static_cast<double>(density)));
+    const auto height = static_cast<std::uint32_t>(std::lround(size.height * static_cast<double>(density)));
+    if (width == 0U || height == 0U || width > gf::maximum_vector_raster_side || height > gf::maximum_vector_raster_side)
+        return false;
+    gf::WindowCapture picture{};
+    picture.logical_size = size;
+    picture.scale = static_cast<double>(density);
+    picture.pixel_width = width;
+    picture.pixel_height = height;
+    picture.bgra.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4U);
+    if (!drawing.rasterize(width, height, gf::VectorColours{}, std::span<std::byte>(picture.bgra)))
+        return false;
+    std::vector<std::byte> png;
+    return gf::encode_window_capture_png(picture, png) && write_file(path, png);
+}
+
+// The book figures: read, rasterized at scale 1 and 2, listed. The count
+// that failed; the reason for each goes to stderr.
+std::size_t render_book_figures(const std::filesystem::path &text_path, const std::filesystem::path &out,
+                                std::string &listing, std::size_t &rendered) {
+    std::size_t failed = 0U;
+    for (const std::string &target : book_figure_targets(text_path)) {
+        const std::filesystem::path source = text_path.parent_path() / target;
+        std::ifstream input(source, std::ios::binary);
+        const std::string bytes((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+        const gf::VectorReadResult read = gf::VectorDrawing::read(
+            std::span<const std::byte>(reinterpret_cast<const std::byte *>(bytes.data()), bytes.size()));
+        if (read.drawing == nullptr) {
+            std::fprintf(stderr, "%s: not drawn: %s\n", target.c_str(), read.error.c_str());
+            ++failed;
+            continue;
+        }
+        if ((*read.drawing).has_text())
+            std::fprintf(stderr, "%s: holds text the outliner left, skipped: %s\n", target.c_str(),
+                         (*read.drawing).skipped_summary().c_str());
+        std::string stem = target.substr(std::string_view("book_figures/").size());
+        stem = stem.substr(0U, stem.size() - std::string_view(".svg").size());
+        bool saved = true;
+        for (int density = 1; density <= 2 && saved; ++density) {
+            const std::string file = "book-" + stem + "@" + std::to_string(density) + "x.png";
+            saved = rasterize_figure(*read.drawing, density, out / file);
+            if (saved)
+                listing += target + "\t" + std::to_string(density) + "\t" + file + "\n";
+            else
+                std::fprintf(stderr, "%s: the raster or its PNG was refused at %dx\n", target.c_str(), density);
+        }
+        if (saved)
+            ++rendered;
+        else
+            ++failed;
+    }
+    return failed;
+}
+
 std::unique_ptr<gf::Application> create_figure_application() {
     gf::install_built_in_effect_registry();
     gf::ApplicationConfig config{};
@@ -207,6 +295,8 @@ int run(const std::filesystem::path &text_path, const std::filesystem::path &out
         else
             ++failed;
     }
+    std::size_t book_rendered = 0U;
+    failed += render_book_figures(text_path, out, listing, book_rendered);
     std::ofstream list(out / "figures.txt", std::ios::binary | std::ios::trunc);
     list << listing;
     list.close();
@@ -217,8 +307,9 @@ int run(const std::filesystem::path &text_path, const std::filesystem::path &out
     std::string names;
     for (const std::string &id : empty)
         names += " " + id;
-    std::fprintf(stdout, "pocket-reference-figures: %zu of %zu figures rendered, %zu failed; no specimen:%s\n", rendered,
-                 ids.size(), failed, names.empty() ? " none" : names.c_str());
+    std::fprintf(stdout,
+                 "pocket-reference-figures: %zu of %zu figures rendered, %zu book figures, %zu failed; no specimen:%s\n",
+                 rendered, ids.size(), book_rendered, failed, names.empty() ? " none" : names.c_str());
     return failed == 0U ? 0 : 1;
 }
 

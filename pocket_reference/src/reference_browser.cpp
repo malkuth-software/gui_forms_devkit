@@ -258,8 +258,9 @@ void ReferenceBrowser::build_status() {
     gf::ToolStripItemSpec pack{};
     pack.stable_id = "status.pack";
     pack.kind = gf::ToolStripItemKind::label;
-    pack.text = "GUI.Forms " + (*content_).book.version() + " · " + (*content_).book.commit() + " · " +
-                std::to_string((*content_).book.page_count()) + " pages · " +
+    // The edition the book describes, as the documentation site's footer
+    // names it; the pack's version and commit are on its About page.
+    pack.text = "GUI.Forms LTS · " + std::to_string((*content_).book.page_count()) + " pages · " +
                 std::to_string((*content_).index.section_count()) + " addresses";
     items.push_back(std::move(pack));
     (*window_.reference_status).set_items(std::move(items));
@@ -365,7 +366,7 @@ Page ReferenceBrowser::search_page(std::string_view query, bool names_only) cons
     Page page{};
     page.id = std::string(names_only ? names_prefix : search_prefix) + std::string(query);
     page.title = (names_only ? "Names: " : "Search: ") + std::string(query);
-    page.crumbs.push_back(Crumb{"home", "GUI.Forms " + (*content_).book.version()});
+    page.crumbs.push_back(Crumb{"home", "GUI.Forms"});
     page.crumbs.push_back(Crumb{page.id, page.title});
     Block heading{};
     heading.kind = BlockKind::heading1;
@@ -463,7 +464,7 @@ Page ReferenceBrowser::about_page() const {
     Page page{};
     page.id = std::string(about_id);
     page.title = "About Pocket Reference";
-    page.crumbs.push_back(Crumb{"home", "GUI.Forms " + book.version()});
+    page.crumbs.push_back(Crumb{"home", "GUI.Forms"});
     page.crumbs.push_back(Crumb{page.id, page.title});
     add_block(page, BlockKind::heading1, {plain_run("About Pocket Reference")});
     add_block(page, BlockKind::paragraph,

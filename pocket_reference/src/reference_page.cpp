@@ -7,6 +7,7 @@
 #include <gui_forms/surface_root/surface_root.hpp>
 #include <gui_forms/engine/part_painting/part_painting.hpp>
 #include <gui_forms/theme/stock_anatomies/stock_anatomies.hpp>
+#include <gui_forms/typography/font_families/font_families.hpp>
 #include <gui_forms/typography/types/typography_types.hpp>
 #include <gui_forms/window/window.hpp>
 
@@ -26,14 +27,14 @@ namespace gf = gui_forms;
 namespace pocket_reference {
 namespace {
 
-constexpr std::size_t part_count = 27U;
+constexpr std::size_t part_count = 31U;
 
 // The parts, in the order of ReferencePage::Part.
 constexpr std::array<std::string_view, part_count> part_names{{
     "paper", "heading", "heading_rule", "section_rule", "text", "code_text", "code_span", "link", "signature", "signature_bar",
     "code_block", "keyword", "type", "function", "string", "number", "comment", "directive",
     "table_header", "table_cell", "find_match", "find_current", "preview", "caption", "card", "purpose",
-    "selection",
+    "selection", "code_inline", "table_cell_alt", "figure_panel", "figure_image",
 }};
 constexpr std::array<gf::PartRole, part_count> part_roles{{
     gf::PartRole::face, gf::PartRole::label, gf::PartRole::face, gf::PartRole::face, gf::PartRole::label,
@@ -41,7 +42,8 @@ constexpr std::array<gf::PartRole, part_count> part_roles{{
     gf::PartRole::face, gf::PartRole::label, gf::PartRole::label, gf::PartRole::label, gf::PartRole::label,
     gf::PartRole::label, gf::PartRole::label, gf::PartRole::label, gf::PartRole::face, gf::PartRole::face,
     gf::PartRole::face, gf::PartRole::face, gf::PartRole::face, gf::PartRole::label, gf::PartRole::face,
-    gf::PartRole::label, gf::PartRole::face,
+    gf::PartRole::label, gf::PartRole::face, gf::PartRole::label, gf::PartRole::face, gf::PartRole::face,
+    gf::PartRole::face,
 }};
 constexpr std::array<gf::AnatomyState, 2> link_states{{gf::AnatomyState::hot, gf::AnatomyState::pressed}};
 constexpr std::array<gf::AnatomyState, 1> card_states{{gf::AnatomyState::hot}};
@@ -64,6 +66,11 @@ constexpr double card_minimum_width = 220.0;
 constexpr double card_gap = 8.0;
 // A table cell's padding on each side, and the narrowest a column gets.
 constexpr double cell_padding = 8.0;
+// Room between a book figure and the edge of its panel.
+constexpr double figure_panel_padding = 12.0;
+// The least a figure opened full size is magnified, so its smallest labels
+// (drawn at 14 units) read at about 17.
+constexpr double zoom_minimum_scale = 1.25;
 constexpr double column_minimum_width = 48.0;
 // A column's least width never asks for more than this share of the
 // table: a longer word in it breaks.
@@ -290,6 +297,7 @@ const gf::ControlAnatomy &ReferencePage::anatomy() const noexcept { return page_
 
 void ReferencePage::set_page(Page page) {
     page_ = std::move(page);
+    zoom_figure_.clear();
     matches_.clear();
     query_.clear();
     pending_anchor_.clear();
@@ -411,9 +419,11 @@ ReferencePage::Fonts ReferencePage::fonts() const noexcept {
     fonts.bold.weight = 700;
     fonts.italic = fonts.body;
     fonts.italic.italic = true;
-    // The code font is the monospace role's own family, not the body's.
+    // The code font is Portsmouth Mono, as on the documentation site; the
+    // monospace role's faces draw what it lacks.
     fonts.code = gf::FontSpec{};
     fonts.code.role = gf::FontRole::monospace;
+    fonts.code.family = gf::portsmouth_mono_font_family;
     fonts.code.size = 12.0 * unit;
     fonts.code.language = fonts.body.language;
     fonts.small = fonts.body;
@@ -566,7 +576,7 @@ double ReferencePage::flow_runs(const std::vector<Run> &runs, const Flow &flow, 
         if (run.link != no_link)
             part = Part::link;
         else if (run.code && flow.part == Part::text)
-            part = Part::code_text;
+            part = Part::code_inline;
         const std::string_view text(run.text);
         std::size_t at = 0U;
         while (at < text.size()) {
@@ -627,7 +637,7 @@ double ReferencePage::flow_runs(const std::vector<Run> &runs, const Flow &flow, 
     // face's own ascent and descent about the shared baseline.
     for (std::size_t index = first_piece; index < pieces_.size(); ++index) {
         const Piece &piece = pieces_[index];
-        if (piece.part != Part::code_text)
+        if (piece.part != Part::code_inline)
             continue;
         const FaceMetrics code = face_metrics(piece.font);
         boxes_.push_back(Box{gf::Rect{piece.bounds.x - 1.0, piece.baseline - code.ascent - 1.0, piece.bounds.width + 2.0,
@@ -807,9 +817,12 @@ double ReferencePage::lay_out_table(std::size_t first, std::size_t end, double l
     const std::vector<double> shared = share_columns(measure.minimum, measure.natural, width);
     const std::size_t columns = shared.size();
     double y = top;
+    std::size_t body_row = 0U;
     for (std::size_t index = first; index < end; ++index) {
         const Block &block = page_.blocks[index];
         const bool header = block.kind == BlockKind::table_header;
+        const Part cell_part = header ? Part::table_header
+                                      : ((body_row++ % 2U) == 1U ? Part::table_cell_alt : Part::table_cell);
         layout_block_ = index;
         Flow flow{};
         flow.line_height = line_height;
@@ -834,7 +847,7 @@ double ReferencePage::lay_out_table(std::size_t first, std::size_t end, double l
         x = left;
         for (std::size_t column = 0U; column < columns; ++column) {
             boxes_.push_back(Box{gf::Rect{x, y, shared[column] + 1.0, row_bottom - y + 1.0},
-                                 header ? Part::table_header : Part::table_cell, no_link});
+                                 cell_part, no_link});
             cells_.push_back(CellBounds{index, column, gf::Rect{x, y, shared[column], row_bottom - y}});
             x += shared[column];
         }
@@ -976,8 +989,11 @@ void ReferencePage::relayout() {
             flow.part = Part::heading;
             y = flow_runs(block.runs, flow, y);
             y += first_level ? 6.0 : 3.0;
-            boxes_.push_back(Box{gf::Rect{left, y, available, 1.0}, first_level ? Part::heading_rule : Part::section_rule, no_link});
-            y += 1.0;
+            // A second-level heading stands on a two-pixel rule, as on the
+            // documentation site; the first on a hairline.
+            const double rule = first_level ? 1.0 : 2.0;
+            boxes_.push_back(Box{gf::Rect{left, y, available, rule}, first_level ? Part::heading_rule : Part::section_rule, no_link});
+            y += rule;
             break;
         }
         case BlockKind::heading3:
@@ -1095,8 +1111,28 @@ void ReferencePage::relayout() {
             break;
         }
         case BlockKind::image: {
-            // The book's images are SVG, which the toolkit does not draw yet:
-            // a framed placeholder holding the caption and the file's name.
+            // A book figure the pack holds (rasterized from its SVG by
+            // pocket-reference-figures): on its panel, at its own size or
+            // shrunk to the column, its caption under it; a click opens it
+            // full size (open_figure).
+            const gf::Size drawn = figure_size(block.target);
+            if (drawn.width > 0.0) {
+                const double fit = std::min(1.0, (available - 2.0 * figure_panel_padding - 2.0) / drawn.width);
+                const double box_width = std::round(drawn.width * fit) + 2.0;
+                const double box_height = std::round(drawn.height * fit) + 2.0;
+                boxes_.push_back(Box{gf::Rect{left, y, available, box_height + 2.0 * figure_panel_padding},
+                                     Part::figure_panel, no_link});
+                boxes_.push_back(Box{gf::Rect{left + figure_panel_padding, y + figure_panel_padding, box_width, box_height},
+                                     Part::figure_image, no_link, block.target});
+                flow.body = f.caption;
+                flow.line_height = std::round(f.caption.size * 1.4);
+                flow.part = Part::caption;
+                flow.width = std::min(available, paragraph_width);
+                y = flow_runs(block.runs, flow, y + box_height + 2.0 * figure_panel_padding + 4.0);
+                break;
+            }
+            // A figure the pack lacks: a framed placeholder holding the
+            // caption and the file's name.
             const double box_width = std::min(available, 420.0 * unit);
             const std::size_t box_index = boxes_.size();
             boxes_.push_back(Box{gf::Rect{left, y, box_width, 0.0}, Part::preview, no_link});
@@ -1469,6 +1505,24 @@ void ReferencePage::on_menu_item(const gf::MenuItemInvocation &invocation) {
 // --- Input ---------------------------------------------------------------------------
 
 void ReferencePage::handle_mouse(gf::MouseEventArgs &arguments) {
+    if (!zoom_figure_.empty()) {
+        // A figure open full size takes the pointer: moving pans it, a click
+        // closes it.
+        const gf::Point at = arguments.location;
+        const gf::Rect view = viewport_rectangle();
+        if (arguments.action == gf::PointerAction::move && view.width > 0.0 && view.height > 0.0) {
+            zoom_fraction_ = gf::Point{std::clamp((at.x - view.x) / view.width, 0.0, 1.0),
+                                       std::clamp((at.y - view.y) / view.height, 0.0, 1.0)};
+            invalidate(gf::Dirty::paint);
+        } else if (arguments.action == gf::PointerAction::down && arguments.button == gf::PointerButton::primary) {
+            zoom_press_ = at;
+        } else if (arguments.action == gf::PointerAction::up && arguments.button == gf::PointerButton::primary &&
+                   std::abs(at.x - zoom_press_.x) <= drag_slop && std::abs(at.y - zoom_press_.y) <= drag_slop) {
+            close_figure();
+        }
+        arguments.handled = true;
+        return;
+    }
     scroll_pointer(arguments);
     if (arguments.handled)
         return;
@@ -1477,9 +1531,14 @@ void ReferencePage::handle_mouse(gf::MouseEventArgs &arguments) {
     const gf::Point content{local.x - offset.x, local.y - offset.y};
     const std::size_t link = link_at(local);
     if (arguments.action == gf::PointerAction::move) {
+        const bool over_figure = link == no_link && !figure_at(content).empty();
+        const gf::CursorKind wanted = link != no_link || over_figure ? gf::CursorKind::hand : gf::CursorKind::text;
+        if (link == hovered_link_ && over_figure != figure_hovered_)
+            cursor = stxlib::Optional<gf::CursorKind>::of(wanted);
+        figure_hovered_ = over_figure;
         if (link != hovered_link_) {
             hovered_link_ = link;
-            cursor = stxlib::Optional<gf::CursorKind>::of(link != no_link ? gf::CursorKind::hand : gf::CursorKind::text);
+            cursor = stxlib::Optional<gf::CursorKind>::of(wanted);
             if (listener_ != nullptr)
                 (*listener_).hover_link(link != no_link ? std::string_view(page_.links[link]) : std::string_view{});
             invalidate(gf::Dirty::paint);
@@ -1527,11 +1586,75 @@ void ReferencePage::handle_mouse(gf::MouseEventArgs &arguments) {
             arguments.handled = true;
             const std::string target = page_.links[link];
             (*listener_).open_link(target);
+        } else if (pressed == no_link && !has_selection() && std::abs(local.x - press_location_.x) <= drag_slop &&
+                   std::abs(local.y - press_location_.y) <= drag_slop) {
+            const std::string figure = figure_at(content);
+            if (!figure.empty()) {
+                arguments.handled = true;
+                open_figure(figure);
+            }
         }
     }
 }
 
+std::string ReferencePage::figure_at(gf::Point content) const {
+    for (const Box &box : boxes_) {
+        if (box.part == Part::figure_image && box.bounds.contains(content))
+            return box.figure;
+    }
+    return {};
+}
+
+void ReferencePage::open_figure(const std::string &id) {
+    const gf::Size size = figure_size(id);
+    if (size.width <= 0.0 || size.height <= 0.0)
+        return;
+    zoom_figure_ = id;
+    zoom_size_ = size;
+    zoom_fraction_ = gf::Point{0.5, 0.5};
+    invalidate(gf::Dirty::paint);
+}
+
+void ReferencePage::close_figure() {
+    zoom_figure_.clear();
+    invalidate(gf::Dirty::paint);
+}
+
+void ReferencePage::paint_zoom(gf::Painter &painter) const {
+    const gf::Rect view = viewport_rectangle();
+    if (zoom_figure_.empty() || figure_images_ == nullptr || view.width <= 0.0 || view.height <= 0.0)
+        return;
+    gf::PartPaint panel{};
+    panel.family = gf::ControlVisualRole::editor;
+    panel.role = gf::PartRole::face;
+    panel.bounds = view;
+    panel.key.set(gf::PartKey{"figure_panel", {}, {}});
+    gf::paint_part(painter, *this, panel);
+    const double zoom = std::max({zoom_minimum_scale, view.width / zoom_size_.width, view.height / zoom_size_.height});
+    const double width = zoom_size_.width * zoom;
+    const double height = zoom_size_.height * zoom;
+    const double x = view.x + std::min(0.0, (view.width - width) * zoom_fraction_.x);
+    const double y = view.y + std::min(0.0, (view.height - height) * zoom_fraction_.y);
+    double scale = 1.0;
+    const gf::BorrowedPointer<gf::SurfaceRoot> root = attached_surface_root();
+    if (root)
+        scale = (*root).scale();
+    const gf::ImageListResolution resolved =
+        (*figure_images_).resolve(std::string_view(zoom_figure_), gf::ImageVisualState::normal, scale * zoom);
+    if (!resolved)
+        return;
+    painter.save();
+    painter.clip_rect(view);
+    painter.draw_image(resolved.image, gf::Rect{x, y, width, height});
+    painter.restore();
+}
+
 void ReferencePage::on_key_down(gf::KeyEventArgs &arguments) {
+    if (!zoom_figure_.empty() && arguments.physical_key == gf::PhysicalKey::escape) {
+        close_figure();
+        arguments.handled = true;
+        return;
+    }
     ScrollableControl::on_key_down(arguments);
     if (arguments.handled || !has_command_modifier(arguments.modifiers))
         return;
@@ -1750,6 +1873,7 @@ void ReferencePage::on_paint(gf::Painter &painter, gf::Rect) {
         paint_piece(painter, piece, offset);
     }
     painter.restore();
+    paint_zoom(painter);
 }
 
 } // namespace pocket_reference
