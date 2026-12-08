@@ -48,6 +48,14 @@ restore
     takes the newest when there is none. The cache proof keeps the newest:
     its rows prove the previous lockstep's cache against R and R-1.
     No published cache yet is not an error: the first lockstep run fills it.
+    A cache built by another compiler is not a cache for this build: before
+    extracting, restore reads the archive's cache-manifest.json and skips a
+    cache whose compiler_sha256 is not this build's C++ compiler (--compiler,
+    default $CXX or clang++ on PATH; no check when CCACHE_COMPILERCHECK is
+    not `content`, as the build guard), trying the next candidate (at most
+    COMPILER_CANDIDATES downloads); with none left the build runs cold and
+    fills a cache of its own compiler. The build guard stays fatal for a
+    cache that was restored and mismatches.
 
 expect
     Before a cache-proof build, after the SDK of the row is unpacked: the
@@ -77,6 +85,7 @@ import json
 import math
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -95,6 +104,8 @@ PROOF_RECORD: str = '.ci/cache-proof-{platform}.json'
 CACHE_DIRECTORY: str = '.ccache'
 # DevkitBuildGuard.cmake's record of the launcher's assignments (name=value; empty: unset).
 COMPILE_ENVIRONMENT_ENTRY: str = 'GUI_FORMS_DEVKIT_COMPILE_ENVIRONMENT:INTERNAL='
+# How many published caches restore downloads looking for one of this build's compiler.
+COMPILER_CANDIDATES: int = 3
 
 
 @dataclass(frozen=True)
@@ -243,10 +254,10 @@ def stamp(workspace: Path, platform: str, build_dir: Path, deps_text: str,
     return manifest
 
 
-def newest_cache(releases: list[dict[str, Any]], platform: str, tag: str,
-                 revision: str = '') -> tuple[str, dict[str, Any]] | None:
-    """(tag, asset) of the newest devkit pre-release carrying the platform's cache, or of `tag` when named;
-    with `revision`, of `gf-<revision>` when it carries one."""
+def cache_candidates(releases: list[dict[str, Any]], platform: str, tag: str,
+                     revision: str = '') -> list[tuple[str, dict[str, Any]]]:
+    """(tag, asset) of every devkit pre-release carrying the platform's cache, in the order restore takes
+    them: `gf-<revision>` first when it carries one, then newest first; only `tag` when named."""
     wanted: str = CACHE_ASSET.format(platform=platform)
     found: list[tuple[str, str, dict[str, Any]]] = []
     release: dict[str, Any]
@@ -260,37 +271,101 @@ def newest_cache(releases: list[dict[str, Any]], platform: str, tag: str,
         for asset in release.get('assets', []):
             if asset.get('name') == wanted:
                 found.append((str(release.get('published_at', '')), name, asset))
-    if not found:
-        return None
-    if revision:
-        matching: list[tuple[str, str, dict[str, Any]]] = [entry for entry in found
-                                                           if entry[1] == DEVKIT_TAG_PREFIX + revision.lower()]
-        if matching:
-            return matching[0][1], matching[0][2]
-        print('No devkit cache of GUI.Forms ' + revision[:12] + ' for ' + platform + '; restoring the newest',
-              flush=True)
     found.sort(key=lambda entry: entry[0], reverse=True)
-    return found[0][1], found[0][2]
+    if revision and found:
+        wanted_tag: str = DEVKIT_TAG_PREFIX + revision.lower()
+        matching: list[tuple[str, str, dict[str, Any]]] = [entry for entry in found if entry[1] == wanted_tag]
+        if matching:
+            found = matching + [entry for entry in found if entry[1] != wanted_tag]
+        else:
+            print('No devkit cache of GUI.Forms ' + revision[:12] + ' for ' + platform + '; restoring the newest',
+                  flush=True)
+    return [(entry[1], entry[2]) for entry in found]
+
+
+def newest_cache(releases: list[dict[str, Any]], platform: str, tag: str,
+                 revision: str = '') -> tuple[str, dict[str, Any]] | None:
+    """(tag, asset) of the newest devkit pre-release carrying the platform's cache, or of `tag` when named;
+    with `revision`, of `gf-<revision>` when it carries one."""
+    candidates: list[tuple[str, dict[str, Any]]] = cache_candidates(releases, platform, tag, revision)
+    return candidates[0] if candidates else None
+
+
+def archive_manifest(archive: Path) -> dict[str, Any]:
+    """The cache-manifest.json inside a cache archive ({} when it has none or it does not parse)."""
+    payload: tarfile.TarFile
+    with tarfile.open(archive, 'r:*') as payload:
+        member: tarfile.TarInfo
+        for member in payload.getmembers():
+            if member.name.removeprefix('./') != build_guard.CACHE_MANIFEST or not member.isfile():
+                continue
+            stream = payload.extractfile(member)
+            if stream is None:
+                return {}
+            try:
+                manifest: Any = json.loads(stream.read().decode('utf-8'))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                return {}
+            return manifest if isinstance(manifest, dict) else {}
+    return {}
+
+
+def build_compiler_digest(compiler: Path | None, environment: dict[str, str]) -> str:
+    """The SHA-256 restore compares caches against: the build's C++ compiler's, or '' for no check
+    (no compiler found, or ccache not comparing compilers by content, as build_guard.check_compiler)."""
+    check: str = environment.get('CCACHE_COMPILERCHECK', 'content') or 'content'
+    if compiler is None or check != 'content':
+        return ''
+    if not compiler.is_file() and Path(str(compiler) + '.exe').is_file():
+        compiler = Path(str(compiler) + '.exe')
+    if not compiler.is_file():
+        return ''
+    return build_guard.file_digest(compiler.resolve())
+
+
+def default_compiler(environment: dict[str, str]) -> Path | None:
+    """The C++ compiler the build will configure with: $CXX, else clang++, found on PATH."""
+    name: str = environment.get('CXX', '') or 'clang++'
+    found: str | None = shutil.which(name)
+    return Path(found) if found else None
 
 
 def restore(workspace: Path, platform: str, repository: str, tag: str,
             releases: Callable[[str], list[dict[str, Any]]] = resolver.list_releases,
             downloader: Callable[[str, str, str, Path], Path] = resolver.download_asset,
-            revision: str = '') -> bool:
-    """Extracts the devkit cache of `revision` or the newest; False when none is published."""
-    chosen: tuple[str, dict[str, Any]] | None = newest_cache(releases(repository), platform, tag, revision)
-    if chosen is None:
+            revision: str = '', compiler_digest: str = '') -> bool:
+    """Extracts the devkit cache of `revision` or the newest; False when none is published. With
+    `compiler_digest`, only a cache whose manifest records that compiler (build_compiler_digest)."""
+    candidates: list[tuple[str, dict[str, Any]]] = cache_candidates(releases(repository), platform, tag, revision)
+    if not candidates:
         print('No published devkit cache for ' + platform + (' in ' + tag if tag else '') + '; the build fills one',
               flush=True)
         return False
-    release_tag: str
-    asset: dict[str, Any]
-    release_tag, asset = chosen
-    archive: Path = downloader(repository, release_tag, str(asset['name']), workspace / resolver.DOWNLOAD_DIRECTORY)
-    expected: str = resolver.asset_digest(asset)
-    digest: str = resolver.file_digest(archive)
-    if expected and digest != expected:
-        raise resolver.ResolveError(str(asset['name']) + ' of ' + release_tag + ' does not match its listed SHA-256')
+    release_tag: str = ''
+    asset: dict[str, Any] = {}
+    archive: Path | None = None
+    digest: str = ''
+    candidate: tuple[str, dict[str, Any]]
+    for candidate in candidates[:COMPILER_CANDIDATES if compiler_digest else 1]:
+        release_tag, asset = candidate
+        downloaded: Path = downloader(repository, release_tag, str(asset['name']),
+                                      workspace / resolver.DOWNLOAD_DIRECTORY)
+        expected: str = resolver.asset_digest(asset)
+        digest = resolver.file_digest(downloaded)
+        if expected and digest != expected:
+            raise resolver.ResolveError(str(asset['name']) + ' of ' + release_tag
+                                        + ' does not match its listed SHA-256')
+        recorded: str = str(archive_manifest(downloaded).get('compiler_sha256', ''))
+        if compiler_digest and recorded and recorded != compiler_digest:
+            print('Skipped ' + str(asset['name']) + ' of ' + release_tag + ': built by another compiler (sha256 '
+                  + recorded[:12] + ', this build ' + compiler_digest[:12] + ')', flush=True)
+            continue
+        archive = downloaded
+        break
+    if archive is None:
+        print('No published devkit cache for ' + platform + ' was built by this compiler (sha256 '
+              + compiler_digest[:12] + '); the build runs cold and fills one', flush=True)
+        return False
     resolver.extract_into(archive, workspace)
     marker: Path = workspace / RESTORED_RECORD
     marker.parent.mkdir(parents=True, exist_ok=True)
@@ -399,6 +474,9 @@ def main(argv: list[str] | None = None) -> int:
     which: argparse._MutuallyExclusiveGroup = restoring.add_mutually_exclusive_group()
     which.add_argument('--tag', default='')
     which.add_argument('--revision', default='')
+    restoring.add_argument('--compiler', type=Path, default=None,
+                           help="the build's C++ compiler (default $CXX or clang++ on PATH); a cache built by "
+                                'another is skipped')
     expecting: argparse.ArgumentParser = commands.add_parser('expect')
     expecting.add_argument('--workspace', type=Path, required=True)
     expecting.add_argument('--row', choices=sorted(RULES), required=True)
@@ -431,7 +509,10 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             stamp(workspace, arguments.platform, arguments.build_dir.resolve(), deps_listing.stdout, dict(os.environ))
         elif arguments.command == 'restore':
-            restore(workspace, arguments.platform, arguments.repository, arguments.tag, revision=arguments.revision)
+            environment: dict[str, str] = dict(os.environ)
+            compiler_path: Path | None = arguments.compiler or default_compiler(environment)
+            restore(workspace, arguments.platform, arguments.repository, arguments.tag, revision=arguments.revision,
+                    compiler_digest=build_compiler_digest(compiler_path, environment))
         elif arguments.command == 'expect':
             expect(workspace, arguments.row)
         else:
