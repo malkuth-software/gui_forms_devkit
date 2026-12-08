@@ -149,7 +149,8 @@ REF_TEXT: re.Pattern[str] = re.compile(r'[A-Za-z0-9._/-]+')
 RUNTIME_ASSET: str = 'gui-forms-runtime-{platform}.tar.gz'
 CHANNELS: tuple[str, ...] = ('main', 'stable')
 # windows-arm64 (owner, 2026-12-05): fetched when a build publishes it; until its jobs are green
-# no devkit.toml lists it, so no resolve requires it.
+# no devkit.toml lists it, so no resolve requires it. A resolved record carries an entry for every
+# platform the build publishes, required (devkit.toml) or not, and names the optional ones it lacks.
 PLATFORMS: tuple[str, ...] = ('linux-x64', 'linux-arm64', 'macos-arm64', 'windows-x64', 'windows-arm64')
 RELEASES_PER_PAGE: int = 100
 RELEASE_PAGES: int = 3
@@ -383,10 +384,12 @@ def resolve_run(pin: Pin, revision: str, runs: Callable[[str, str], list[dict[st
     listed.sort(key=lambda run: int(run['id']), reverse=True)
     assets: dict[str, dict[str, dict[str, str]]] = {}
     run: dict[str, Any]
+    # Optional platforms are taken from the runs listed for the required ones, never searched for further.
+    wanted: tuple[str, ...] = pin.platforms + optional_platforms(pin)
     for run in listed:
-        missing: list[str] = [platform for platform in pin.platforms if platform not in assets]
-        if not missing:
+        if all(platform in assets for platform in pin.platforms):
             break
+        missing: list[str] = [platform for platform in wanted if platform not in assets]
         held: dict[str, dict[str, Any]] = {str(artifact.get('name', '')): artifact
                                             for artifact in artifacts(pin.repository, str(run['id']))
                                             if not artifact.get('expired')}
@@ -407,8 +410,15 @@ def resolve_run(pin: Pin, revision: str, runs: Callable[[str, str], list[dict[st
                               'source': RUNS_SOURCE, 'tag': 'runs-' + revision[:12], 'revision': revision,
                               'version': '', 'major': pin.major, 'minimum': version_text(pin.minimum),
                               'minimum_revision': pin.minimum_revision,
-                              'manifest': {'revision': revision, 'platforms': {}}, 'assets': assets}
+                              'manifest': {'revision': revision, 'platforms': {}}, 'assets': assets,
+                              'optional_absent': [platform for platform in optional_platforms(pin)
+                                                  if platform not in assets]}
     return record
+
+
+def optional_platforms(pin: Pin) -> tuple[str, ...]:
+    """The known platforms devkit.toml does not require: recorded when a build publishes them."""
+    return tuple(platform for platform in PLATFORMS if platform not in pin.platforms)
 
 
 def required_assets(platforms: tuple[str, ...]) -> list[str]:
@@ -505,11 +515,25 @@ def resolved_record(pin: Pin, channel: str, candidate: Candidate, manifest: dict
         if runtime in candidate.assets:
             entry['runtime'] = {'name': runtime, 'sha256': asset_digest(candidate.assets[runtime])}
         assets[platform] = entry
+    absent: list[str] = []
+    for platform in optional_platforms(pin):
+        sdk_name: str = SDK_ASSET.format(platform=platform)
+        if sdk_name not in candidate.assets:
+            absent.append(platform)
+            continue
+        optional: dict[str, dict[str, str]] = {'sdk': {'name': sdk_name,
+                                                       'sha256': asset_digest(candidate.assets[sdk_name])}}
+        for kind, pattern in (('cache', CACHE_ASSET), ('runtime', RUNTIME_ASSET)):
+            name = pattern.format(platform=platform)
+            if name in candidate.assets:
+                optional[kind] = {'name': name, 'sha256': asset_digest(candidate.assets[name])}
+        assets[platform] = optional
     revision: str = str(manifest.get('revision', '')) or candidate.revision
     record: dict[str, Any] = {'schema': 1, 'repository': pin.repository, 'channel': channel, 'tag': candidate.tag,
                               'revision': revision, 'version': str(manifest.get('version', '')),
                               'major': pin.major, 'minimum': version_text(pin.minimum),
-                              'minimum_revision': pin.minimum_revision, 'manifest': manifest, 'assets': assets}
+                              'minimum_revision': pin.minimum_revision, 'manifest': manifest, 'assets': assets,
+                              'optional_absent': absent}
     return record
 
 
@@ -806,7 +830,9 @@ def fetch(workspace: Path, platform: str, dry_run: bool = False,
     record: dict[str, Any] = read_resolved(workspace)
     assets: Any = record.get('assets', {}).get(platform)
     if not isinstance(assets, dict):
-        raise ResolveError('The resolved build ' + str(record.get('tag')) + ' has no SDK for ' + platform)
+        reason: str = (' (an optional platform this build does not publish)'
+                       if platform in record.get('optional_absent', []) else '')
+        raise ResolveError('The resolved build ' + str(record.get('tag')) + ' has no SDK for ' + platform + reason)
     if record.get('source') == RUNS_SOURCE:
         return fetch_test_cache(workspace, record, platform, assets['sdk'], dry_run, artifact_downloader)
     if isinstance(assets.get('runtime'), dict):

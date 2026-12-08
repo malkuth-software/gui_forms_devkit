@@ -144,6 +144,29 @@ class ResolveTests(unittest.TestCase):
         self.assertEqual(self.run_resolve(fixture)['revision'], sha(1))
         self.assertNotIn('build-' + sha(2), fixture.read)
 
+    def test_optional_platforms_are_recorded_when_published_and_named_when_not(self) -> None:
+        # The class: a platform devkit.toml does not require (windows-arm64) is fetched whenever the resolved
+        # build publishes it, never required of a build, and named when absent, so a row that needs it says why.
+        optional: str = 'windows-arm64'
+        with_it: dict[str, Any] = release('build-' + sha(2), '2026-11-22T00:00:00Z', platforms=PLATFORMS + (optional,))
+        fixture: Fixture = Fixture([release('build-' + sha(1), '2026-11-20T00:00:00Z'), with_it],
+                                   {'build-' + sha(1): sdk_manifest('1.0.3'), 'build-' + sha(2): sdk_manifest('1.0.4')})
+        record: dict[str, Any] = self.run_resolve(fixture)
+        self.assertEqual(record['revision'], sha(2))
+        self.assertEqual(record['assets'][optional]['sdk']['name'], 'gui-forms-sdk-windows-arm64.tar.gz')
+        self.assertEqual(record['assets'][optional]['cache']['name'], 'gui-forms-cache-windows-arm64.tar.gz')
+        self.assertNotIn(optional, record['optional_absent'])
+        without: Fixture = Fixture([release('build-' + sha(1), '2026-11-20T00:00:00Z')],
+                                   {'build-' + sha(1): sdk_manifest('1.0.3')})
+        record = self.run_resolve(without)
+        self.assertEqual(record['revision'], sha(1))
+        self.assertNotIn(optional, record['assets'])
+        self.assertIn(optional, record['optional_absent'])
+        resolver.write_resolved(self.workspace, record)
+        with self.assertRaisesRegex(resolver.ResolveError,
+                                    'has no SDK for windows-arm64 \\(an optional platform this build does not publish\\)'):
+            resolver.fetch(self.workspace, optional)
+
     def test_a_build_without_the_sdk_manifest_is_skipped(self) -> None:
         fixture: Fixture = Fixture([release('build-' + sha(2), '2026-11-22T00:00:00Z', manifest=False)], {})
         with self.assertRaises(resolver.ResolveError):
@@ -489,6 +512,13 @@ class RunResolveTests(unittest.TestCase):
         resolver.write_resolved(workspace, record)
         with self.assertRaisesRegex(resolver.ResolveError, 'has no SDK for macos-arm64'):
             resolver.fetch(workspace, 'macos-arm64')
+
+    def test_an_optional_platform_is_taken_from_the_runs_listed_for_the_required_ones(self) -> None:
+        self.artifacts['10'].append(test_cache_artifact('windows-arm64', 7))
+        record: dict[str, Any] = resolver.resolve_run(pin(), HEAD, self.list_runs, self.list_artifacts)
+        self.assertEqual(record['assets']['windows-arm64']['sdk']['run'], '10')
+        self.assertNotIn('windows-arm64', record['optional_absent'])
+        self.assertEqual(self.listed, ['30', '20', '10'])
 
     def test_no_test_cache_at_all_qualifies_nothing(self) -> None:
         self.runs = [run for run in self.runs if run['id'] == 40]
