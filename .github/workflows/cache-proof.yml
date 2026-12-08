@@ -125,7 +125,7 @@ jobs:
       matrix:
         target:
           - {runner: macos-15, platform: macos-arm64, shell: bash}
-          - {runner: windows-2022, platform: windows-x64, shell: 'msys2 {0}'}
+          - {runner: windows-2022, platform: windows-x64, shell: bash}
           - {runner: ubuntu-24.04, platform: linux-x64, shell: bash}
           - {runner: ubuntu-24.04-arm, platform: linux-arm64, shell: bash}
         row: ${{ fromJSON(needs.rows.outputs.devkit) }}
@@ -187,6 +187,10 @@ jobs:
           cmake --build "$BUILD_DIR" --parallel 4
           mkdir -p .ci
           ccache --print-stats > .ci/ccache-stats-${{ matrix.row.row }}.txt
+      # As build.yml: every Windows compile and link on STXlib's own runtime.
+      - name: Check the own runtime evidence
+        if: runner.os == 'Windows'
+        run: python -B .ci/gui_forms-tools/tools/own_runtime.py evidence --build "$BUILD_DIR" --dlls "$BUILD_DIR"
       - name: Prove the row
         run: |
           python -B harness/harness/devkit_cache.py prove --workspace . --platform ${{ matrix.target.platform }} \
@@ -215,7 +219,7 @@ jobs:
       matrix:
         target:
           - {runner: macos-15, platform: macos-arm64, shell: bash}
-          - {runner: windows-2022, platform: windows-x64, shell: 'msys2 {0}'}
+          - {runner: windows-2022, platform: windows-x64, shell: bash}
           - {runner: ubuntu-24.04, platform: linux-x64, shell: bash}
           - {runner: ubuntu-24.04-arm, platform: linux-arm64, shell: bash}
         cache: [current, previous]

@@ -53,24 +53,38 @@ runs:
         HARNESS_WINDOWS_ARCH: ${{ inputs.arch }}
       run: |
         python -B .ci/gui_forms-tools/tools/own_runtime.py build --out .ci/own-runtime --jobs 4 --github-env
-        toolchain="$GITHUB_WORKSPACE/.ci/gui_forms-tools/cmake/llvm22-windows-msvc.cmake"
-        if command -v cygpath >/dev/null; then toolchain="$(cygpath -m "$toolchain")"; fi
+        toolchain="$(cd "$GITHUB_WORKSPACE" && { pwd -W 2>/dev/null || pwd; })/.ci/gui_forms-tools/cmake/llvm22-windows-msvc.cmake"
         echo "toolchain=$toolchain" >> "$GITHUB_OUTPUT"
     # own_runtime.py's settings reach $GITHUB_ENV, so this later step reads them.
+    # GUI.Forms' own configure line for this host (tools/toolkit_configure.py
+    # toolchain: OWN, the Windows target, the three locations and, in CI, a link
+    # map beside every image for the evidence check), less the toolchain file,
+    # which the output above names; an older GUI.Forms without the subcommand
+    # gets the same settings composed here.
     - name: Name the own runtime's configure options
       id: options
       shell: bash
       env:
         ARCH: ${{ inputs.arch }}
       run: |
-        options="-DGUI_FORMS_MSVC_RUNTIME=OWN"
-        # windows-x64's options are unchanged; another target is named.
-        if [ "$ARCH" != x64 ]; then options="$options -DGUI_FORMS_WINDOWS_ARCH=$ARCH"; fi
-        for name in GUI_FORMS_OWN_RUNTIME_SOURCE GUI_FORMS_OWN_RUNTIME_PREFIX GUI_FORMS_LIBCXX_PREFIX; do
-          if [ -z "${!name:-}" ]; then
-            echo "own_runtime.py set no $name; the toolchain cannot find the own runtime" >&2
-            exit 1
-          fi
-          options="$options -D$name=\"${!name}\""
-        done
+        if grep -q "'toolchain'" .ci/gui_forms-tools/tools/toolkit_configure.py 2>/dev/null; then
+          options=""
+          for option in $(python -B .ci/gui_forms-tools/tools/toolkit_configure.py toolchain); do
+            case "$option" in -DCMAKE_TOOLCHAIN_FILE=*) ;; *) options="$options $option" ;; esac
+          done
+          options="${options# }"
+        else
+          options="-DGUI_FORMS_MSVC_RUNTIME=OWN"
+          # windows-x64's options are unchanged; another target is named.
+          if [ "$ARCH" != x64 ]; then options="$options -DGUI_FORMS_WINDOWS_ARCH=$ARCH"; fi
+          for name in GUI_FORMS_OWN_RUNTIME_SOURCE GUI_FORMS_OWN_RUNTIME_PREFIX GUI_FORMS_LIBCXX_PREFIX; do
+            if [ -z "${!name:-}" ]; then
+              echo "own_runtime.py set no $name; the toolchain cannot find the own runtime" >&2
+              exit 1
+            fi
+            options="$options -D$name=\"${!name}\""
+          done
+        fi
+        test -n "$options"
         echo "cmake-options=$options" >> "$GITHUB_OUTPUT"
+        echo "cmake-options=$options"

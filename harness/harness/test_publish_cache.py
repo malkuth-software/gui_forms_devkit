@@ -97,12 +97,10 @@ class MainTests(unittest.TestCase):
             inputs: Path = Path(directory) / 'inputs.json'
             inputs.write_text(json.dumps({'platform': 'windows-x64', 'revision': 'c' * 40}))
             arguments: list[str] = ['publish_cache.py', '--platform', 'windows-x64', '--tag', 'gf-' + 'a' * 40,
-                                    '--inputs', str(inputs), '--asset', 'dist/a.zip', '--no-toolchain']
+                                    '--inputs', str(inputs), '--asset', 'dist/a.zip']
             with patch("sys.argv", arguments), \
                  patch.dict(os.environ, {'GITHUB_SHA': 'c' * 40, 'GITHUB_REPOSITORY': 'owner/devkit'}), \
                  patch.object(publish_cache.project, 'current', return_value=devkit), \
-                 patch.object(publish_cache.windows_toolchain, 'publication_files',
-                              side_effect=AssertionError('no toolchain')), \
                  patch.object(publish_cache, 'publish',
                               side_effect=lambda repository, revision, archive, tag: published.append(
                                   (archive.as_posix(), revision, tag))):

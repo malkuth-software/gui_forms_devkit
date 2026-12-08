@@ -71,7 +71,7 @@ jobs:
         # (`windows-arm64`: checkpoint pull requests, a dispatched lockstep)
         # until its builds are green; it needs a GUI.Forms build that
         # publishes a windows-arm64 SDK. devkit.toml does not list it yet.
-        include: ${{ fromJSON(inputs.windows-arm64 && '[{"runner":"macos-15","platform":"macos-arm64","shell":"bash"},{"runner":"windows-2022","platform":"windows-x64","shell":"msys2 {0}"},{"runner":"ubuntu-24.04","platform":"linux-x64","shell":"bash"},{"runner":"ubuntu-24.04-arm","platform":"linux-arm64","shell":"bash"},{"runner":"windows-11-arm","platform":"windows-arm64","shell":"msys2 {0}"}]' || '[{"runner":"macos-15","platform":"macos-arm64","shell":"bash"},{"runner":"windows-2022","platform":"windows-x64","shell":"msys2 {0}"},{"runner":"ubuntu-24.04","platform":"linux-x64","shell":"bash"},{"runner":"ubuntu-24.04-arm","platform":"linux-arm64","shell":"bash"}]') }}
+        include: ${{ fromJSON(inputs.windows-arm64 && '[{"runner":"macos-15","platform":"macos-arm64","shell":"bash"},{"runner":"windows-2022","platform":"windows-x64","shell":"bash"},{"runner":"ubuntu-24.04","platform":"linux-x64","shell":"bash"},{"runner":"ubuntu-24.04-arm","platform":"linux-arm64","shell":"bash"},{"runner":"windows-11-arm","platform":"windows-arm64","shell":"bash"}]' || '[{"runner":"macos-15","platform":"macos-arm64","shell":"bash"},{"runner":"windows-2022","platform":"windows-x64","shell":"bash"},{"runner":"ubuntu-24.04","platform":"linux-x64","shell":"bash"},{"runner":"ubuntu-24.04-arm","platform":"linux-arm64","shell":"bash"}]') }}
     runs-on: ${{ matrix.runner }}
     continue-on-error: ${{ matrix.platform == 'windows-arm64' }}
     timeout-minutes: 90
@@ -197,6 +197,13 @@ jobs:
           mkdir -p .ci
           ccache --print-stats > .ci/ccache-stats.txt
           ccache --show-stats
+      # Every Windows compile and link is on STXlib's own runtime: GUI.Forms'
+      # own_runtime.py evidence reads the include search list, the link
+      # commands and maps and every DLL's imports, and fails on any MinGW,
+      # Visual C++ or Windows SDK header or library.
+      - name: Check the own runtime evidence
+        if: runner.os == 'Windows'
+        run: python -B .ci/gui_forms-tools/tools/own_runtime.py evidence --build "$BUILD_DIR" --dlls "$BUILD_DIR"
       # Every linked Mach-O must list each function offset once in its
       # __unwind_info (harness/harness/check_unwind_unique.py,
       # harness/docs/patched-linker.md); also after a failed build.
@@ -223,7 +230,6 @@ jobs:
           runtime="${GUI_FORMS_DEVKIT_LLVM_RUNTIME:-}"
           platform_runtime=""
           if [ "$RUNNER_OS" = "macOS" ]; then platform_runtime="--runtime $runtime"; fi
-          if [ "$RUNNER_OS" = "Windows" ]; then platform_runtime="--runtime-dir $(dirname "$(command -v clang++)")"; fi
           python -B programs/tools/package_programs.py --platform ${{ matrix.platform }} --build-dir "$BUILD_DIR" \
             --version "${{ inputs.version }}" --out dist --sdk .sdk/gui-forms-sdk $platform_runtime
           python -B pocket_reference/tools/package.py --build "$BUILD_DIR/pocket_reference" \
