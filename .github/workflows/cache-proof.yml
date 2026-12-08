@@ -35,8 +35,6 @@ on:
         description: the GUI.Forms commit to prove against (empty for the newest green build)
         type: string
         default: ''
-  schedule:
-    - cron: '41 4 * * *'
 permissions:
   contents: read
 concurrency:
