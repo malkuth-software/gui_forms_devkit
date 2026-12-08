@@ -72,7 +72,6 @@ prove
         stable, floor       recorded; a warning below a 50% hit rate
         gui-forms-current   GUI.Forms built at R from its own published
                             cache: at least a 98% hit rate
-        gui-forms-previous  the same from R-1's cache: recorded
 
     Each row is appended to .ci/cache-proof-<platform>.json (the job's
     artifact) and, under Actions, to the job summary. Exit 1 when a row
@@ -124,7 +123,6 @@ RULES: dict[str, Rule] = {
     'stable': Rule('rate', 0.0, 0.5),
     'floor': Rule('rate', 0.0, 0.5),
     'gui-forms-current': Rule('rate', 0.98, 0.0),
-    'gui-forms-previous': Rule('rate', 0.0, 0.0),
 }
 
 

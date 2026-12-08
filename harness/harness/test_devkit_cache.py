@@ -195,7 +195,6 @@ class VerdictTests(unittest.TestCase):
     def test_gui_forms_own_cache_needs_ninety_eight_percent(self) -> None:
         self.assertEqual(cache.judge('gui-forms-current', self.counters(98, 0, 2), 0)['verdict'], 'pass')
         self.assertEqual(cache.judge('gui-forms-current', self.counters(97, 0, 3), 0)['verdict'], 'fail')
-        self.assertEqual(cache.judge('gui-forms-previous', self.counters(0, 0, 3), 0)['verdict'], 'pass')
 
     def test_prove_appends_the_row_and_fails_through_main(self) -> None:
         root: Path = Path(tempfile.mkdtemp())
