@@ -1,0 +1,159 @@
+/* SPDX-License-Identifier: MIT */
+/* The plant-equipment exhibit's daylight control room, over the
+   windows-professional base. The equipment is the program's own control
+   types (src/exhibits/plant_controls.hpp): process-tank, pump-symbol,
+   valve-symbol and pipe-run. Every colour of the equipment is here; the
+   program's code names none.
+
+   Grounds are near-white; text is dark at about 7:1; an accent (a state)
+   goes in an outline or a lamp, never in a dark face. A lamp that is off is
+   dark: its lamp is out. */
+
+:root {
+  color-scheme: light dark;
+  color-roles: plant-running from success-on-paper, plant-stopped from muted-ink-on-paper, plant-tripped from invalid-ink-on-tint, plant-warning from pending-ink-on-tint, plant-liquid from ink-on-soft-paper, plant-ink from ink-on-paper, plant-disabled from disabled-ink-on-paper;
+  plant-running: #185c2a on #f2f4f5;
+  plant-stopped: #4b545b on #f2f4f5;
+  plant-tripped: #9a1f18 on #fbeceb;
+  plant-warning: #6e4800 on #fff4dc;
+  plant-liquid: #1a4570 on #cfe3f5;
+  plant-ink: #45525d on #f2f4f5;
+  plant-disabled: #949da4 on #f2f4f5;
+}
+
+/* The same room when the window prefers dark: the roles follow it. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    plant-running: #82b361 on #141a14;
+    plant-stopped: #6f7a70 on #141a14;
+    plant-tripped: #e0675a on #2a1412;
+    plant-warning: #c49640 on #261d0c;
+    plant-liquid: #7fa3bd on #1a3346;
+    plant-ink: #82b361 on #141a14;
+    plant-disabled: #4f564f on #141a14;
+  }
+}
+
+/* The board the equipment stands on: a soft, near-neutral ground. */
+panel.plant-board::part(face) {
+  background: #f2f4f5;
+  border: none;
+}
+
+/* -- By part role: these reach the three equipment types at once. -------- */
+
+.equipment::role(label) { color: role(plant-ink); }
+.equipment::role(label):disabled { color: role(plant-disabled); }
+.equipment::role(face):hover { border-color: role(plant-ink foreground); }
+.equipment::role(face):state(selected) { outline: 2px solid role(plant-ink foreground); outline-offset: 2px; }
+.equipment::role(face):disabled { opacity: 0.6; }
+
+/* -- process-tank --------------------------------------------------------- */
+
+/* The tank's style properties (registered by process-tank, read by its
+   code): a thin wall, a dished head, a mark every 25 %. */
+process-tank::part(shell) {
+  background: linear-gradient(to right, #d9dee3, #f8f9fa 38%, #d3d9df);
+  border: 1px solid role(plant-stopped foreground);
+  --wall-thickness: 1.5px;
+  --head-shape: dished;
+}
+/* The liquid: the program's liquid-surface primitive, in the tank's
+   --liquid-colour, which moves over 200 ms when a level alarm changes it. */
+process-tank::part(liquid) {
+  primitive: liquid-surface;
+  meniscus: 2;
+  bands: 3;
+  shade: 0.16;
+  --liquid-colour: role(plant-liquid background);
+  transition: --liquid-colour 200ms ease-out;
+}
+process-tank::part(liquid):state(high-level) {
+  --liquid-colour: color-mix(in oklab, role(plant-liquid background), role(plant-warning foreground) 30%);
+}
+process-tank::part(liquid):state(low-level) {
+  --liquid-colour: color-mix(in oklab, role(plant-liquid background), role(plant-tripped background) 50%);
+}
+process-tank::part(level-marks) { background: role(plant-stopped foreground); color: role(plant-stopped foreground); --level-marks: 4; }
+process-tank::part(setpoint-mark) { background: role(plant-warning foreground); color: role(plant-warning foreground); }
+process-tank::part(setpoint-mark):state(high-level) { background: role(plant-tripped foreground); color: role(plant-tripped foreground); }
+process-tank::part(label):state(high-level) { color: role(plant-tripped); }
+process-tank::part(label):state(low-level) { color: role(plant-warning); }
+
+/* The heater is a lamp: dark while off; lit while heating, its glow
+   following the mix temperature the program publishes. */
+process-tank::part(heater) {
+  background: #3a4046;
+  border: 1px solid role(plant-stopped foreground);
+}
+process-tank::part(heater):state(heating) {
+  background: linear-gradient(to bottom, #ffd27a, #e8841a);
+  opacity: clamp(0.4, calc((var(--mix-temperature) - 20) / 60), 1);
+}
+
+/* -- pump-symbol ---------------------------------------------------------- */
+
+pump-symbol::part(casing) {
+  background: radial-gradient(at 40% 35%, #ffffff, #dde2e6);
+  border: 2px solid role(plant-stopped foreground);
+}
+pump-symbol::part(casing):state(running) { border-color: role(plant-running foreground); }
+pump-symbol::part(casing):state(tripped) { border-color: role(plant-tripped foreground); }
+pump-symbol::part(impeller) { glyph-color: role(plant-stopped foreground); }
+pump-symbol::part(impeller):state(running) { glyph-color: role(plant-running foreground); }
+/* --symbol-standard is left at its initial value here (iso). */
+pump-symbol::part(ports) { background: role(plant-stopped foreground); color: role(plant-stopped foreground); --line-weight: 1.5px; }
+pump-symbol::part(lamp) {
+  background: #2f3438;
+  border: 1px solid role(plant-stopped foreground);
+}
+pump-symbol::part(lamp):state(running) { background: radial-gradient(at 40% 35%, #c9f2b4, #3fae4f); }
+pump-symbol::part(lamp):state(tripped) {
+  background: radial-gradient(at 40% 35%, #ffc2b8, #d8392c);
+  effect: trip-beacon;
+  effect-primary: role(plant-tripped);
+  effect-secondary: role(plant-tripped);
+}
+pump-symbol::part(label):state(tripped) { color: role(plant-tripped); }
+
+/* -- valve-symbol --------------------------------------------------------- */
+
+valve-symbol::part(body) {
+  background: #eef1f3;
+  border: 2px solid role(plant-stopped foreground);
+}
+valve-symbol::part(body):state(open) {
+  background: color-mix(in oklab, #eef1f3, role(plant-running foreground) 10%);
+  border-color: role(plant-running foreground);
+}
+valve-symbol::part(stem) { background: role(plant-stopped foreground); color: role(plant-stopped foreground); --line-weight: 1px; }
+valve-symbol::part(actuator) {
+  background: linear-gradient(to bottom, #f3f5f6, #d6dbe0);
+  border: 1px solid role(plant-stopped foreground);
+}
+
+/* -- pipe-run ------------------------------------------------------------- */
+
+pipe-run::part(wall) {
+  background: #c7cdd3;
+  border: none;
+}
+pipe-run::part(bore) { background: #e4e8eb; }
+pipe-run::part(bore):state(flowing) { background: role(plant-liquid background); }
+
+/* -- The grounds and faces when the window prefers dark: dark faces on a
+   dark ground, so nothing light sits on the dark board. Written last, so
+   they stand over the light ones above. ---------------------------------- */
+
+@media (prefers-color-scheme: dark) {
+  panel.plant-board::part(face) { background: #141a14; }
+  process-tank::part(shell) { background: linear-gradient(to right, #1b221b, #283028 38%, #182018); }
+  pump-symbol::part(casing) { background: radial-gradient(at 40% 35%, #2a322a, #1a201a); }
+  pump-symbol::part(lamp) { background: #0c0f0c; }
+  process-tank::part(heater) { background: #0c0f0c; }
+  valve-symbol::part(body) { background: #1f261f; }
+  valve-symbol::part(body):state(open) { background: color-mix(in oklab, #1f261f, role(plant-running foreground) 14%); }
+  valve-symbol::part(actuator) { background: linear-gradient(to bottom, #2a322a, #1a201a); }
+  pipe-run::part(wall) { background: #2a322a; }
+  pipe-run::part(bore) { background: #1a201a; }
+}

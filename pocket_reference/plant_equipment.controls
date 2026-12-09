@@ -1,0 +1,76 @@
+# gui-forms control declarations 1
+control process-tank
+part region region
+part shell face
+part liquid fill
+part level-marks tick
+part setpoint-mark marker
+part heater indicator
+part label label
+part focus focus
+publish normal
+publish hot
+publish focused
+publish focus-visible
+publish selected
+publish enabled
+publish disabled
+state high-level
+state low-level
+state heating
+style --wall-thickness shell length use=arrangement minimum=0.5 maximum=8 initial=1.5
+style --level-marks level-marks integer use=paint minimum=0 maximum=10 initial=4
+style --head-shape shell choice use=paint choices=flat,dished,cone initial=dished
+style --liquid-colour liquid colour use=paint initial=#7fb0dcff animatable=yes
+control pump-symbol
+part region region
+part casing face
+part ports divider
+part impeller glyph
+part lamp indicator
+part label label
+part focus focus
+publish normal
+publish hot
+publish focused
+publish focus-visible
+publish selected
+publish enabled
+publish disabled
+state running
+state tripped
+style --symbol-standard - choice use=paint choices=iso,isa initial=iso
+style --line-weight ports length use=paint minimum=0.5 maximum=4 initial=1
+control valve-symbol
+part region region
+part body face
+part stem divider
+part actuator actuator
+part label label
+part focus focus
+publish normal
+publish hot
+publish focused
+publish focus-visible
+publish selected
+publish enabled
+publish disabled
+state open
+style --symbol-standard - choice use=paint choices=iso,isa initial=iso
+style --line-weight stem length use=paint minimum=0.5 maximum=4 initial=1
+control pipe-run
+part region region
+part wall well
+part bore fill
+publish normal
+publish hot
+publish enabled
+publish disabled
+state flowing
+primitive liquid-surface introduced=0.3 roles=fill cost=48,64,0
+parameter meniscus number minimum=0 maximum=8 default=2
+parameter bands number minimum=0 maximum=8 default=3
+parameter shade number minimum=0 maximum=0.6 default=0.18
+parameter tint colour default=#7fb0dcff
+effect trip-beacon parent=pump-symbol version=1 rate=20
+published-value mix-temperature

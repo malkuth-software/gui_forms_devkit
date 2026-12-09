@@ -72,7 +72,8 @@ void test_list_names_every_interface() {
         require(pr::find_interface(spec.id) == &spec, std::string(spec.id) + ": found by its id");
     }
     for (const std::string_view id :
-         {"reference", "operator-station", "signal-analyser", "claim-form", "node-graph", "chat-stress"})
+         {"reference", "operator-station", "plant-equipment", "signal-analyser", "claim-form", "node-graph",
+          "chat-stress"})
         require(ids.contains(id), "the catalogue has " + std::string(id));
     require(pr::interfaces().front().id == "reference", "the reference comes first");
     // The views come with the devkit's view libraries, all or none.
@@ -102,6 +103,9 @@ void check_opening_state(std::string_view id, gf::Window &window) {
     } else if (id == "operator-station") {
         const std::shared_ptr<gf::ListView> alarms = find_control<gf::ListView>(window, "operator.alarms");
         require(!(*alarms).items().empty(), "the station lists the plant's alarms");
+    } else if (id == "plant-equipment") {
+        const std::shared_ptr<gf::ListView> parts = find_control<gf::ListView>(window, "plant.parts");
+        require(!(*parts).items().empty(), "the plant pane lists the selected pump's parts");
     } else if (id == "signal-analyser") {
         const std::shared_ptr<gf::ListView> table = find_control<gf::ListView>(window, "analyser.measurements");
         require((*table).items().size() == 7U, "the analyser lists seven measurements");
