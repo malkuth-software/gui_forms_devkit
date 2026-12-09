@@ -133,7 +133,15 @@ the text is made and tested.
 Its three speed mockups (`market-board`, `card-stream` and `tile-sweep`, in
 `pocket_reference/src/mockups/`) are worked examples of animation and live
 content: each runs its moving part on a threaded sub-surface, steps on the
-sub-surface's own UI timer and damages only what changed. GUI.Forms'
+sub-surface's own UI timer and damages only what changed. The strip
+across their top (`frame_meter.hpp`, `frame_meter.cpp`) is the example to
+copy for a program that draws its own pixels on the window's thread: its
+bar is a `LiveSurface` the program writes, placed by a small control
+(`MeterBar`) and stepped by the surface's `LiveSurfacePacer`
+(`connect_ready`), with no timer. The pacer posts the next step once the
+window has shown the last frame, the step moves the marker by the display
+time the pacer names, and a paused, hidden or occluded meter holds no
+wake. GUI.Forms'
 [Animation and live content](https://gui-forms.readthedocs.io/en/latest/user/animation-and-live-content.html)
 page explains the patterns.
 
