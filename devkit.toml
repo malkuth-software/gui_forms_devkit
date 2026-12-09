@@ -21,6 +21,8 @@ minimum = "1.0.6"
 # GUI.Forms' layer-order header paths (gui_forms/engine/part_painting,
 # gui_forms/theme/authored_gradient, gui_forms/types/engine_types), which the
 # devkit includes since deccf9f, first reached main in step 13 (GUI.Forms #519).
+# It also carries attach_gallery_window (the Gallery run as an application,
+# programs/shell/gallery_application_run.hpp), which came without a version bump.
 minimum_revision = "b44331f45e84e0ce37cdffcdf7a163a49ccd2e05"
 # "main": the newest build-<sha> pre-release carrying every platform's SDK and
 # cache; "stable": the newest v<major>.* release.
