@@ -23,7 +23,7 @@ The variables:
 - HARNESS_ENV_PREFIX, the project's env_prefix, and <PREFIX>_LLVM_RUNTIME
   and HARNESS_LLVM_RUNTIME, the C++ runtime under .build/toolchain/ when
   exactly one holds a runtime-manifest.json (the macOS runtime in the cache
-  archive, the Linux runtime in the runtime archive): cmake/llvm22.cmake
+  archive, the Linux runtime in the runtime archive): cmake/llvm.cmake
   reads <HARNESS_ENV_PREFIX>_LLVM_RUNTIME, else HARNESS_LLVM_RUNTIME, so a
   shell that loaded the record configures without further settings;
 - the project's [bootstrap] environment, then its [bootstrap.<platform>]

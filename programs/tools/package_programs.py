@@ -77,7 +77,7 @@ WINDOWS_SYSTEM_DLLS: frozenset[str] = frozenset({
 })
 # Runtime DLLs no Windows binary may import. Windows builds
 # x86_64-pc-windows-msvc on STXlib's own runtime (owner, 2026-11-24;
-# cmake/llvm22-windows-msvc-own.cmake): libc++ and STXlib's C++ runtime are
+# cmake/llvm-windows-msvc-own.cmake): libc++ and STXlib's C++ runtime are
 # linked statically and the one C library is ucrtbase.dll, imported by name.
 # So no Microsoft C or C++ runtime (msvcrt, vcruntime, msvcp, concrt, the
 # debug UCRT or the api-ms-win-crt forwarders), no GCC runtime (libgcc_s,
@@ -93,13 +93,13 @@ NOTICES_NAME: str = "THIRD_PARTY_NOTICES.md"
 # none of them.
 GPL_TITLE: re.Pattern[str] = re.compile(r"GNU (LESSER |LIBRARY |AFFERO )?GENERAL PUBLIC LICENSE")
 # The LLVM runtime shared libraries a Linux program must not need. Linux links
-# libc++ 22, libc++abi and LLVM's libunwind statically (cmake/llvm22.cmake),
+# libc++ 23, libc++abi and LLVM's libunwind statically (cmake/llvm.cmake),
 # as Windows links its runtimes: a shipped program depends on no C++ runtime
 # library (owner, 2026-11-15), so a package whose binaries name one of these
 # is refused rather than bundling it.
 LINUX_LLVM_RUNTIME: re.Pattern[str] = re.compile(r"(libc\+\+|libc\+\+abi|libunwind)\.so\.\d+")
 # A runtime library's name where ldd or readelf -d prints one:
-# "\tlibc++.so.1 => /usr/lib/llvm-22/lib/libc++.so.1 (0x...)",
+# "\tlibc++.so.1 => /usr/lib/llvm-23/lib/libc++.so.1 (0x...)",
 # "\tlibunwind.so.1 => not found" or
 # " 0x0000000000000001 (NEEDED)  Shared library: [libc++abi.so.1]".
 LINUX_LLVM_RUNTIME_MENTION: re.Pattern[str] = re.compile(
@@ -147,7 +147,7 @@ FIRST_PARTY_LIBRARY: re.Pattern[str] = re.compile(
     r"(?:lib)?(?:gui_forms_|gui_drawing_|stxlib_|stx_|freetype|harfbuzz)[^/\\]*",
     re.IGNORECASE)
 # The LLVM runtime dylibs a macOS program may still name while the pinned
-# runtime tree has no static libc++ archives (cmake/llvm22.cmake sets
+# runtime tree has no static libc++ archives (cmake/llvm.cmake sets
 # GUI_FORMS_STATIC_CXX_RUNTIME when it has them; template_harness builds the
 # tree). They are bundled into Contents/Frameworks until then; nothing else
 # outside /System and /usr/lib is.
@@ -169,7 +169,7 @@ def refused_dependency(name: str) -> str | None:
         return (f"{base} is a GUI.Forms, STXlib or bundled library; a program is one module "
                 "and links it statically")
     if LINUX_LLVM_RUNTIME.fullmatch(base) is not None:
-        return f"{base} is the LLVM runtime, which Linux programs link statically (cmake/llvm22.cmake)"
+        return f"{base} is the LLVM runtime, which Linux programs link statically (cmake/llvm.cmake)"
     if WINDOWS_FORBIDDEN_RUNTIME_DLL.fullmatch(base) is not None:
         return (f"{base} is a compiler or C runtime; Windows binaries link libc++ and STXlib's "
                 "runtime statically and import only ucrtbase.dll")
@@ -931,7 +931,7 @@ class Packager:
         if self.runtime is not None and audit.is_file():
             self.run([sys.executable, str(audit), str(app)])
         else:
-            self.log("  macOS minimum audit skipped: no --runtime prefix (local build without the LLVM 22 toolchain file)")
+            self.log("  macOS minimum audit skipped: no --runtime prefix (local build without the LLVM 23 toolchain file)")
         self.run(["codesign", "--force", "--deep", "--sign", "-", str(app)])
         self.run(["codesign", "--verify", "--deep", "--strict", str(app)])
         archive = self.out / names["archive"]
@@ -1128,7 +1128,7 @@ class Packager:
             needed = linux_runtime_dependencies(resolved)
             if needed:
                 raise RuntimeError(f"{executable.name} loads {', '.join(needed)} (ldd); Linux programs "
-                                   "link the LLVM runtime statically (cmake/llvm22.cmake)")
+                                   "link the LLVM runtime statically (cmake/llvm.cmake)")
             if "not found" in resolved:
                 raise RuntimeError(f"{executable.name} has unresolved shared libraries")
         return binaries
@@ -1273,7 +1273,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--manifest", type=Path, default=MANIFEST_PATH)
     parser.add_argument("--revision", default=None, help="source sha recorded in package manifests (default: GITHUB_SHA or git HEAD)")
     parser.add_argument("--runtime", type=Path, default=None,
-                        help="macOS: LLVM 22 runtime prefix whose lib/ supplies libc++ (default $GUI_FORMS_LLVM_RUNTIME)")
+                        help="macOS: LLVM 23 runtime prefix whose lib/ supplies libc++ (default $GUI_FORMS_LLVM_RUNTIME)")
     parser.add_argument("--runtime-dir", type=Path, default=None,
                         help="Windows, optional: a toolchain bin directory; its prefix supplies the "
                              "licences of the statically linked runtimes ($MSYS_PREFIX in packaging/licenses.json). "

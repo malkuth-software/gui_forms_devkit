@@ -7,7 +7,7 @@
 # the same revision, reuses it when its stamp matches and builds it otherwise
 # (the fallback), then sets the three variables its toolchain reads.
 #
-# Output `toolchain`: GUI.Forms' cmake/llvm22-windows-msvc.cmake at that
+# Output `toolchain`: GUI.Forms' cmake/llvm-windows-msvc.cmake at that
 # revision, the CMAKE_TOOLCHAIN_FILE a consumer builds with on Windows.
 # Output `cmake-options`: the -D settings that toolchain needs beside it,
 # GUI_FORMS_MSVC_RUNTIME=OWN and the three locations, as GUI.Forms' own
@@ -85,7 +85,7 @@ runs:
         HARNESS_WINDOWS_ARCH: ${{ inputs.arch }}
       run: |
         python -B .ci/gui_forms-tools/tools/own_runtime.py build --out .ci/own-runtime --jobs 4 --github-env
-        toolchain="$(cd "$GITHUB_WORKSPACE" && { pwd -W 2>/dev/null || pwd; })/.ci/gui_forms-tools/cmake/llvm22-windows-msvc.cmake"
+        toolchain="$(cd "$GITHUB_WORKSPACE" && { pwd -W 2>/dev/null || pwd; })/.ci/gui_forms-tools/cmake/llvm-windows-msvc.cmake"
         echo "toolchain=$toolchain" >> "$GITHUB_OUTPUT"
     # own_runtime.py's settings reach $GITHUB_ENV, so this later step reads them.
     # GUI.Forms' own configure line for this host (tools/toolkit_configure.py

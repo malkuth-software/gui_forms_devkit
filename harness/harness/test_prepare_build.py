@@ -18,7 +18,7 @@ class PrepareTests(unittest.TestCase):
         def runner(command: list[str]) -> str:
             commands.append(command)
             if 'own_runtime.py' in ' '.join(command):
-                return ('own runtime: reused (STXlib abc1234, LLVM 22.1.8)\n'
+                return ('own runtime: reused (STXlib abc1234, LLVM 23.1.7)\n'
                         'GUI_FORMS_OWN_RUNTIME_SOURCE=W/.ci/own-runtime/stxlib\n'
                         'GUI_FORMS_OWN_RUNTIME_PREFIX=W/.ci/own-runtime/own-runtime\n'
                         'GUI_FORMS_LIBCXX_PREFIX=W/.ci/own-runtime/libcxx\n')

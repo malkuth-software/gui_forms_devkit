@@ -391,7 +391,7 @@ class FetchTests(unittest.TestCase):
         runtime: Path = self.archives / 'gui-forms-runtime-macos-arm64.tar.gz'
         with tarfile.open(runtime, 'w:gz') as archive:
             data: bytes = b'{}'
-            info: tarfile.TarInfo = tarfile.TarInfo('.build/toolchain/llvm-22.1.8-macos14/runtime-manifest.json')
+            info: tarfile.TarInfo = tarfile.TarInfo('.build/toolchain/llvm-23.1.7-macos14/runtime-manifest.json')
             info.size = len(data)
             archive.addfile(info, io.BytesIO(data))
         self.record(sha(1), sdk)
@@ -403,7 +403,7 @@ class FetchTests(unittest.TestCase):
         def download(repository: str, tag: str, name: str, directory: Path) -> Path:
             return runtime if name == runtime.name else sdk
         resolver.fetch(self.workspace, 'macos-arm64', downloader=download)
-        self.assertTrue((self.workspace / '.build/toolchain/llvm-22.1.8-macos14/runtime-manifest.json').is_file())
+        self.assertTrue((self.workspace / '.build/toolchain/llvm-23.1.7-macos14/runtime-manifest.json').is_file())
         self.assertTrue((self.workspace / resolver.RUNTIME_RECORD).is_file())
 
     def test_a_runtime_asset_is_recorded_when_published(self) -> None:
@@ -556,7 +556,7 @@ def test_cache_zip(directory: Path, platform: str, marker: str, manifest_platfor
                            (root + '/prefix/lib/cmake/GUIForms/GUIFormsConfig.cmake', marker.encode()),
                            (root + '/manifest.json', json.dumps({
                                'platform': manifest_platform or platform, 'version': '1.0.8',
-                               'commit': sha(5), 'tree': sha(6), 'cxx_compiler_version': '22.1.8'}).encode())):
+                               'commit': sha(5), 'tree': sha(6), 'cxx_compiler_version': '23.1.7'}).encode())):
             info: tarfile.TarInfo = tarfile.TarInfo(name)
             info.size = len(data)
             payload.addfile(info, io.BytesIO(data))

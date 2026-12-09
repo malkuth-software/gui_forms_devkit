@@ -34,7 +34,7 @@ takes the first candidate that:
   green) and the SDK manifest;
 - has the pinned major and a version of at least `minimum`;
 - when `minimum_revision` is set, is that commit or descends from it;
-- was built with the LLVM release the harness pins (22.1.8).
+- was built with the LLVM release the harness pins (23.1.7).
 
 **Raise `minimum`** in the commit that first uses API from a newer GUI.Forms
 version. GUI.Forms also gains API without a version bump: then **set

@@ -58,12 +58,12 @@ class BuildEnvironmentTests(unittest.TestCase):
         self.assertNotIn('PLATFORM_ONLY', values)
 
     def test_the_one_runtime_under_the_toolchain_directory_is_named(self) -> None:
-        runtime: Path = self.workspace / build_environment.RUNTIME_DIRECTORY / 'llvm-22.1.8-linux'
+        runtime: Path = self.workspace / build_environment.RUNTIME_DIRECTORY / 'llvm-23.1.7-linux'
         runtime.mkdir(parents=True)
         (runtime / build_environment.RUNTIME_MANIFEST).write_text('{}', encoding='utf-8')
         values: dict[str, str] = build_environment.build_environment(self.product, 'linux-x64', [])
         self.assertEqual(values[self.product.variable('LLVM_RUNTIME')], runtime.as_posix())
-        # What cmake/llvm22.cmake reads: <HARNESS_ENV_PREFIX>_LLVM_RUNTIME, else HARNESS_LLVM_RUNTIME.
+        # What cmake/llvm.cmake reads: <HARNESS_ENV_PREFIX>_LLVM_RUNTIME, else HARNESS_LLVM_RUNTIME.
         self.assertEqual(values['HARNESS_ENV_PREFIX'], self.product.env_prefix)
         self.assertEqual(values[values['HARNESS_ENV_PREFIX'] + '_LLVM_RUNTIME'], runtime.as_posix())
         self.assertEqual(values['HARNESS_LLVM_RUNTIME'], runtime.as_posix())
@@ -100,7 +100,7 @@ class BuildEnvironmentTests(unittest.TestCase):
         compiler.write_bytes(b'not the producer')
         compiler.chmod(0o755)
         problems: list[str] = build_environment.compatibility(
-            {'compiler_sha256': '0' * 64, 'compiler_version': '22.1.8'}, 'linux-x64',
+            {'compiler_sha256': '0' * 64, 'compiler_version': '23.1.7'}, 'linux-x64',
             {'PATH': str(tools), 'CCACHE_COMPILERCHECK': 'content'})
         self.assertEqual(len(problems), 1)
         self.assertIn('another build of clang', problems[0])

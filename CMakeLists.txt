@@ -20,7 +20,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 # Windows builds on STXlib's own runtime, as the SDK was built: GUI.Forms'
-# cmake/llvm22-windows-msvc.cmake with GUI_FORMS_MSVC_RUNTIME=OWN and its
+# cmake/llvm-windows-msvc.cmake with GUI_FORMS_MSVC_RUNTIME=OWN and its
 # three locations (the windows-own-runtime action's cmake-options, or
 # devkit_build.py). The toolchain's default Microsoft mode adds -D_DLL,
 # --dependent-lib=msvcrt and /DEFAULTLIB:msvcprt.lib to every target while

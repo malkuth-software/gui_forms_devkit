@@ -21,7 +21,7 @@ step, for a workspace where resolve_gui_forms.py resolve and fetch have run:
    tens of minutes).
 4. Prints the settings own_runtime.py printed (NAME=VALUE, the three its
    toolchain reads) and CMAKE_TOOLCHAIN_FILE=<that revision's
-   cmake/llvm22-windows-msvc.cmake>, and records them in
+   cmake/llvm-windows-msvc.cmake>, and records them in
    <workspace>/.ci/windows-own-runtime.json.
 
 The NAME=VALUE lines are what bootstrap.py and prepare_build.py collect from
@@ -54,7 +54,7 @@ RUNTIME_DIRECTORY: str = '.ci/own-runtime'
 RECORD: str = '.ci/windows-own-runtime.json'
 # What CI's action checks out (sparse, not cone mode).
 SPARSE_PATHS: tuple[str, ...] = ('tools', 'cmake', 'stx.lock')
-TOOLCHAIN_FILE: str = 'cmake/llvm22-windows-msvc.cmake'
+TOOLCHAIN_FILE: str = 'cmake/llvm-windows-msvc.cmake'
 OWN_RUNTIME_TOOL: str = 'tools/own_runtime.py'
 SETTING_LINE: re.Pattern[str] = re.compile(r'([A-Z][A-Z0-9_]*)=(.*)')
 REVISION_PATTERN: re.Pattern[str] = re.compile(r'[0-9a-f]{40}')

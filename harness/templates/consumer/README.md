@@ -7,7 +7,7 @@ pins, and compiles none of GUI.Forms itself. It was made by the devkit's
 
 ## Build and test
 
-With LLVM 22.1.8 (clang), CMake, Ninja and ccache on PATH:
+With LLVM 23.1.7 (clang), CMake, Ninja and ccache on PATH:
 
 ```sh
 python3 build.py --jobs 4        # resolve, fetch the SDK, configure, build, test

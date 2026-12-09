@@ -92,7 +92,7 @@ fetch
 The SDK manifest asset (published by GUI.Forms beside the SDK archives):
 
     {"schema": 1, "version": "1.0.4", "revision": "<40 hex>",
-     "platforms": {"<platform>": {"compiler_version": "22.1.8",
+     "platforms": {"<platform>": {"compiler_version": "23.1.7",
                                   "compiler_sha256": "<hex>",
                                   "environment": {"CCACHE_COMPILERCHECK": ..., "LANG": ...},
                                   "sdk_version": "<macOS SDK, macOS only>"}}}

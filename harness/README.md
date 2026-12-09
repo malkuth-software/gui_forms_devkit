@@ -104,6 +104,18 @@ path-for-path copy.
   GUI.Forms' own-runtime toolchain options (`toolkit_configure.py
   toolchain`), and check every build with `own_runtime.py evidence`.
 
+- The LLVM 23.1.7 pin (owner, 2026-12-06), made by hand here as in
+  template_harness `claude/llvm-23`: the toolchain files lose their version
+  (`harness/cmake/llvm.cmake`, `llvm-lld-name.cmake`,
+  `llvm-check-linker.cmake`, `llvm-macos-sdk.cmake`), `toolchain.lock`
+  copied path for path (`lld-23.1.7-gf1`, checksums pending publication; no
+  runtime pinned), `windows_toolchain.json` and `windows_llvm_native.json`
+  at 23.1.7, and every 22 package, path and release in the kept tools,
+  tests and documents at 23. Linux takes template_harness's pinned release
+  archive: `linux_llvm.py`, `test_linux_llvm.py`, the `[linux_llvm.*]`
+  tables of `toolchain.lock` and `install_linux_ci_packages.sh` copied path
+  for path, and no LLVM package in the project files' package tables.
+
 ## What is kept
 
 | Kept | Why |
@@ -165,3 +177,10 @@ path-for-path copy.
 - `templates/app/.github/workflows/ci.yml` and `new_app.py` still name
   template_harness as `{{harness_repository}}` and call its reusable
   workflows; they move to this harness once the devkit is published.
+- Resynced from template_harness 4d387ed (2026-12-08, the merge of every
+  outstanding local item: llvm-23 over the no-MSYS2 Windows tools). Path
+  for path, where the devkit's llvm-23 resync met main's: the LLVM cmake
+  files, `compiler_identity.py`, `windows_toolchain.{py,json}` (LLVM
+  23.1.7's official archives), `windows_target.py`, `toolchain.lock`,
+  `linux_llvm.py`, `pinned_toolchain.py`, `docs/patched-linker.md` and their
+  tests. `windows_llvm_native.json` stays removed.
