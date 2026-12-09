@@ -23,7 +23,11 @@ int main(int argc, char** argv) {
     options.initial_size = gui_forms::data_workbench::window_size;
     options.minimum_size = gui_forms::data_workbench::window_size;
     gui_forms::demo::apply_program_options(*program, options);
-    std::unique_ptr<gui_forms::Window> window = gui_forms::data_workbench::make_data_workbench();
+    // A headless capture reads and writes no user settings.
+    std::unique_ptr<gui_forms::Window> window =
+        (*program).headless ? gui_forms::data_workbench::make_data_workbench()
+                            : gui_forms::data_workbench::make_data_workbench(
+                                  gui_forms::data_workbench::open_data_workbench_settings());
     if (!gui_forms::data_workbench::apply_data_workbench_staging(*program)) return 2;
     if ((*program).headless) return gui_forms::data_workbench::run_headless_data_workbench(*program, *window);
     const std::shared_ptr<gui_forms::demo::SmokeTest> smoke =

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gui_forms/controls/settings.hpp"
 #include "gui_forms/types/geometry/geometry.hpp"
 #include "gui_forms/window.hpp"
 
@@ -18,9 +19,10 @@
 //   cells through cell_formatting;
 // - a column chooser (a CheckedListBox beside the grid) that shows and hides
 //   columns;
-// - layout save and restore: widths, order, visibility and the sort as one
-//   line of text, kept for the session (GUI.Forms has no per-user settings
-//   store, the gap the queue entry names);
+// - layout save and restore: widths, order, visibility and the sort, kept
+//   in the user's settings (gui_forms::Settings: the grid's layout and the
+//   program's sort as a preference), or for the session when there is no
+//   store (tests, headless captures);
 // - app-computed summaries under the grid (count, quantity, average price,
 //   total) that follow the filter, the column widths and the column order;
 // - a header click sorts, in the program, since a virtual grid leaves the
@@ -62,7 +64,20 @@ struct Order final {
 // Cents as "1234.56".
 [[nodiscard]] std::string money_text(std::int64_t cents);
 
-// The demonstrator's window, laid out.
+// The settings the demonstrator keeps: its orders grid ("orders") and the
+// program's sort (the preference "workbench.orders-sort").
+inline constexpr std::string_view settings_identity = "app.malkuthsoft.data-workbench";
+[[nodiscard]] stxlib::OperationResult<SettingsPlan> data_workbench_settings_plan() noexcept;
+// The user's settings (Settings::open), or an invalid Settings when they
+// cannot open.
+[[nodiscard]] Settings open_data_workbench_settings() noexcept;
+
+// The demonstrator's window, laid out, keeping layouts for the session only
+// (tests, headless captures), so it reads and writes no user settings.
 [[nodiscard]] std::unique_ptr<Window> make_data_workbench();
+// The same, keeping layouts in `settings` (opened from
+// data_workbench_settings_plan); an invalid Settings keeps them for the
+// session.
+[[nodiscard]] std::unique_ptr<Window> make_data_workbench(Settings settings);
 
 } // namespace gui_forms::data_workbench

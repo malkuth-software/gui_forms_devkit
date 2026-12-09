@@ -1,7 +1,7 @@
-// The data-workbench demonstrator (demo/data_workbench/data_workbench.hpp):
+// The data-workbench demonstrator (views/data_workbench/data_workbench.hpp):
 // fifty thousand virtual orders, the find panel's filter and its summaries,
 // the program's sort, the column chooser, layout save and restore, and the
-// dashboard view.
+// dashboard view; layouts kept in a settings store across windows.
 #include "data_workbench.hpp"
 
 #include "gui_forms/controls/button.hpp"
@@ -11,15 +11,21 @@
 #include "gui_forms/controls/label.hpp"
 #include "gui_forms/controls/panel.hpp"
 #include "gui_forms/controls/search_field.hpp"
+#include "gui_forms/controls/settings.hpp"
 #include "gui_forms/controls/text_box.hpp"
 #include "gui_forms/window/window.hpp"
 
 #include <cstddef>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <system_error>
+#include <utility>
+
+#include <stxlib/path.hpp>
 
 namespace {
 using namespace gui_forms;
@@ -116,6 +122,58 @@ void test_dashboard(Window& window) {
             "the dashboard counts every order");
 }
 
+// The workbench's settings in `folder` (both of the store's directories).
+Settings open_settings_in(const std::filesystem::path& folder) {
+    stxlib::OperationResult<SettingsPlan> plan = data_workbench::data_workbench_settings_plan();
+    require(plan.succeeded(), "the workbench declares its settings");
+    const std::u8string text = folder.generic_u8string();
+    const stxlib::OperationResult<stxlib::Path> path =
+        stxlib::Path::parse_bytes(reinterpret_cast<const char*>(text.data()), text.size());
+    require(path.succeeded(), "the scratch folder is a path");
+    stxlib::OperationResult<Settings> opened =
+        Settings::open_in(std::move(plan).take_value(), *path.value(), *path.value());
+    require(opened.succeeded(), "the workbench's settings open");
+    Settings result = std::move(opened).take_value();
+    return result;
+}
+
+// A layout saved in one window is restored in a later one, the program's
+// sort included; nothing is restored before a layout is saved.
+void test_layouts_in_settings() {
+    std::error_code ignored;
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "gui-forms-data-workbench-settings";
+    std::filesystem::remove_all(folder, ignored);
+    {
+        std::unique_ptr<Window> first = data_workbench::make_data_workbench(open_settings_in(folder));
+        require(!(*find_as<Button>(*first, "workbench.layout.restore")).enabled.read(),
+                "a fresh store has no layout to restore");
+        const std::shared_ptr<DataGridView> grid = find_as<DataGridView>(*first, "workbench.grid");
+        (*grid).set_column_width(4U, 230.0);
+        (*grid).set_column_visible(2U, false);
+        (*grid).column_header_click().emit(5U);
+        (*grid).column_header_click().emit(5U);
+        (*first).perform_layout();
+        press(*first, "workbench.layout.save");
+        require((*find_as<Label>(*first, "workbench.layout.status")).text.read() == "Saved to your settings.",
+                "Save writes the store");
+    }
+    std::unique_ptr<Window> later = data_workbench::make_data_workbench(open_settings_in(folder));
+    require((*find_as<Button>(*later, "workbench.layout.restore")).enabled.read(),
+            "a saved layout can be restored in a later window");
+    const std::shared_ptr<DataGridView> grid = find_as<DataGridView>(*later, "workbench.grid");
+    require((*grid).columns()[4].width == 140.0 && (*grid).columns()[2].visible,
+            "a later window starts from the first layout");
+    press(*later, "workbench.layout.restore");
+    require((*grid).columns()[4].width == 230.0 && !(*grid).columns()[2].visible,
+            "Restore reads the widths and visibility from the store");
+    require(!(*find_as<CheckedListBox>(*later, "workbench.chooser.list")).item_checked(2U),
+            "the chooser follows a layout from the store");
+    const std::string first = (*grid).cell_text(DataGridViewRowPosition{0U}, 5U);
+    const std::string last = (*grid).cell_text(DataGridViewRowPosition{data_workbench::order_count - 1U}, 5U);
+    require(std::stoi(first) >= std::stoi(last), "Restore reads the program's descending sort from the store");
+    std::filesystem::remove_all(folder, ignored);
+}
+
 } // namespace
 
 int main() {
@@ -124,6 +182,7 @@ int main() {
     test_find_sort_and_summaries(*window);
     test_chooser_and_layouts(*window);
     test_dashboard(*window);
+    test_layouts_in_settings();
     std::cout << "gui_forms_data_workbench_tests: passed\n";
     return EXIT_SUCCESS;
 }

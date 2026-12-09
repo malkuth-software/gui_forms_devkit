@@ -15,6 +15,7 @@
 #include "gui_forms/controls/label.hpp"
 #include "gui_forms/controls/panel.hpp"
 #include "gui_forms/controls/search_field.hpp"
+#include "gui_forms/controls/settings.hpp"
 #include "gui_forms/event/event/event.hpp"
 #include "gui_forms/resources/application_resources/application_resources.hpp"
 #include "gui_forms/types/paint_types/paint_types.hpp"
@@ -30,6 +31,8 @@
 #include <string>
 #include <string_view>
 #include <stxlib/optional.hpp>
+#include <stxlib/settings.hpp>
+#include <stxlib/text.hpp>
 #include <utility>
 #include <vector>
 
@@ -56,6 +59,22 @@ constexpr std::array<double, column_count> column_widths{80.0, 96.0, 170.0, 90.0
 constexpr std::array<bool, column_count> column_numeric{false, false, false, false, false, true, true, true};
 constexpr std::array<std::string_view, 12> month_names{"Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                                        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+
+// What the settings store keeps: the orders grid's columns (Settings::
+// keep_grid_layout) and the program's own sort, which a virtual grid leaves
+// to its owner, as a preference ("none" or "<column name>:a|d"; empty until
+// a layout is saved).
+constexpr std::string_view orders_grid = "orders";
+constexpr stxlib::TextView orders_sort_key = "workbench.orders-sort";
+
+// The program's ASCII text as a view for the store; empty for text that is
+// not UTF-8, which the store would refuse anyway.
+[[nodiscard]] stxlib::TextView view_of(const std::string& text) {
+    const stxlib::OperationResult<stxlib::TextView> checked = stxlib::validate_utf8(text.data(), text.size());
+    const stxlib::TextView result = checked.succeeded() ? *checked.value() : stxlib::TextView();
+    return result;
+}
+stxlib::TextView view_of(const std::string&& text) = delete;
 
 [[nodiscard]] std::string lower_ascii(std::string_view text) {
     std::string lowered(text);
@@ -231,7 +250,10 @@ class DataWorkbenchRoot final : public Panel {
 public:
     explicit DataWorkbenchRoot(StableId id) : Panel(std::move(id)) {}
 
-    void build() {
+    // `settings`, opened from data_workbench_settings_plan, keeps the
+    // layouts across runs; an invalid one keeps them for the session.
+    void build(Settings settings) {
+        settings_ = std::move(settings);
         add_at(*this, make_label("workbench.title", std::string(program_name), 18.0, 700), Rect{16.0, 12.0, 500.0, 28.0});
         views_ = make_control<ChoiceGroup>(StableId("workbench.view"));
         (*views_).accessible_name = "View";
@@ -260,6 +282,10 @@ public:
         on((*restore_button_).clicked(), *this, &DataWorkbenchRoot::on_restore_layout);
         on((*reset_button_).clicked(), *this, &DataWorkbenchRoot::on_reset_layout);
         default_layout_ = layout_text();
+        if (settings_.valid()) {
+            (*restore_button_).enabled = !settings_.preferences().text(orders_sort_key).empty();
+            (*layout_status_).text = std::string("Layouts are kept in your settings.");
+        }
     }
 
 private:
@@ -457,13 +483,42 @@ private:
             text += "|" + spec.name + ":" + std::to_string(static_cast<long long>(spec.width)) + ":" +
                     std::to_string((*grid_).column_display_index(column).value) + ":" + (spec.visible ? "1" : "0");
         }
-        text += "|sort=";
-        if (sort_column_ < 0) {
-            text += "none";
-        } else {
-            text += std::string(column_names[static_cast<std::size_t>(sort_column_)]) + (descending_ ? ":d" : ":a");
-        }
+        text += "|sort=" + sort_text();
         return text;
+    }
+
+    // The program's sort: "none" or "<column name>:a|d".
+    [[nodiscard]] std::string sort_text() const {
+        if (sort_column_ < 0) return "none";
+        std::string text = std::string(column_names[static_cast<std::size_t>(sort_column_)]) + (descending_ ? ":d" : ":a");
+        return text;
+    }
+
+    struct SortChoice final {
+        int column{-1};
+        bool descending{};
+    };
+
+    // Reads sort_text's form; absent when it does not read.
+    [[nodiscard]] std::optional<SortChoice> read_sort(std::string_view value) const {
+        if (value == "none") return SortChoice{};
+        const std::size_t colon = value.find(':');
+        if (colon == std::string_view::npos) return std::nullopt;
+        const stxlib::Optional<std::size_t> column = (*grid_).column_index(value.substr(0U, colon));
+        const std::string_view direction = value.substr(colon + 1U);
+        if (column.absent() || (direction != "a" && direction != "d")) return std::nullopt;
+        const SortChoice choice{static_cast<int>(*column.value()), direction == "d"};
+        return choice;
+    }
+
+    // After a layout is applied: the sort, the chooser, the rows and the
+    // glyphs follow it.
+    void follow_layout(const SortChoice& sort) {
+        sort_column_ = sort.column;
+        descending_ = sort.descending;
+        sync_chooser();
+        on_find(query_);
+        show_sort_glyphs();
     }
 
     struct ColumnLayout final {
@@ -520,18 +575,8 @@ private:
         }
         const std::string_view sort = parts.back();
         if (!sort.starts_with("sort=")) return false;
-        const std::string_view sort_value = sort.substr(5U);
-        int sort_column = -1;
-        bool descending = false;
-        if (sort_value != "none") {
-            const std::size_t colon = sort_value.find(':');
-            if (colon == std::string_view::npos) return false;
-            const stxlib::Optional<std::size_t> column = (*grid_).column_index(sort_value.substr(0U, colon));
-            const std::string_view direction = sort_value.substr(colon + 1U);
-            if (column.absent() || (direction != "a" && direction != "d")) return false;
-            sort_column = static_cast<int>(*column.value());
-            descending = direction == "d";
-        }
+        const std::optional<SortChoice> sort_choice = read_sort(sort.substr(5U));
+        if (!sort_choice.has_value()) return false;
         // Read: apply, the display order lowest first so each move lands.
         std::stable_sort(layouts.begin(), layouts.end(), ByDisplay{});
         for (const ColumnLayout& layout : layouts) {
@@ -539,21 +584,40 @@ private:
             (*grid_).set_column_visible(layout.column, layout.visible);
             (*grid_).set_column_display_index(layout.column, DataGridViewDisplayIndex{layout.display});
         }
-        sort_column_ = sort_column;
-        descending_ = descending;
-        sync_chooser();
-        on_find(query_);
-        show_sort_glyphs();
+        follow_layout(*sort_choice);
         return true;
     }
 
+    // Saves to the settings store when there is one (adopting first what
+    // another copy of the program saved), else for the session.
     void on_save_layout() {
         saved_layout_ = layout_text();
         (*restore_button_).enabled = true;
-        (*layout_status_).text = "Saved for this session: " + saved_layout_;
+        if (!settings_.valid()) {
+            (*layout_status_).text = "Saved for this session: " + saved_layout_;
+            return;
+        }
+        static_cast<void>(settings_.reload_if_changed());
+        const std::string sort = sort_text();
+        bool kept = settings_.keep_grid_layout(orders_grid, *grid_).succeeded();
+        kept = kept && settings_.preferences().set_text(orders_sort_key, view_of(sort)).succeeded();
+        kept = kept && settings_.save().succeeded();
+        (*layout_status_).text = kept ? std::string("Saved to your settings.")
+                                      : "Your settings could not be written; saved for this session: " + saved_layout_;
     }
 
+    // Restores from the settings store when it holds a layout, else the
+    // session's.
     void on_restore_layout() {
+        if (settings_.valid()) {
+            const stxlib::TextView kept = settings_.preferences().text(orders_sort_key);
+            const std::optional<SortChoice> sort = read_sort(std::string_view(kept.data(), static_cast<std::size_t>(kept.count())));
+            if (sort.has_value() && settings_.restore_grid_layout(orders_grid, *grid_)) {
+                follow_layout(*sort);
+                (*layout_status_).text = std::string("Restored from your settings.");
+                return;
+            }
+        }
         if (saved_layout_.empty()) return;
         const bool applied = apply_layout(saved_layout_);
         (*layout_status_).text = applied ? "Restored: " + saved_layout_ : std::string("The saved layout did not read");
@@ -716,6 +780,7 @@ private:
     bool syncing_chooser_{};
     std::string saved_layout_{};
     std::string default_layout_{};
+    Settings settings_{};
 };
 
 } // namespace
@@ -758,9 +823,35 @@ std::string order_text(const Order& order, std::size_t column) {
     return {};
 }
 
+stxlib::OperationResult<SettingsPlan> data_workbench_settings_plan() noexcept {
+    stxlib::OperationResult<SettingsPlan> created = SettingsPlan::create(settings_identity);
+    if (created.failed()) return created;
+    SettingsPlan plan = std::move(created).take_value();
+    const stxlib::OperationStatus grid = plan.keep_grid(orders_grid);
+    if (grid.failed()) return stxlib::OperationResult<SettingsPlan>::failure(*grid.error());
+    const stxlib::OperationStatus sort = plan.preferences().add_text(orders_sort_key, 64, "");
+    if (sort.failed()) return stxlib::OperationResult<SettingsPlan>::failure(*sort.error());
+    stxlib::OperationResult<SettingsPlan> result = stxlib::OperationResult<SettingsPlan>::success(std::move(plan));
+    return result;
+}
+
+Settings open_data_workbench_settings() noexcept {
+    stxlib::OperationResult<SettingsPlan> plan = data_workbench_settings_plan();
+    if (plan.failed()) return Settings{};
+    stxlib::OperationResult<Settings> opened = Settings::open(std::move(plan).take_value());
+    if (opened.failed()) return Settings{};
+    Settings result = std::move(opened).take_value();
+    return result;
+}
+
 std::unique_ptr<Window> make_data_workbench() {
+    std::unique_ptr<Window> window = make_data_workbench(Settings{});
+    return window;
+}
+
+std::unique_ptr<Window> make_data_workbench(Settings settings) {
     std::shared_ptr<DataWorkbenchRoot> root = make_control<DataWorkbenchRoot>(StableId("workbench.root"));
-    (*root).build();
+    (*root).build(std::move(settings));
     std::unique_ptr<Window> window =
         std::make_unique<Window>(root, window_size, std::make_shared<ApplicationResources>());
     (*window).perform_layout();
