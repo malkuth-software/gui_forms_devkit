@@ -11,12 +11,12 @@
 #include <gui_forms/live_surface.hpp>
 #include <gui_forms/types/painter/painter.hpp>
 #include <gui_forms/window.hpp>
+#include <lettering/lettering.hpp>
 #include <memory>
 #include <stdexcept>
 namespace euclid {
 namespace gf = gui_forms;
 namespace {
-std::string lettering() { return (pocket_reference::materials::directory() / "letters.bin").string(); }
 class Desk;
 struct Command {
     std::weak_ptr<Desk> desk;
@@ -25,9 +25,9 @@ struct Command {
     void operator()(bool) const;
     bool key(std::uint32_t code) const;
 };
-struct Draw {
+struct Ready {
     std::weak_ptr<Desk> desk;
-    void operator()(gf::FrameTime time) const;
+    void operator()() const;
 };
 // Native controls keep the input route, tab order, focus and check state.
 // All colored work is painted once on the shared board. The overlay only
@@ -59,17 +59,24 @@ using KeyPart = Part<gf::Button>;
 using TickPart = Part<gf::CheckBox>;
 constexpr int header = 1, panel = 2, work = 4, whole = 7;
 int section(int id) { return id < 0 ? 0 : id <= reset ? header : id < vertexA ? panel : work; }
-class Desk final : public gf::Control {
-    View view{lettering()};
+// The desk draws its board on a live surface at device pixels, letters it
+// with GUI.Forms text on the overlay plane, and draws only when its
+// surface's pacer grants a frame: a change arms the pacer, the grant
+// paints the areas that changed, and with nothing pending the pacer
+// idles. A covered, minimised or hidden window shows no frame, so the
+// pacer grants none and the desk holds no wake.
+class Desk final : public gf::Control, public pocket_reference::materials::ProbedScene {
+    View view{};
     State model{};
     int activePreset = -1;
     std::shared_ptr<gf::LiveSurface> surface;
+    std::unique_ptr<gf::LiveSurfacePacer> pacer;
+    std::shared_ptr<material_text::Lettering> lettering;
     std::array<gf::Control::Ptr, count> children{};
     std::array<gf::SubscriptionToken, count> subscriptions{};
-    gf::FrameRequestToken pulse;
     bool syncing = false;
     int w = 0, h = 0, pending = whole;
-    std::size_t published = 0;
+    std::size_t published = 0, steps = 0;
     static std::shared_ptr<gf::LiveSurface> create() {
         gf::LiveSurfaceDescription d{};
         d.width = slate::width;
@@ -80,13 +87,9 @@ class Desk final : public gf::Control {
     }
     void schedule(int areas) {
         pending |= areas;
-        if (!window() || pulse.connected() || !pending) {
-            return;
+        if (pacer && pending) {
+            (*pacer).arm();
         }
-        const std::chrono::milliseconds interval(8);
-        pulse =
-            (*window()).schedule_ui_timer(*this, interval, gf::FrameClock::now() + std::chrono::milliseconds(1),
-                                          Draw{std::static_pointer_cast<Desk>(shared_from_this())});
     }
     void reflect() {
         syncing = true;
@@ -127,7 +130,8 @@ class Desk final : public gf::Control {
         }
         gf::LiveSurfaceWriteLease lease = (*surface).try_acquire_write(areas != whole);
         if (!lease) {
-            schedule(0);
+            // The window still holds every buffer; the next shown frame
+            // posts the pacer again.
             return;
         }
         gf::BorrowedMutableSpan<std::byte> bytes = lease.pixels();
@@ -139,14 +143,15 @@ class Desk final : public gf::Control {
             b = {0, 0, slate::width, slate::height};
         }
         pending = 0;
-        view.paint(model, w, h, b);
+        view.paint(model, w, h, b, *lettering);
+        (*lettering).set_labels(view.lettering);
         const int l = int(w * b.x / slate::width), r = int(w * (b.x + b.w) / slate::width);
         const int t = int(h * b.y / slate::height), bottom = int(h * (b.y + b.h) / slate::height);
         for (int j = t; j < bottom; ++j) {
             std::memcpy(bytes.data() + stride * j + 4 * l, view.pixels.data() + j * w + l, (r - l) * 4);
         }
         if (!lease.publish({double(l), double(t), double(r - l), double(bottom - t)})) {
-            schedule(whole);
+            pending = whole;
             return;
         }
         ++published;
@@ -159,6 +164,7 @@ class Desk final : public gf::Control {
         }
     }
     void install(const std::shared_ptr<Desk>& self) {
+        lettering = gf::make_control<material_text::Lettering>(gf::StableId("euclid.lettering"));
         for (int i = 0; i < count; ++i) {
             const Command c{self, i};
             gf::StableId id{std::string(keys[i].id)};
@@ -175,20 +181,51 @@ class Desk final : public gf::Control {
             }
             add_child(children[i]);
         }
+        add_child(lettering);
         reflect();
+    }
+    [[nodiscard]] pocket_reference::materials::SceneProbe probe() const override {
+        pocket_reference::materials::SceneProbe p{};
+        p.device_width = std::uint32_t(w);
+        p.device_height = std::uint32_t(h);
+        p.client = client_rectangle();
+        p.surface = surface;
+        p.lettering = lettering;
+        p.labels = (*lettering).labels().size();
+        p.steps = steps;
+        p.published = published;
+        const gf::Rect r = client_rectangle();
+        const Point a = model.current.pts[0];
+        p.vertex = point_to_window({a.x * r.width / slate::width, a.y * r.height / slate::height});
+        return p;
     }
     void on_attached_to_window() override {
         Control::on_attached_to_window();
-        if (window() && !(*window()).queue_live_surface_presentation(shared_from_this(), surface)) {
+        gf::Window* const owner = window();
+        if (!owner) {
+            return;
+        }
+        if (!(*owner).queue_live_surface_presentation(shared_from_this(), surface)) {
             throw std::runtime_error("Surface registration failed");
+        }
+        pacer = std::make_unique<gf::LiveSurfacePacer>(surface);
+        (*pacer).connect_ready((*owner).dispatcher(), Ready{std::static_pointer_cast<Desk>(shared_from_this())});
+        if (pending) {
+            (*pacer).arm();
+        } else {
+            (*pacer).idle();
         }
     }
     void on_detached_from_window() noexcept override {
-        pulse.disconnect();
+        // The connection ends with the pacer: no grant posted to the old
+        // window runs.
+        pacer.reset();
         Control::on_detached_from_window();
     }
     void arrange(gf::Rect r) override {
         arrange_self(r);
+        set_child_layout(lettering, {0, 0, r.width, r.height});
+        (*lettering).set_mapping(r.width / slate::width, {0, 0});
         for (int i = 0; i < count; ++i) {
             if (model.empty && i != bare) {
                 continue;
@@ -214,14 +251,28 @@ class Desk final : public gf::Control {
             }
             w = nx;
             h = ny;
+            // The first frame at a new size is drawn now, before the
+            // window shows it.
             pending = whole;
             copy_frame();
         }
     }
     void on_paint(gf::Painter& p, gf::Rect) override { p.draw_live_surface(surface, client_rectangle()); }
-    void draw() {
-        pulse.disconnect();
+    // A grant from the pacer: the window showed the last frame (or the
+    // desk was armed). Draw what is pending; idle when nothing is.
+    void step() {
+        if (!pacer) {
+            return;
+        }
+        const gf::LivePacingResult plan = (*pacer).plan(gf::FrameClock::now());
+        if (plan.outcome != gf::LivePacingOutcome::frame && plan.outcome != gf::LivePacingOutcome::deadline) {
+            return;
+        }
+        ++steps;
         copy_frame();
+        if (!pending) {
+            (*pacer).idle();
+        }
     }
     void invoke(int i) {
         if (syncing || i >= vertexA) {
@@ -283,12 +334,13 @@ class Desk final : public gf::Control {
             schedule(section(id));
         } else if (e.action == gf::PointerAction::move) {
             if (model.drag >= 0) {
+                // A move redraws the construction only. The vertex parts
+                // are placed again when the drag ends, not per event.
                 if (model.move(p)) {
                     if (model.initial.shape >= 0 && model.initial.shape == activePreset) {
                         activePreset = -1;
                         schedule(header);
                     }
-                    invalidate(gf::Dirty::arrange);
                     schedule(work);
                 }
             } else if (id != model.hover) {
@@ -316,10 +368,10 @@ class Desk final : public gf::Control {
         schedule(section(old));
     }
 };
-void Draw::operator()(gf::FrameTime) const {
+void Ready::operator()() const {
     const std::shared_ptr<Desk> d = desk.lock();
     if (d) {
-        (*d).draw();
+        (*d).step();
     }
 }
 void Command::operator()(gf::ButtonBase&) const {
@@ -340,11 +392,12 @@ bool Command::key(std::uint32_t code) const {
 }
 // The instrument has a fixed metric. Fit it uniformly inside a native
 // window, even when its owner makes that window very wide or tall.
-class Mount final : public gf::Control {
-    gf::Control::Ptr desk;
+class Mount final : public gf::Control, public pocket_reference::materials::ProbedScene {
+    std::shared_ptr<Desk> desk;
 
   public:
-    Mount(gf::StableId id, gf::Control::Ptr child) : Control(std::move(id)), desk(std::move(child)) {}
+    Mount(gf::StableId id, std::shared_ptr<Desk> child) : Control(std::move(id)), desk(std::move(child)) {}
+    [[nodiscard]] pocket_reference::materials::SceneProbe probe() const override { return (*desk).probe(); }
     void mount() { add_child(desk); }
     void arrange(gf::Rect r) override {
         arrange_self(r);

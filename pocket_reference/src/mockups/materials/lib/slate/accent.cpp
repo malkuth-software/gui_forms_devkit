@@ -1,48 +1,30 @@
 #include "accent.hpp"
-#include <cstdio>
-#include <memory>
 #include <stdexcept>
+#include <string>
 namespace slate {
-Letters::Letters(const std::string& file) {
-    const std::unique_ptr<std::FILE, decltype(&std::fclose)> input(std::fopen(file.c_str(), "rb"), std::fclose);
-    if (!input) {
-        throw std::runtime_error("Euclid lettering is missing");
+namespace {
+material_text::Face lettering_face(Face face) {
+    switch (face) {
+    case Face::bold:
+    case Face::print:
+        return material_text::Face::sans_bold;
+    case Face::hand:
+        return material_text::Face::serif_italic;
+    case Face::book:
+        break;
     }
-    for (int face = 0; face < 4; ++face) {
-        for (Mask& m : atlas[face]) {
-            int a[4]{};
-            if (std::fread(a, sizeof(a), 1, input.get()) != 1 || a[0] < 1 || a[0] > 256 || a[1] != 128 ||
-                a[3] != 64) {
-                throw std::runtime_error("Invalid lettering");
-            }
-            m.w = a[0];
-            m.h = a[1];
-            m.advance = float(a[2]) / 256;
-            m.base = a[3];
-            m.bytes.resize(m.w * m.h);
-            if (std::fread(m.bytes.data(), 1, m.bytes.size(), input.get()) != m.bytes.size()) {
-                throw std::runtime_error("Short lettering");
-            }
-        }
-    }
+    return material_text::Face::sans;
 }
-float Letters::measure(std::string_view text, float size, Face f) const {
-    float n = 0;
-    for (unsigned char c : text) {
-        if (c >= 32 && c <= 127) {
-            n += atlas[int(f)][c - 32].advance;
-        }
-    }
-    return n * size / 64;
-}
-Accent::Accent(std::span<Color> pixels, const Letters& fonts, int widthPx, int heightPx)
-    : px(pixels), type(fonts), w(widthPx), h(heightPx), sx(float(w) / width), sy(float(h) / height), x1(w),
-      y1(h) {
+} // namespace
+Accent::Accent(std::span<Color> pixels, const material_text::Measure& fonts, int widthPx, int heightPx)
+    : px(pixels), type(fonts), labels(nullptr), w(widthPx), h(heightPx), sx(float(w) / width),
+      sy(float(h) / height), x1(w), y1(h) {
     if (w <= 0 || h <= 0 || px.size() != std::size_t(w) * h) {
         throw std::invalid_argument("Accent extent");
     }
 }
 void Accent::clip(Box b) {
+    area = b;
     x0 = std::clamp(int(b.x * sx), 0, w);
     x1 = std::clamp(int((b.x + b.w) * sx), 0, w);
     y0 = std::clamp(int(b.y * sy), 0, h);
@@ -60,32 +42,6 @@ void Accent::dab(int x, int y, Color c, float a) {
     v = 0xff000000u | ((((v & rb) * s + (c & rb) * t + 0x800080) >> 8) & rb) |
         ((((v & g) * s + (c & g) * t + 0x8000) >> 8) & g);
 }
-void Accent::draw_glyph(const Mask& m, float x, float y, float scale, Color c, float opacity) {
-    const float ax = scale * sx, ay = scale * sy;
-    const float l = x * sx - 16 * ax, t = y * sy - m.base * ay;
-    const int left = std::max(x0, int(l)), right = std::min(x1, int(l + m.w * ax) + 1);
-    const int bottom = std::min(y1, int(t + m.h * ay) + 1);
-    const float rag = .07f + .24f * ramp((scale - .35f) / .48f);
-    for (int j = std::max(y0, int(t)); j < bottom; ++j) {
-        const float b = (j + .5f - t) / ay - .5f;
-        if (b < 0 || b >= m.h - 1) {
-            continue;
-        }
-        const int row = int(b) * m.w;
-        for (int i = left; i < right; ++i) {
-            const float a = (i + .5f - l) / ax - .5f;
-            if (a < 0 || a >= m.w - 1) {
-                continue;
-            }
-            const unsigned char* s = m.bytes.data() + row + int(a);
-            const float u = a - int(a), v = b - int(b);
-            const float p = (s[0] + u * (s[1] - s[0])) * (1 - v) + v * (s[m.w] + u * (s[m.w + 1] - s[m.w]));
-            if (p > 1) {
-                dab(i, j, c, p / 255 * opacity * (1 - rag * sq(noise(i, j, 151))));
-            }
-        }
-    }
-}
 // Interrupt a construction line locally beneath its annotation. Reading
 // from the retained foundation keeps the original sheen at the gap.
 void Accent::separate_labels(std::span<const Color> ground) {
@@ -96,11 +52,11 @@ void Accent::separate_labels(std::span<const Color> ground) {
 }
 void Accent::text(std::string_view s, float x, float y, float size, Color c, Face face, Align align,
                   float opacity) {
+    const float length = type.width(s, size, lettering_face(face));
     if (align != Align::left) {
-        x -= (align == Align::center ? .5f : 1.f) * type.measure(s, size, face);
+        x -= (align == Align::center ? .5f : 1.f) * length;
     }
     if (!paper.empty()) {
-        const float length = type.measure(s, size, face);
         const float dx = length * .5f + 3, dy = size * .43f;
         const float cx = x + length * .5f, cy = y - size * .31f;
         const int end = std::min(x1, int((cx + dx + 3) * sx + 1)),
@@ -116,13 +72,9 @@ void Accent::text(std::string_view s, float x, float y, float size, Color c, Fac
             }
         }
     }
-    const float scale = size / 64;
-    for (unsigned char letter : s) {
-        if (letter >= 32 && letter <= 127) {
-            const Mask& m = type.atlas[int(face)][letter - 32];
-            draw_glyph(m, x, y, scale, c, opacity);
-            x += m.advance * scale;
-        }
+    if (labels && area.contains({x, y - 1})) {
+        (*labels).push_back({std::string(s), x, y, size, lettering_face(face), material_text::Align::left,
+                             c & 0xffffffu, opacity});
     }
 }
 // Walk along the dominant axis so even a long diagonal only visits its

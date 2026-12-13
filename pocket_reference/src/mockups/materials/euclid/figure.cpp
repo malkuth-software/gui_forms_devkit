@@ -120,9 +120,9 @@ void centerMark(Accent& a, Point p, const char* label, Color c) {
 }
 void degree(char* text, std::size_t limit, int tenth) {
     if (tenth % 10 == 0) {
-        std::snprintf(text, limit, "%d%c", tenth / 10, 127);
+        std::snprintf(text, limit, "%d\xc2\xb0", tenth / 10);
     } else {
-        std::snprintf(text, limit, "%d.%d%c", tenth / 10, tenth % 10, 127);
+        std::snprintf(text, limit, "%d.%d\xc2\xb0", tenth / 10, tenth % 10);
     }
 }
 void diagram(Accent& a, const State& s, const Measure& m) {
@@ -260,10 +260,10 @@ void footer(Accent& a, const Measure& m) {
             a.text("+", 916 + i * 155, 929, 28, ivory, Face::hand);
         }
     }
-    a.text("= 180\177", 1252, 932, 35, ivory, Face::hand);
+    a.text("= 180\xc2\xb0", 1252, 932, 35, ivory, Face::hand);
 }
 } // namespace
-void View::paint(const State& model, int w, int h, Box b) {
+void View::paint(const State& model, int w, int h, Box b, const material_text::Measure& measure) {
     if (material.prepare(w, h, model.stock)) {
         b = {0, 0, width, height};
     }
@@ -275,24 +275,38 @@ void View::paint(const State& model, int w, int h, Box b) {
         std::copy_n(material.field.data() + y * w + l, r - l, pixels.data() + y * w + l);
     }
     if (model.empty) {
+        for (std::vector<material_text::Label>& area : areas) {
+            area.clear();
+        }
+        lettering.clear();
         return;
     }
-    Accent a(pixels, letters, w, h);
+    Accent a(pixels, measure, w, h);
     // Full redraws and partial redraws use identical half-open clips.
     // A subpixel line at a join must have exactly one owner.
     if (b.y < 106) {
+        areas[0].clear();
+        a.letter_into(&areas[0]);
         a.clip({0, 0, width, 106});
         layout(a, model);
     }
     if (b.x < 324 && b.y + b.h > 106) {
+        areas[1].clear();
+        a.letter_into(&areas[1]);
         a.clip({0, 106, 324, height - 106});
         layout(a, model);
     }
     if (b.y + b.h > 106 && b.x + b.w > 324) {
         const Measure m(model.current.pts);
+        areas[2].clear();
+        a.letter_into(&areas[2]);
         a.separate_labels(material.field);
         diagram(a, model, m);
         footer(a, m);
+    }
+    lettering.clear();
+    for (const std::vector<material_text::Label>& area : areas) {
+        lettering.insert(lettering.end(), area.begin(), area.end());
     }
 }
 } // namespace euclid

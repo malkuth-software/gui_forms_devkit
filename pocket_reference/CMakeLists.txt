@@ -218,6 +218,15 @@ add_dependencies(pocket-reference-nav-button-tests pocket-reference)
 add_executable(pocket-reference-interface-tests tests/interface_tests.cpp)
 target_link_libraries(pocket-reference-interface-tests PRIVATE pocket_reference_interfaces GUIForms::Application)
 gui_forms_use_library_allocator(pocket-reference-interface-tests)
+# The material scenes (Nacre, Euclid): no theme or scene asset is a baked
+# raster; each renders at 100%, 150% and 200% at device pixels with every
+# label GUI.Forms text; Euclid's frames follow its pacer and rest.
+add_executable(pocket-reference-material-tests tests/material_scene_tests.cpp)
+target_link_libraries(pocket-reference-material-tests PRIVATE pocket_reference_interfaces material_surfaces
+                      GUIForms::Application)
+target_compile_definitions(pocket-reference-material-tests PRIVATE
+                           POCKET_REFERENCE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+gui_forms_use_library_allocator(pocket-reference-material-tests)
 # The plant-equipment exhibit's controls and packages: every declared part
 # painted with its key under published checking, each custom state selects
 # its rules, the colour roles follow light and dark, both packages compile
@@ -236,6 +245,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   add_test(NAME pocket_reference_nav_button_tests COMMAND pocket-reference-nav-button-tests)
   add_test(NAME pocket_reference_layout_audit_tests COMMAND pocket-reference-layout-audit-tests)
   add_test(NAME pocket_reference_interface_tests COMMAND pocket-reference-interface-tests)
+  add_test(NAME pocket_reference_material_tests COMMAND pocket-reference-material-tests)
 endif()
 
 # All the program's C++ allocations come from STXlib's allocator, as in
@@ -357,3 +367,7 @@ add_custom_command(TARGET pocket-reference-interface-tests POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/assets/materials"
         "$<TARGET_FILE_DIR:pocket-reference-interface-tests>/materials")
 target_compile_definitions(pocket-reference-interface-tests PRIVATE POCKET_MATERIALS_TEST_DIR="$<TARGET_FILE_DIR:pocket-reference-interface-tests>/materials")
+add_custom_command(TARGET pocket-reference-material-tests POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/assets/materials"
+        "$<TARGET_FILE_DIR:pocket-reference-material-tests>/materials")
+target_compile_definitions(pocket-reference-material-tests PRIVATE POCKET_MATERIALS_TEST_DIR="$<TARGET_FILE_DIR:pocket-reference-material-tests>/materials")

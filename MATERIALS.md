@@ -14,11 +14,19 @@ Green board and Slate use a retained ground from lib/slate/board.cpp. There is n
 
 Euclid has four starting configurations. Drag any colored vertex. The buttons select starting positions, and subsequent drags are free. The constructions, measurements and readouts follow the geometry. Undo restores the last edit, Reset returns to the opening construction, and Bare board hides the accents. Left and Right switch surfaces on the empty board, and clicking it returns to the drawing. The geometry excludes coincident or nearly collinear vertices. Angles use tenths distributed by largest fractional remainder so the readings add to 180 degrees.
 
-The letter masks in assets/materials/letters.bin came from the Euclid typesetter using Carlito, Kalam and Patrick Hand. Nacre’s plates.bin contains the illustrated and lettered coverage masks from the WebAssembly exhibit. Its six 48 kHz stereo recordings use the compact Vorbis editions and GUI.Forms Audio. The original credits and type licenses accompany the bundle. Nacre uses the portable two-pass transfer and letter masks here in place of the Mac-specific graphics and scaling backends. Each scene currently reads its assets at window creation. That can make the first opening slower than later interaction.
+Both scenes draw at device pixels. Each sizes its live surface to its client rectangle times the window's scale and draws every pixel of it, so nothing is resampled and nothing is baked at one scale. Nacre's page keeps its 1536 by 1024 design space: the sheet solver runs on its design lattice, and the lighting, paper, marks and folds are evaluated at each device pixel through a uniform, centred fit (nacre::Viewport). Euclid's board was already generated at device size; its chalk is drawn there too.
+
+All text in both scenes is GUI.Forms text. The scenes record labels (text, place, size, face, colour) and a Lettering control on the overlay plane draws them with the painter's text call, so the text engine shapes, falls back and scales them. The faces are the bundled Carlito and Tinos. The sheet's fabric uses stxlib::conv for its random bend field and its own plate solver (lib/nacre/drape.cpp); see the fabric examination for why the solver is new work.
+
+Nacre's frame and its 30 creases are the only design-space geometry table, in nacre/design_geometry.hpp. They move to form-declared registered geometry in the layout stages.
+
+Euclid draws only when its surface's pacer grants a frame: a change arms the pacer, a shown frame grants the next, and with nothing pending it idles. A drag redraws the construction; its controls are placed again when the drag ends. The six 48 kHz stereo recordings use the compact Vorbis editions and GUI.Forms Audio; their credits are in assets/materials.
+
+Not yet done: Nacre's illustrations and the Euclid hand face return as vector drawings and a bundled face (Tinos italic stands in); chalk texture on Euclid's text is gone with the masks; the Gallery's material samples (programs/materials/surfaces.cpp) still render at one scale.
 
 ## Build and check
 
-The working branch starts at Dev Kit 501cef0. On the project's M4, local.sh selects the 9a1460445 rollup and the restored consumer workspace. Override GUI_FORMS_DEVKIT_WORKSPACE to point at another prepared SDK workspace. The build invokes the normal Dev Kit guard. Run the instructions in AGENTS.md from the checkout, and include pocket-reference-interface-tests for the complete offscreen catalogue test.
+pocket-reference-material-tests checks three classes: no theme or scene asset is a baked raster, both scenes render at 100%, 150% and 200% with GUI.Forms text, and Euclid's frames follow its pacer and rest. pocket-reference-interface-tests opens every interface off screen.
 
 The local Gallery switcher is wired to the Mac host. On another host the main work is to call atelier::install before the application, retain the result of atelier::attach for the lifetime of the Gallery window, and supply the theme files next to the program. The two scene factories live in Pocket Reference and do not depend on the Gallery executable. This integration has only been exercised on Apple silicon macOS.
 

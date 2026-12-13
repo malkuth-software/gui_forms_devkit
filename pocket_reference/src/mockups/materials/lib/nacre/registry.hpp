@@ -77,21 +77,20 @@ template <std::size_t Count> class Registry final {
 };
 
 // Pieces share one material lattice. Tiling clips the write side only;
-// the derivative and shadow stencils can always read across a seam.
+// the derivative and shadow stencils can always read across a seam. Each
+// piece is drawn at the device pixels its design bounds cover under the
+// composition's view.
 struct Piece {
     Box bounds{};
-    Box device{};
     std::uint64_t revision = 0;
-    void configure(int w, int h) {
-        device = {bounds.l * w / W, bounds.t * h / H, bounds.r * w / W, bounds.b * h / H};
-        revision = 0;
-    }
-    void paint(Sheet& sheet, std::span<const Color> ink, std::span<Color> lit, const Changes& damage) {
+    void configure() { revision = 0; }
+    void paint(Sheet& sheet, const Viewport& view, std::span<const Color> ink, std::span<Color> lit,
+               const Changes& damage) {
         bool active = false;
         for (int i = 0; i < damage.count; ++i) {
             Box local = damage.patches[i].crop(bounds);
             if (!local.empty()) {
-                sheet.draw(ink, lit, local);
+                sheet.draw(ink, lit, view, local);
                 active = true;
             }
         }

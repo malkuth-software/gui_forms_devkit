@@ -21,6 +21,7 @@
 #include <gui_forms/theme/theme_compiler/theme_compiler.hpp>
 #include <gui_forms/types/painter/painter.hpp>
 #include <gui_forms/window.hpp>
+#include <lettering/lettering.hpp>
 #include <nacre/control.hpp>
 #include <nacre/menu.hpp>
 #include <stdexcept>
@@ -66,9 +67,14 @@ using Key = nacre::Mounted<gf::Button, Focus>;
 using Toggle = nacre::Mounted<gf::CheckBox, Focus>;
 using Range = nacre::Mounted<gf::TrackBar, Focus>;
 constexpr std::size_t total = std::size(parts);
-class Studio final : public gf::Control {
+class Studio final : public gf::Control, public pocket_reference::materials::ProbedScene {
     Controls model{};
-    Composition view{resources()};
+    Composition view{};
+    std::shared_ptr<material_text::Lettering> lettering;
+    // Design units to client coordinates: uniform and centred, as the
+    // frame's device view is (Viewport::fit), so a control sits on the
+    // sheet where the sheet drapes it.
+    double unit = 1, left = 0, top = 0;
     std::shared_ptr<const gf::Theme> package{};
     int held = -1;
     int tap = -1;
@@ -198,9 +204,16 @@ class Studio final : public gf::Control {
         }
     }
     Point locate(gf::Point local) const {
-        const gf::Rect b = client_rectangle();
-        return {std::clamp(float(local.x * W / std::max(1., b.width)), 0.f, float(W - 1)),
-                std::clamp(float(local.y * H / std::max(1., b.height)), 0.f, float(H - 1))};
+        return {std::clamp(float((local.x - left) / unit), 0.f, float(W - 1)),
+                std::clamp(float((local.y - top) / unit), 0.f, float(H - 1))};
+    }
+    gf::Rect placed(const gf::Rect& b) const {
+        return {left + b.x * unit, top + b.y * unit, b.width * unit, b.height * unit};
+    }
+    bool render(int pressed, float dt) {
+        const bool rendered = view.render(*surface, model, deck.library(), pressed, dt);
+        (*lettering).set_labels(view.lettering());
+        return rendered;
     }
     void build_menus(const std::shared_ptr<Studio>& self) {
         struct Item {
@@ -315,6 +328,7 @@ class Studio final : public gf::Control {
     }
     void install(const std::shared_ptr<Studio>& self) {
         build_menus(self);
+        lettering = gf::make_control<material_text::Lettering>(gf::StableId("soundings.lettering"));
         search = gf::make_control<gf::TextBox>(gf::StableId("library.search"));
         (*search).accessible_name = "Search library";
         (*search).placeholder_text = "Search library…";
@@ -358,21 +372,35 @@ class Studio final : public gf::Control {
             }
             add_child(items[i]);
         }
+        add_child(lettering);
         update_controls();
+    }
+    [[nodiscard]] pocket_reference::materials::SceneProbe probe() const override {
+        pocket_reference::materials::SceneProbe p{};
+        p.device_width = width;
+        p.device_height = height;
+        p.client = client_rectangle();
+        p.surface = surface;
+        p.lettering = lettering;
+        p.labels = (*lettering).labels().size();
+        p.steps = steps;
+        p.published = std::size_t(view.published());
+        return p;
     }
     void arrange(gf::Rect r) override {
         arrange_self(r);
-        // Font sizes are logical points. The bitmap uses a separate device
-        // scale. Reserve the field's inset on both sides of the baseline.
-        const double unit = std::min(r.width / W, r.height / H);
+        unit = std::max(1e-6, std::min(r.width / W, r.height / H));
+        left = (r.width - W * unit) / 2;
+        top = (r.height - H * unit) / 2;
+        // Font sizes are logical points. Reserve the field's inset on both
+        // sides of the baseline.
         const double size = std::clamp(std::floor(20 * unit), 8., 22.);
         if (size != searchSize) {
             searchSize = size;
             (*search).font = gf::FontSpec{gf::FontRole::content, size, 400, true};
         }
-        const double fieldHeight = std::max(44 * r.height / H, 1.4 * size + 9);
-        set_child_layout(
-            search, {89 * r.width / W, 131 * r.height / H - .5 * fieldHeight, 244 * r.width / W, fieldHeight});
+        const double fieldHeight = std::max(44 * unit, 1.4 * size + 9);
+        set_child_layout(search, {left + 89 * unit, top + 131 * unit - .5 * fieldHeight, 244 * unit, fieldHeight});
         for (std::size_t i = 0; i < total; ++i) {
             gf::Rect b = marsh::parts[i].bounds;
             const Part& p = marsh::parts[i];
@@ -393,9 +421,10 @@ class Studio final : public gf::Control {
                 }
                 b.y = 169 + 138 * row;
             }
-            set_child_layout(items[i], {b.x * r.width / W, b.y * r.height / H, b.width * r.width / W,
-                                        b.height * r.height / H});
+            set_child_layout(items[i], placed(b));
         }
+        set_child_layout(lettering, {0, 0, r.width, r.height});
+        (*lettering).set_mapping(unit, {left, top});
         resize_frame();
         if (!configured && window() && clock) {
             if (std::getenv("STUDIO_STATS")) {
@@ -404,7 +433,7 @@ class Studio final : public gf::Control {
                              unsigned(view.registry.read()[15].style.finish));
             }
             configured = true;
-            if (!view.render(*surface, model, deck.library(), held, .016f)) {
+            if (!render(held, .016f)) {
                 refresh();
             }
         }
@@ -514,7 +543,7 @@ class Studio final : public gf::Control {
         if (travel) {
             view.pointer.down = true;
         }
-        const bool rendered = view.render(*surface, model, deck.library(), travel ? tap : held, dt);
+        const bool rendered = render(travel ? tap : held, dt);
         view.pointer.down = down;
         if (travel) {
             travelTime -= std::min(.025f, dt);

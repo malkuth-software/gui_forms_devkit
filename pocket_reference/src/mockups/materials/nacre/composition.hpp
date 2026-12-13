@@ -8,11 +8,13 @@
 #include <nacre/transfer.hpp>
 namespace marsh {
 // Bind application content to a retained surface. All regions are in
-// design units. The compositor carries changes into the current device grid.
+// design units; each is drawn at the device pixels it covers under the
+// view, so the frame is published at 1:1 and nothing is resampled.
 class Composition final {
     nacre::Sheet paper;
     nacre::Transfer target;
     Ink ink;
+    nacre::Viewport view{};
     Controls previous{};
     bool layoutPending = true;
     bool newMaterial = true;
@@ -20,7 +22,26 @@ class Composition final {
     int delivered = 0;
 
     nacre::Changes outstanding;
-    std::vector<Color> still = std::vector<Color>(W * H);
+    // The lit sheet over the printed paper, at device pixels: what a frame
+    // starts from before the moving marks are drawn.
+    std::vector<Color> still;
+    static bool whole(const nacre::Changes& c) {
+        return c.count == 1 && c.patches[0].l <= 0 && c.patches[0].t <= 0 && c.patches[0].r >= W &&
+               c.patches[0].b >= H;
+    }
+    void copy(std::span<const Color> from, std::span<Color> to, const nacre::Changes& d) const {
+        if (whole(d)) {
+            std::copy(from.begin(), from.end(), to.begin());
+            return;
+        }
+        const std::size_t w = std::size_t(view.width);
+        for (int i = 0; i < d.count; ++i) {
+            const nacre::Box b = view.device(d.patches[i]);
+            for (int y = b.t; y < b.b; ++y) {
+                std::copy_n(from.data() + std::size_t(y) * w + b.l, b.r - b.l, to.data() + std::size_t(y) * w + b.l);
+            }
+        }
+    }
     void dirty_ink(const Controls& c, nacre::Changes& d) {
         if (previous.playhead != c.playhead) {
             for (float v : {previous.playhead, c.playhead}) {
@@ -71,14 +92,21 @@ class Composition final {
     int published() const { return delivered; }
     int solved() const { return paper.cost.solved; }
     int shaded() const { return paper.cost.shaded; }
-    explicit Composition(const std::filesystem::path& dir) : ink(dir) {}
+    Composition() { layout(W, H); }
+    // Sizes the frame for a w x h device surface: the page fitted uniformly
+    // and centred, drawn at the surface's own pixels.
     void layout(int w, int h) {
-        target.resize(w, h);
+        view = nacre::Viewport::fit(w, h);
+        target.resize(view);
+        ink.resize(view);
+        still.assign(std::size_t(w) * std::size_t(h), 0xfffafafau);
         for (nacre::Piece& p : panels) {
-            p.configure(w, h);
+            p.configure();
         }
         layoutPending = true;
     }
+    const nacre::Viewport& viewport() const { return view; }
+    std::span<const material_text::Label> lettering() const { return ink.lettering; }
     void rebuild() {
         layoutPending = true;
         newMaterial = true;
@@ -115,11 +143,15 @@ class Composition final {
                 }
             }
         }
+        if (full) {
+            // The paper runs on beyond the page; the panels light the page.
+            std::copy(ink.paper.begin(), ink.paper.end(), still.begin());
+        }
         if (c.themed) {
             for (nacre::Piece& panel : panels) {
-                panel.paint(paper, ink.paper, still, relief);
+                panel.paint(paper, view, ink.paper, still, relief);
             }
-        } else if (full || content) {
+        } else if (content) {
             std::copy(ink.paper.begin(), ink.paper.end(), still.begin());
         }
         d = relief;
@@ -149,24 +181,19 @@ class Composition final {
         }
         dirty_ink(c, d);
         if (d.count) {
-            for (int i = 0; i < d.count; ++i) {
-                nacre::Box b = d.patches[i];
-                for (int y = b.t; y < b.b; ++y) {
-                    std::copy_n(still.data() + y * W + b.l, b.r - b.l, ink.pixels.data() + y * W + b.l);
-                }
-            }
+            copy(still, ink.pixels, d);
             ink.overlay(c, paper, d);
-            d = target.scale(ink.pixels, d, paper.cost);
             for (int i = 0; i < d.count; ++i) {
                 outstanding.add(d.patches[i]);
             }
         }
+        ink.letter(c);
         layoutPending = false;
         previous = c;
         if (!outstanding.count) {
             return true;
         }
-        if (!target.present(surface, outstanding, paper.cost)) {
+        if (!target.present(surface, outstanding, ink.pixels, paper.cost)) {
             return false;
         }
         outstanding = {};
@@ -175,9 +202,9 @@ class Composition final {
         if (std::getenv("STUDIO_STATS") && (!moving || delivered % 12 == 0)) {
             std::fprintf(stderr, "panels %llu %llu %llu %llu %llu ", panels[0].revision, panels[1].revision,
                          panels[2].revision, panels[3].revision, panels[4].revision);
-            std::fprintf(stderr, "surface %d solve %d light %d shaded %d resized %zu copied %zu cpu %.3f ms\n",
-                         delivered, paper.cost.solved, paper.cost.lit, paper.cost.shaded, paper.cost.scaled,
-                         paper.cost.copied, 1000. * (std::clock() - begin) / CLOCKS_PER_SEC);
+            std::fprintf(stderr, "surface %d solve %d light %d shaded %d copied %zu cpu %.3f ms\n", delivered,
+                         paper.cost.solved, paper.cost.lit, paper.cost.shaded, paper.cost.copied,
+                         1000. * (std::clock() - begin) / CLOCKS_PER_SEC);
         }
         return true;
     }

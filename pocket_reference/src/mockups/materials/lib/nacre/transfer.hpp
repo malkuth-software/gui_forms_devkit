@@ -2,19 +2,13 @@
 #include "geometry.hpp"
 #include <gui_forms/live_surface.hpp>
 namespace nacre {
-// A cached separable resample. Keep the first pass; only redo changed
-// source rows and changed output columns. Both passes retain the global
-// sampling phase, even when a dirty rectangle starts between samples.
+// Publishes a device-resolution frame to a live surface. The scene is drawn
+// at the surface's device pixels, so nothing is resampled: each design-unit
+// change is the device box it covers under the view. The lease's
+// buffer-age protocol repairs what the held buffer missed from a short
+// history of published damage.
 class Transfer final {
-    int width = 0, height = 0;
-    struct Sample {
-        int start;
-        std::array<float, 4> weight;
-    };
-    std::vector<Sample> u, v;
-    static void axis(std::vector<Sample>& out, int source, int target);
-    static Color filter(const Color* at, int step, const Sample& s);
-    std::vector<Color> intermediate, device, last;
+    Viewport view{};
     struct Record {
         std::uint64_t generation = 0;
         Changes changed;
@@ -22,14 +16,11 @@ class Transfer final {
     std::array<Record, 8> history{};
 
   public:
-    Transfer() = default;
-    Transfer(const Transfer&) = delete;
-    Transfer& operator=(const Transfer&) = delete;
-    ~Transfer();
-    void resize(int w, int h);
-    Changes scale(std::span<const Color> source, const Changes& changed, Stats& stats);
-    bool present(gui_forms::LiveSurface& surface, const Changes& changes, Stats& stats);
-    [[nodiscard]] std::span<const Color> pixels() const& { return device; }
-    std::span<const Color> pixels() const&& = delete;
+    void resize(const Viewport& v);
+    // Copies the repairs from `pixels` (view.width x view.height) and
+    // publishes `changes`. A repair of the whole page copies the whole
+    // surface, the paper beyond the page included.
+    bool present(gui_forms::LiveSurface& surface, const Changes& changes, std::span<const Color> pixels,
+                 Stats& stats);
 };
 } // namespace nacre

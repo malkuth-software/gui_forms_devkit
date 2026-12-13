@@ -83,11 +83,14 @@ struct State {
     void remember(const Drawing& d);
     bool nudge(int index, Point delta);
 };
+// The board at device pixels and the desk's lettering. Each of the three
+// areas (header, panel, construction) keeps its own labels, so a partial
+// repaint letters only the area it draws again.
 struct View {
     Foundation material;
-    Letters letters;
     std::vector<Color> pixels;
-    explicit View(const std::string& path) : letters(path) {}
-    void paint(const State& model, int w, int h, Box b);
+    std::array<std::vector<material_text::Label>, 3> areas;
+    std::vector<material_text::Label> lettering;
+    void paint(const State& model, int w, int h, Box b, const material_text::Measure& measure);
 };
 } // namespace euclid

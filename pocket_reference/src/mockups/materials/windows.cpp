@@ -7,6 +7,11 @@ std::filesystem::path assets{"materials"};
 }
 void set_directory(const std::filesystem::path& path) { assets = path; }
 const std::filesystem::path& directory() { return assets; }
+SceneProbe probe(const gui_forms::Window& window) {
+    const gui_forms::Control::Ptr root = window.root();
+    const ProbedScene* scene = root ? dynamic_cast<const ProbedScene*>(root.get()) : nullptr;
+    return scene ? (*scene).probe() : SceneProbe{};
+}
 std::unique_ptr<gui_forms::Window> make_nacre() {
     std::unique_ptr<gui_forms::Window> window =
         std::make_unique<gui_forms::Window>(marsh::studio(true), gui_forms::Size{1080, 720});

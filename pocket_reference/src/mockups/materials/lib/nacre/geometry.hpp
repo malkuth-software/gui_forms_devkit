@@ -33,6 +33,50 @@ struct Box {
     }
 };
 constexpr Box page{0, 0, W, H};
+// The map from design units to a surface's device pixels. It is uniform,
+// so the scene keeps its aspect on any window, and centred, so the paper
+// runs on past the page on the longer axis. Design positions are in the
+// page's pixel-index units (lattice node i sits at i * S); a device
+// pixel's centre reads design position design_x(px), design_y(py). The
+// identity map (the default) is the page itself at 1:1.
+struct Viewport {
+    int width = W, height = H;
+    float unit = 1, ox = 0, oy = 0;
+    static Viewport fit(int w, int h) {
+        Viewport v{w, h};
+        v.unit = std::min(float(w) / W, float(h) / H);
+        v.ox = (float(w) - W * v.unit) * .5f;
+        v.oy = (float(h) - H * v.unit) * .5f;
+        return v;
+    }
+    float design_x(int px) const { return (float(px) + .5f - ox) / unit - .5f; }
+    float design_y(int py) const { return (float(py) + .5f - oy) / unit - .5f; }
+    // A continuous design coordinate (pixel centres at i + 0.5) as a
+    // continuous device coordinate.
+    float to_x(float x) const { return x * unit + ox; }
+    float to_y(float y) const { return y * unit + oy; }
+    // The device pixels whose design positions fall in the half-open
+    // design box b. Adjacent boxes give adjacent device boxes: the same
+    // edge maps to the same device column on both sides.
+    Box device(Box b) const {
+        const Box d{int(std::ceil(to_x(float(b.l) + .5f) - .5f)), int(std::ceil(to_y(float(b.t) + .5f) - .5f)),
+                    int(std::ceil(to_x(float(b.r) + .5f) - .5f)), int(std::ceil(to_y(float(b.b) + .5f) - .5f))};
+        return d.crop({0, 0, width, height});
+    }
+    bool same(const Viewport& v) const {
+        return width == v.width && height == v.height && unit == v.unit && ox == v.ox && oy == v.oy;
+    }
+};
+// A hash of a device pixel: screen-stationary noise in [0, 1).
+inline float noise01(int x, int y, std::uint32_t seed) {
+    std::uint32_t v = std::uint32_t(x) * 0x9e3779b1u + std::uint32_t(y) * 0x85ebca77u + seed;
+    v ^= v >> 16;
+    v *= 0x7feb352du;
+    v ^= v >> 15;
+    v *= 0x846ca68bu;
+    v ^= v >> 16;
+    return float(v >> 8) * 0x1p-24f;
+}
 inline Box extent(float x, float y, float w, float h) {
     return Box{int(x - w), int(y - h), int(x + w) + 1, int(y + h) + 1}.crop(page);
 }
@@ -152,7 +196,7 @@ struct Pointer {
 };
 struct Stats {
     int solved = 0, lit = 0, shaded = 0;
-    std::size_t scaled = 0, copied = 0;
+    std::size_t copied = 0;
 };
 class Sheet final {
     Field base, obstacle, pressure, z, trial, lap, light, coarse, memory, lustre, bump, normal, priorLight,
@@ -186,8 +230,9 @@ class Sheet final {
     void load(Box grid);
     void solve(Box grid, int steps);
     void illuminate(Box grid);
-    void shade_rails(std::span<float> shade, int y, int left, int right) const;
-    void finish(std::span<const Color>, std::span<Color>, int y, int left, int right) const;
+    float shade_rails(float x, float y) const;
+    void finish(std::span<const Color> stock, std::span<Color> lit, float y, int left, int right,
+                const Viewport& view) const;
     void relief(Box box);
     void caps();
     void repair(Box box, Changes& damage);
@@ -201,7 +246,13 @@ class Sheet final {
         return i >= 0 && std::size_t(i) < strokes.size() && !strokes[i].travel.empty();
     }
     Pull state(int i) const { return objects.at(i).pull; }
-    void draw(std::span<const Color> paper, std::span<Color> pixels, Box region);
+    // Lights `region` (design units) into the device pixels it covers under
+    // `view`. `paper` and `pixels` are view.width x view.height.
+    void draw(std::span<const Color> paper, std::span<Color> pixels, const Viewport& view, Box region);
+    // The page at 1:1 design pixels (the identity view).
+    void draw(std::span<const Color> paper, std::span<Color> pixels, Box region) {
+        draw(paper, pixels, Viewport{}, region);
+    }
     bool valid() const;
 };
 } // namespace nacre

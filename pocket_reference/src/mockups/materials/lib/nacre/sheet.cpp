@@ -1,6 +1,7 @@
+#include "drape.hpp"
 #include "geometry.hpp"
 #include <stdexcept>
-#include <stx_conv/surface.hpp>
+#include <stxlib/conv.hpp>
 namespace nacre {
 namespace {
 // C2 compact support. The falloff starts before the pointer enters the
@@ -70,18 +71,84 @@ Sheet::Sheet()
     : base(cells), obstacle(cells), pressure(cells), z(cells), trial(cells), lap(cells), light(halo),
       coarse(cells), memory(cells), lustre(halo), bump(cells), normal(cells), priorLight(halo),
       priorTint(halo) {}
-void Sheet::prepare() {
-    // CONV adds very shallow irregularities to the flats only.
-    namespace cv = stx_conv::surface;
-    std::uint32_t seed = 781;
-    std::array<double, 21 * 15> controls{};
-    for (double& a : controls) {
-        a = random01(seed) * 2 - 1;
-    }
-    cv::Surface bend({21, 15, 1});
-    if (bend.compile(controls, {}, {}) != stx_conv::Status::ok) {
+namespace {
+namespace cv = stxlib::conv;
+constexpr int bendU = 21, bendV = 15;
+cv::LineField compiled_line(const std::vector<double>& samples, int nodes, int lanes) {
+    stxlib::OperationResult<cv::LineField> made =
+        cv::LineField::make(stxlib::usize(nodes), stxlib::usize(lanes), cv::FieldOptions{});
+    if (!made.succeeded()) {
         throw std::runtime_error("paper grid");
     }
+    cv::LineField line = static_cast<stxlib::OperationResult<cv::LineField>&&>(made).take_value();
+    cv::LineSamples input{};
+    input.values = stxlib::View<double>(samples.data(), samples.size());
+    input.nodes = stxlib::usize(nodes);
+    input.lanes = stxlib::usize(lanes);
+    input.node_stride = stxlib::usize(lanes);
+    if (!line.compile(input).succeeded()) {
+        throw std::runtime_error("paper grid");
+    }
+    return line;
+}
+void read_line(const cv::LineField& line, const std::vector<double>& positions, std::vector<double>& out,
+               int lanes) {
+    out.assign(positions.size() * std::size_t(lanes), 0.0);
+    cv::MutableLineSamples target{};
+    target.values = stxlib::MutableView<double>(out.data(), out.size());
+    target.nodes = positions.size();
+    target.lanes = stxlib::usize(lanes);
+    target.node_stride = stxlib::usize(lanes);
+    if (!cv::transfer_points(line, stxlib::View<double>(positions.data(), positions.size()), target)
+             .succeeded()) {
+        throw std::runtime_error("paper sample");
+    }
+}
+// The paper's shallow bend: STXlib's CONV through a 21 x 15 lattice of
+// random heights in [-1, 1], read at every sheet node. The field is the
+// separated form, rows first and then columns, each a CONV line: one line
+// field over the 15 rows, read at the sheet's 385 columns, then one line
+// field per block of at most 64 columns, read at the sheet's 257 rows.
+void paper_bend(Field& out) {
+    std::uint32_t seed = 781;
+    std::vector<double> rows(std::size_t(bendU) * bendV);
+    for (int v = 0; v < bendV; ++v) {
+        for (int u = 0; u < bendU; ++u) {
+            rows[std::size_t(u) * bendV + v] = random01(seed) * 2 - 1;
+        }
+    }
+    std::vector<double> across(N), down(M);
+    for (int i = 0; i < N; ++i) {
+        across[i] = double(i) * (bendU - 1) / (N - 1);
+    }
+    for (int j = 0; j < M; ++j) {
+        down[j] = double(j) * (bendV - 1) / (M - 1);
+    }
+    std::vector<double> columns;
+    read_line(compiled_line(rows, bendU, bendV), across, columns, bendV);
+    constexpr int block = int(cv::max_line_lanes);
+    std::vector<double> samples, values;
+    for (int first = 0; first < N; first += block) {
+        const int lanes = std::min(block, N - first);
+        samples.assign(std::size_t(bendV) * lanes, 0.0);
+        for (int v = 0; v < bendV; ++v) {
+            for (int c = 0; c < lanes; ++c) {
+                samples[std::size_t(v) * lanes + c] = columns[std::size_t(first + c) * bendV + v];
+            }
+        }
+        read_line(compiled_line(samples, bendV, lanes), down, values, lanes);
+        for (int j = 0; j < M; ++j) {
+            for (int c = 0; c < lanes; ++c) {
+                out[j * N + first + c] = float(values[std::size_t(j) * lanes + c]);
+            }
+        }
+    }
+}
+} // namespace
+void Sheet::prepare() {
+    // CONV adds very shallow irregularities to the flats only.
+    Field bend(cells);
+    paper_bend(bend);
     // A line of underlying objects deflects the lip in proportion to
     // the width and height of each support. The free ends stay straight.
     std::array<float, N> turn{};
@@ -99,11 +166,7 @@ void Sheet::prepare() {
     }
     for (int j = 0; j < M; ++j) {
         for (int i = 0; i < N; ++i) {
-            double v[1]{};
-            if (bend.evaluate(double(i) * 20 / (N - 1), double(j) * 14 / (M - 1), v) != stx_conv::Status::ok) {
-                throw std::runtime_error("paper sample");
-            }
-            float a = float(v[0]), x = float(i * S), y = float(j * S);
+            float a = bend[j * N + i], x = float(i * S), y = float(j * S);
             coarse[j * N + i] = .6f * a;
             const float vAmp = smooth((y - 32) / 85) * smooth((1020 - y) / 191);
             const float hAmp = smooth((x - 363) / 95) * (.26f + .74f * smooth((1520 - x) / 700));
@@ -251,36 +314,9 @@ void Sheet::load(Box g) {
         }
     }
 }
-static void relax(Box g, int steps, float stiffness, const Field& obstacle, const Field& pressure, Field& z,
-                  Field& trial, Field& lap, int cols, int rows) {
-    const float b = 1 + 30 * stiffness * stiffness, k = .010f, tension = .37f + 1.7f * stiffness * stiffness;
-    const float L = k + .5f * tension + .25f * b;
-    const float inv = 1 / L, momentum = (std::sqrt(L) - .1f) / (std::sqrt(L) + .1f);
-    const Box inner{1, 1, cols - 1, rows - 1};
-    g = g.crop(inner);
-    const Box band = g.grow(1).crop(inner);
-
-    for (int n = 0; n < steps; ++n) {
-        for (int j = band.t; j < band.b; ++j) {
-            for (int a = j * cols + band.l; a < j * cols + band.r; ++a) {
-                lap[a] =
-                    (trial[a - 1] + trial[a + 1] + trial[a - cols] + trial[a + cols] - 4 * trial[a]) * .0625f;
-            }
-        }
-        for (int j = g.t; j < g.b; ++j) {
-            for (int a = j * cols + g.l; a < j * cols + g.r; ++a) {
-                float d = (lap[a - 1] + lap[a + 1] + lap[a - cols] + lap[a + cols] - 4 * lap[a]) * .0625f;
-                float next = std::max(
-                    obstacle[a], trial[a] + inv * (tension * lap[a] - b * d + k * (pressure[a] - trial[a])));
-                trial[a] = next + momentum * (next - z[a]);
-                z[a] = next;
-            }
-        }
-    }
-}
 void Sheet::solve(Box g, int steps) {
     cost.solved += g.crop({1, 1, N - 1, M - 1}).area() * steps;
-    relax(g, steps, geometry.stiffness, obstacle, pressure, z, trial, lap, N, M);
+    drape::relax(g, steps, geometry.stiffness, obstacle, pressure, z, trial, lap, N, M);
 }
 void MenuSheet::settle(float width, float height, bool side, std::uint32_t seed) {
     // Extend the mesh beyond the trim. This lets creases leave the paper
@@ -328,7 +364,7 @@ void MenuSheet::settle(float width, float height, bool side, std::uint32_t seed)
         emboss(memory, {start, {start.x + dx - .36f * dy, start.y + dy + .36f * dx}, -.52f * lift, .63f * w},
                pitch, rows);
     }
-    relax({1, 1, pitch - 1, rows - 1}, 44, .30f, obstacle, load, z, trial, lap, pitch, rows);
+    drape::relax({1, 1, pitch - 1, rows - 1}, 44, .30f, obstacle, load, z, trial, lap, pitch, rows);
     slopes.resize(count);
     for (int k = 0; k < count; ++k) {
         z[k] += memory[k];
@@ -718,20 +754,21 @@ void Sheet::illuminate(Box box) {
         }
     }
 }
-void Sheet::shade_rails(std::span<float> row, int y, int left, int right) const {
+float Sheet::shade_rails(float x, float y) const {
     // The crease at a tensioned rail is narrower than the main grid.
     // Its return edge catches the same key light as the pearl.
+    float sum = 0;
     for (const Rail& rail : rails) {
-        const int baseline = int(rail.y);
-        const float t = float(y - baseline);
+        const float t = y - float(int(rail.y));
         if (std::abs(t) < 25) {
-            const float ridge = 11 * bell((t + 4) / 3) - 17 * bell((t - 3) / 5) - 3 * bell((t - 7) / 8);
-            int l = int(rail.x) + 2, r = l + int(rail.length) - 1;
-            for (int x = std::max(left, l); x < std::min(right, r); ++x) {
-                row[x] += ridge * smooth((x - l) / 87.f) * smooth((r - x) / 94.f);
+            const float l = float(int(rail.x) + 2), r = l + float(int(rail.length)) - 1;
+            if (x >= l && x < r) {
+                const float ridge = 11 * bell((t + 4) / 3) - 17 * bell((t - 3) / 5) - 3 * bell((t - 7) / 8);
+                sum += ridge * smooth((x - l) / 87.f) * smooth((r - x) / 94.f);
             }
         }
     }
+    return sum;
 }
 namespace {
 // Coefficients in the display's sRGB code units. Project the surface
@@ -781,7 +818,10 @@ int pigment(unsigned paper, unsigned lit, float body, float contact, float shado
     return std::clamp(int(value + limit + .5f), 0, 255);
 }
 } // namespace
-void Sheet::finish(std::span<const Color> stock, std::span<Color> lit, int y, int left, int right) const {
+// One device row of the crowns: `y` is the row's design position, `left`
+// and `right` its device columns, `stock` and `lit` the row's pixels.
+void Sheet::finish(std::span<const Color> stock, std::span<Color> lit, float y, int left, int right,
+                   const Viewport& view) const {
     for (const Crown& crown : crowns) {
         if (crown.finish == Finish::satin) {
             continue;
@@ -796,11 +836,11 @@ void Sheet::finish(std::span<const Color> stock, std::span<Color> lit, int y, in
         const Material& m = dial ? ivory : pearl;
 
         const float span = radius * std::sqrt(std::max(0.f, 2.411f * 2.411f - dy * dy));
-        const int first = std::max(left, int(cx - span));
-        const int last = std::min(right - 1, int(cx + span));
+        const int first = std::max(left, int(std::floor(view.to_x(cx - span + .5f) - .5f)));
+        const int last = std::min(right - 1, int(std::floor(view.to_x(cx + span + .5f) - .5f)));
 
         for (int x = first; x <= last; ++x) {
-            const float dx = (x - cx) / radius;
+            const float dx = (view.design_x(x) - cx) / radius;
             const float d = std::sqrt(dx * dx + dy * dy);
             const float nx = dx * crown.rise - crown.tilt.x, ny = dy * crown.rise - crown.tilt.y;
             const float t = nx * .61f + ny * .79f, a = nx * .79f - ny * .61f;
@@ -833,45 +873,58 @@ namespace {
 float cubic(float a, float b, float c, float d, float t) {
     return b + .5f * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 }
-} // namespace
-// Compute four phases at a time, on the same centres as the mechanical grid.
-void interpolate_row(const Field& field, std::span<float> result, int y, int l, int r) {
-    std::array<float, stride> row;
-    int k = (y / S + 2) * stride;
-    float t = float(y % S) / S;
-    for (int i = l / 4 + 1; i < (r + 3) / 4 + 4; ++i) {
-        row[i] =
-            cubic(field[k - stride + i], field[k + i], field[k + stride + i], field[k + stride * 2 + i], t);
-    }
-    for (int x = l / 4; x < (r + 3) / 4; ++x) {
-        float a = row[x + 1], b = row[x + 2], c = row[x + 3], d = row[x + 4];
-        result[x * 4] = b;
-        result[x * 4 + 1] = cubic(a, b, c, d, .25f);
-        result[x * 4 + 2] = cubic(a, b, c, d, .50f);
-        result[x * 4 + 3] = cubic(a, b, c, d, .75f);
+// One device row of a lattice field: the vertical cubic through the four
+// lattice rows around design row y, for every lattice column in [lo, hi).
+// Column c of the result is lattice column c - 2 (the halo's offset).
+void lattice_row(const Field& field, std::span<float> row, float y, int lo, int hi) {
+    const float v = y / S;
+    const int j = std::min(int(v), M - 2);
+    const float t = std::min(1.f, v - float(j));
+    const int k = (j + 2) * stride;
+    for (int i = lo; i < hi; ++i) {
+        row[i] = cubic(field[k - stride + i], field[k + i], field[k + stride + i], field[k + stride * 2 + i], t);
     }
 }
-void Sheet::draw(std::span<const Color> paper, std::span<Color> pixels, Box area) {
+// The horizontal cubic of a lattice row at design column x.
+float lattice_at(std::span<const float> row, float x) {
+    const float u = x / S;
+    const int a = std::min(int(u), N - 2);
+    const float t = std::min(1.f, u - float(a));
+    return cubic(row[a + 1], row[a + 2], row[a + 3], row[a + 4], t);
+}
+} // namespace
+// Light is solved on the lattice and drawn at device pixels: each device
+// pixel samples the lattice's light and lustre at its own design position
+// (bicubic), and the rails and crowns are evaluated there too. Nothing is
+// resampled after drawing.
+void Sheet::draw(std::span<const Color> paper, std::span<Color> pixels, const Viewport& view, Box area) {
     area = area.crop(page);
-    if (area.empty()) {
+    const Box d = view.device(area);
+    if (d.empty()) {
         return;
     }
-    cost.shaded += area.area();
-    std::array<float, W> shade{}, tint{};
-    for (int y = area.t; y < area.b; ++y) {
-        interpolate_row(light, shade, y, area.l, area.r);
-        interpolate_row(lustre, tint, y, area.l, area.r);
-        shade_rails(shade, y, area.l, area.r);
-        for (int x = area.l; x < area.r; ++x) {
-            const Color v = paper[y * W + x];
-            const int offset = int(shade[x] + 128.5f) - 128;
-            const int shift = int(tint[x] + 16.5f) - 16;
+    cost.shaded += d.area();
+    const float left = std::clamp(view.design_x(d.l), 0.f, float(W - 1));
+    const float right = std::clamp(view.design_x(d.r - 1), 0.f, float(W - 1));
+    const int lo = std::max(0, int(left / S) + 1), hi = std::min(stride, int(right / S) + 5);
+    std::array<float, stride> shade{}, tint{};
+    for (int py = d.t; py < d.b; ++py) {
+        const float y = std::clamp(view.design_y(py), 0.f, float(H - 1));
+        lattice_row(light, shade, y, lo, hi);
+        lattice_row(lustre, tint, y, lo, hi);
+        const std::size_t base = std::size_t(py) * std::size_t(view.width);
+        for (int px = d.l; px < d.r; ++px) {
+            const float x = std::clamp(view.design_x(px), 0.f, float(W - 1));
+            const Color v = paper[base + px];
+            const int offset = int(lattice_at(shade, x) + shade_rails(x, y) + 128.5f) - 128;
+            const int shift = int(lattice_at(tint, x) + 16.5f) - 16;
             int r = std::clamp(int(v >> 16 & 255) + offset + (offset >> 4) + shift, 0, 255);
             int g = std::clamp(int(v >> 8 & 255) + offset - (shift >> 1), 0, 255);
             int b = std::clamp(int(v & 255) + offset - (offset >> 4) - (shift >> 2), 0, 255);
-            pixels[y * W + x] = 0xff000000u | Color(r << 16 | g << 8 | b);
+            pixels[base + px] = 0xff000000u | Color(r << 16 | g << 8 | b);
         }
-        finish(paper.subspan(y * W, W), pixels.subspan(y * W, W), y, area.l, area.r);
+        finish(paper.subspan(base, std::size_t(view.width)), pixels.subspan(base, std::size_t(view.width)), y, d.l,
+               d.r, view);
     }
 }
 } // namespace nacre
