@@ -40,6 +40,11 @@ should follow the behaviour of the reference application code, GUI.Forms'
 `.sdk/gui-forms-sdk/share/GUIForms/reference/link_page/`, and
 `tests/interaction_tests.cpp` holds its checks.
 
+- **Themes follow the Dev Kit's "Making a theme" page.** A theme is a
+  run-time package in the sheet language. It never names a control, never
+  edits another program's control tree, renders at device pixels with
+  GUI.Forms text, and reuses the engine's primitives. A start that breaks a
+  rule says so in its notes.
 - **Search first.** Before writing a control, look for one that already does
   the job: the GUI.Forms guide's control pages and API reference, and
   `include/gui_forms/controls/` in the SDK.
