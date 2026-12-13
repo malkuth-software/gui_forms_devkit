@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <span>
+#include <stxlib/drape.hpp>
 #include <vector>
 
 namespace nacre {
@@ -199,8 +200,10 @@ struct Stats {
     std::size_t copied = 0;
 };
 class Sheet final {
-    Field base, obstacle, pressure, z, trial, lap, light, coarse, memory, lustre, bump, normal, priorLight,
+    Field base, obstacle, pressure, z, trial, light, coarse, memory, lustre, bump, normal, priorLight,
         priorTint;
+    // Scratch for the plate solver (stxlib::drape), kept across solves.
+    stxlib::drape::Workspace drapeScratch;
     struct Crown {
         float rise = 1;
         Point tilt{};

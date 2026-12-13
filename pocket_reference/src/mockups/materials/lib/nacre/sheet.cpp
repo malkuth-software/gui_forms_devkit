@@ -1,7 +1,7 @@
-#include "drape.hpp"
 #include "geometry.hpp"
 #include <stdexcept>
 #include <stxlib/conv.hpp>
+#include <stxlib/drape.hpp>
 namespace nacre {
 namespace {
 // C2 compact support. The falloff starts before the pointer enters the
@@ -66,9 +66,38 @@ void emboss(Field& field, const Fold& f, int cols = N, int rows = M) {
         }
     }
 }
+// The paper as a plate (stxlib::drape): its stiffness sets the bending and the tension, and the
+// spring to the load is fixed. Their bound L = k + tension/2 + b/4 gives the solver's step and
+// momentum; at the studio's stiffness 0.30, L = 1.1965 and sqrt(L/k) = 11, about 11 sweeps per
+// factor e of error.
+stxlib::drape::Plate paper_plate(float stiffness) {
+    const float b = 1 + 30 * stiffness * stiffness, tension = .37f + 1.7f * stiffness * stiffness;
+    return {b, tension, .010f};
+}
+// Relaxes the sheet z (with its lookahead `trial`) on the box g against the obstacle and load, the
+// ring around the box held. The box may reach past the lattice: it is clipped here, and the
+// solver clips it again to the interior.
+void relax_paper(Box g, int steps, float stiffness, const Field& obstacle, const Field& load, Field& z,
+                 Field& trial, int cols, int rows, stxlib::drape::Workspace& scratch) {
+    const Box nodes = g.crop({0, 0, cols, rows});
+    if (nodes.empty() || steps <= 0) {
+        return;
+    }
+    namespace dr = stxlib::drape;
+    const dr::Lattice lattice{stxlib::usize(cols), stxlib::usize(rows)};
+    const dr::Box box{stxlib::usize(nodes.l), stxlib::usize(nodes.t), stxlib::usize(nodes.r),
+                      stxlib::usize(nodes.b)};
+    const dr::Ground ground{stxlib::View<float>(obstacle.data(), obstacle.size()),
+                            stxlib::View<float>(load.data(), load.size())};
+    const dr::Sheet sheet{stxlib::MutableView<float>(z.data(), z.size()),
+                          stxlib::MutableView<float>(trial.data(), trial.size())};
+    if (!dr::relax(lattice, box, stxlib::usize(steps), paper_plate(stiffness), ground, sheet, scratch).succeeded()) {
+        throw std::runtime_error("paper drape");
+    }
+}
 } // namespace
 Sheet::Sheet()
-    : base(cells), obstacle(cells), pressure(cells), z(cells), trial(cells), lap(cells), light(halo),
+    : base(cells), obstacle(cells), pressure(cells), z(cells), trial(cells), light(halo),
       coarse(cells), memory(cells), lustre(halo), bump(cells), normal(cells), priorLight(halo),
       priorTint(halo) {}
 namespace {
@@ -316,7 +345,7 @@ void Sheet::load(Box g) {
 }
 void Sheet::solve(Box g, int steps) {
     cost.solved += g.crop({1, 1, N - 1, M - 1}).area() * steps;
-    drape::relax(g, steps, geometry.stiffness, obstacle, pressure, z, trial, lap, N, M);
+    relax_paper(g, steps, geometry.stiffness, obstacle, pressure, z, trial, N, M, drapeScratch);
 }
 void MenuSheet::settle(float width, float height, bool side, std::uint32_t seed) {
     // Extend the mesh beyond the trim. This lets creases leave the paper
@@ -325,7 +354,7 @@ void MenuSheet::settle(float width, float height, bool side, std::uint32_t seed)
     pitch = int(std::ceil(width * .5f)) + 14;
     rows = int(std::ceil(height * .5f)) + 14;
     const int count = pitch * rows;
-    Field obstacle(count, -8), load(count), z(count), trial(count), lap(count), memory(count);
+    Field obstacle(count, -8), load(count), z(count), trial(count), memory(count);
     const float hinge = (side ? height : width) * (.14f + .20f * random01(seed));
     const float corner = 12 + 20 * random01(seed);
     const float curl = 10 + 18 * random01(seed);
@@ -364,7 +393,8 @@ void MenuSheet::settle(float width, float height, bool side, std::uint32_t seed)
         emboss(memory, {start, {start.x + dx - .36f * dy, start.y + dy + .36f * dx}, -.52f * lift, .63f * w},
                pitch, rows);
     }
-    drape::relax({1, 1, pitch - 1, rows - 1}, 44, .30f, obstacle, load, z, trial, lap, pitch, rows);
+    stxlib::drape::Workspace scratch;
+    relax_paper({1, 1, pitch - 1, rows - 1}, 44, .30f, obstacle, load, z, trial, pitch, rows, scratch);
     slopes.resize(count);
     for (int k = 0; k < count; ++k) {
         z[k] += memory[k];
@@ -549,7 +579,6 @@ void Sheet::reset(Frame f, std::span<const Assembly> list) {
     }
     std::fill(z.begin(), z.end(), 0);
     std::fill(trial.begin(), trial.end(), 0);
-    std::fill(lap.begin(), lap.end(), 0);
     push = 0;
     // Match the reference rest state once at initial layout. Its start
     // pass had 150 sweeps followed by 22 nine-sweep settling frames.

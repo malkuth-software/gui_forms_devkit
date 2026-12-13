@@ -1,11 +1,12 @@
 # Both programs consume the same surface implementations.
 add_library(material_surfaces STATIC
     lib/slate/board.cpp lib/slate/accent.cpp
-    lib/nacre/sheet.cpp lib/nacre/drape.cpp lib/nacre/stock.cpp lib/nacre/transfer.cpp lib/nacre/menu.cpp
+    lib/nacre/sheet.cpp lib/nacre/stock.cpp lib/nacre/transfer.cpp lib/nacre/menu.cpp
     lib/lettering/lettering.cpp)
 target_compile_features(material_surfaces PUBLIC cxx_std_20)
 target_include_directories(material_surfaces PUBLIC lib)
-target_link_libraries(material_surfaces PUBLIC GUIForms::Application PRIVATE stxlib::algorithms)
+# Public: the sheet keeps a stxlib::drape workspace (lib/nacre/geometry.hpp).
+target_link_libraries(material_surfaces PUBLIC GUIForms::Application stxlib::algorithms)
 target_compile_options(material_surfaces PRIVATE -ffp-contract=off)
 
 add_library(pocket_material_scenes STATIC

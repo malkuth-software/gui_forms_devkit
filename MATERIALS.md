@@ -16,7 +16,7 @@ Euclid has four starting configurations. Drag any colored vertex. The buttons se
 
 Both scenes draw at device pixels. Each sizes its live surface to its client rectangle times the window's scale and draws every pixel of it, so nothing is resampled and nothing is baked at one scale. Nacre's page keeps its 1536 by 1024 design space: the sheet solver runs on its design lattice, and the lighting, paper, marks and folds are evaluated at each device pixel through a uniform, centred fit (nacre::Viewport). Euclid's board was already generated at device size; its chalk is drawn there too.
 
-All text in both scenes is GUI.Forms text. The scenes record labels (text, place, size, face, colour) and a Lettering control on the overlay plane draws them with the painter's text call, so the text engine shapes, falls back and scales them. The faces are the bundled Carlito and Tinos. The sheet's fabric uses stxlib::conv for its random bend field and its own plate solver (lib/nacre/drape.cpp); see the fabric examination for why the solver is new work.
+All text in both scenes is GUI.Forms text. The scenes record labels (text, place, size, face, colour) and a Lettering control on the overlay plane draws them with the painter's text call, so the text engine shapes, falls back and scales them. The faces are the bundled Carlito and Tinos. The sheet's fabric uses stxlib::conv for its random bend field and its plate solver from stxlib::drape (the obstacle-projected Nesterov relaxation, moved into STXlib from this scene); see the fabric examination for why the solver is new work.
 
 Nacre's frame and its 30 creases are the only design-space geometry table, in nacre/design_geometry.hpp. They move to form-declared registered geometry in the layout stages.
 
