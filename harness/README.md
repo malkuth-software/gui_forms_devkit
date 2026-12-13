@@ -184,3 +184,9 @@ path-for-path copy.
   23.1.7's official archives), `windows_target.py`, `toolchain.lock`,
   `linux_llvm.py`, `pinned_toolchain.py`, `docs/patched-linker.md` and their
   tests. `windows_llvm_native.json` stays removed.
+- Resynced from template_harness 97ef284 (main, 2026-12-10), path for path
+  over the files this copy has: `linux_llvm.py` (the archive's shared
+  runtimes reach the loader) with `test_linux_llvm.py`, and
+  `test_restore_local.py` (b15affb: no pinned runtime where the test means
+  none). `cmake/llvm.cmake` already matched 2ac0000; d1cfc29's plan-paint
+  profile test is not in this copy.
