@@ -1,0 +1,1 @@
+For the M4 local comparison use ~/.local/bin/m4build -- bash local.sh gui_forms_gallery pocket-reference. This uses the installed SDK rollup and the consumer guard. Use the programs’ MCP surfaces for desktop testing. Keep the public site and shared workshop branches unchanged.

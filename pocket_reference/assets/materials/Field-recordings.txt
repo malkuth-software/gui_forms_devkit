@@ -1,0 +1,32 @@
+Soundings Studio. The six pieces are stereo edits made for this demonstration.
+All source recordings come from the US National Park Service Sound Gallery.
+The gallery identifies the recordings as public domain.
+https://www.nps.gov/subjects/sound/gallery.htm
+
+Salt marsh uses Anhinga, Sandhill crane, Western gull, Crickets and Ocean.
+Rock pools uses Ocean and Western gull.
+Dune grass uses Crickets, Ocean and Osprey.
+Bell buoy combines Ocean and Western gull with an original synthesized bell.
+Wet forest uses Rain, Crickets, Hermit thrush and Dawn chorus.
+Rain on glass uses Rain.
+
+Anhinga, Everglades National Park, NPS
+https://www.nps.gov/subjects/sound/sounds-anhinga.htm
+Sandhill crane, Denali National Park and Preserve, NPS
+https://www.nps.gov/subjects/sound/sounds-sandhill-crane.htm
+Ocean, Olympic National Park, NPS
+https://www.nps.gov/subjects/sound/sounds-ocean.htm
+Western gull, Golden Gate National Recreation Area, NPS
+https://www.nps.gov/subjects/sound/sounds-western-gull.htm
+Crickets, Mojave National Preserve, NPS
+https://www.nps.gov/subjects/sound/sounds-crickets.htm
+Osprey, Grand Teton National Park, NPS
+https://www.nps.gov/subjects/sound/sounds-osprey.htm
+Rain, Devils Postpile National Monument, NPS
+https://www.nps.gov/subjects/sound/sounds-rain.htm
+Hermit thrush, Yosemite National Park, NPS
+https://www.nps.gov/subjects/sound/sounds-hermit-thrush.htm
+Dawn chorus, courtesy of Bryce Canyon National Park
+https://www.nps.gov/subjects/sound/sounds-dawnchorus_bryce.htm
+
+The scene titles describe the mixes. Sources were combined, resampled, panned and crossfaded. Each rendered file contains stereo 48 kHz PCM16.

@@ -1,0 +1,26 @@
+/* Paint is shared. Each instance supplies its own geometry. */
+:root { ink-on-paper: #172e43 on #efeeee; }
+nacre-button.nacre { --finish: satin; --tension: 0.30; --elevation: 0; }
+nacre-button.nacre-soft, nacre-check.nacre-soft { --finish: satin; --tension: 0.30; --elevation: 6.1; }
+nacre-button.nacre-raised { --finish: satin; --tension: 0.30; --elevation: 10.8; }
+nacre-button.nacre-medium { --finish: satin; --tension: 0.58; --elevation: 7.4; }
+nacre-range.nacre-precision { --finish: ivory; --tension: 0.92; --elevation: 9.8; }
+nacre-range.nacre-runner { --finish: pearl; --tension: 0.92; --elevation: 11; }
+nacre-check.nacre-toggle { --finish: satin; --tension: 0.65; --elevation: 3.9; }
+nacre-button.nacre-weight { --finish: satin; --tension: 0.22; --elevation: -3.4; }
+@media (prefers-color-scheme: light) {
+:family(card) {
+ background: linear-gradient(to bottom, #faf7f6, #edebed 70%, #e6e4e8);
+ border: 1px solid #b9bdbe;
+}
+menu-strip::part(gutter) { background: #ffffff00; }
+:family(menu-item), :family(menu-item):hover, :family(menu-item):state(selected), :family(menu-item):active {
+   background: #ffffff00;
+   border: 1px solid #ffffff00;
+   color: #162e42;
+   glyph-color: #137269;
+}
+:family(menu-item):disabled { color: #7c8586; }
+:family(menu-item):active { background: #9ed4c544; }
+text-box::part(well) { background: #ffffff00; border: 0px solid #ffffff00; }
+}

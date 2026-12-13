@@ -48,7 +48,7 @@ gui_forms_devkit_cache_launcher()
 # Keep the SDK's headers ahead of any other GUI.Forms on the system.
 set(CMAKE_NO_SYSTEM_FROM_IMPORTED ON)
 find_package(GUIForms ${GUI_FORMS_DEVKIT_MINIMUM} CONFIG REQUIRED
-             COMPONENTS Application Controls GalleryModel Lab DemoControls)
+             COMPONENTS Application Controls GalleryModel Lab DemoControls Audio)
 # A cross build cannot run the SDK's form compiler (a target program) or the
 # devkit's own build-time tools: it runs a native build's, through the SDK's
 # host-tool mechanism (GUIFormsHostTools.cmake; GUI_FORMS_HOST_TOOLS_DIR,
@@ -97,4 +97,11 @@ gui_forms_devkit_build_guard()
 # GUI_FORMS_HOST_TOOLS_DIR: <build>/gui_forms_host_tools.cmake.
 if(COMMAND gui_forms_write_host_tools)
     gui_forms_write_host_tools()
+endif()
+
+if(APPLE AND TARGET gui_forms_gallery AND TARGET material_surfaces)
+    target_sources(gui_forms_gallery PRIVATE programs/materials/surfaces.cpp)
+    target_link_libraries(gui_forms_gallery PRIVATE material_surfaces)
+    target_include_directories(gui_forms_gallery PRIVATE programs/materials)
+    target_compile_definitions(gui_forms_gallery PRIVATE GALLERY_MATERIALS=1)
 endif()

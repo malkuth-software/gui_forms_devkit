@@ -1,0 +1,100 @@
+
+:root {
+ color-scheme: light dark;
+ selection-ink-on-selection: #f5f5e7 on #255971;
+ selection-line: #8bd7f7;
+ ink-on-paper: #f5f5e7 on #16382f;
+ ink-on-soft-paper: #f5f5e7 on #16382f;
+ muted-ink-on-paper: #c3d6ce on #16382f;
+ command-link-ink-on-paper: #8bd7f7 on #16382f;
+ success-on-paper: #ffd663 on #16382f;
+}
+.page-title { font-family: content; font-size: 22px; font-weight: 700; }
+.body { font-family: content; font-size: 12px; font-weight: 400; }
+.body-emphasis { font-family: content; font-size: 12px; font-weight: 600; }
+.body-strong { font-family: content; font-size: 12px; font-weight: 700; }
+.metric-value { font-family: content; font-size: 26px; font-weight: 700; }
+.small { font-family: content; font-size: 11px; font-weight: 400; }
+.emphasis { font-family: content; font-size: 11px; font-weight: 600; }
+.strong { font-family: content; font-size: 11px; font-weight: 700; }
+.note { font-family: content; font-size: 10px; font-weight: 400; }
+.note-emphasis { font-family: content; font-size: 10.5px; font-weight: 600; }
+.note-medium { font-family: content; font-size: 10px; font-weight: 600; }
+.note-strong { font-family: content; font-size: 10px; font-weight: 700; }
+.fine { font-family: content; font-size: 9px; font-weight: 400; }
+.tag { font-family: content; font-size: 9px; font-weight: 700; }
+/* Control chrome (group captions, the navigation rows) names a size and
+   weight only, so that the window's theme chooses the face: a button's
+   control role under GUI.Forms' own theme, the theme's named family under
+   a familiar theme such as windows-professional. */
+.group-caption { font-size: 12px; font-weight: 700; letter-spacing: 0.24px; }
+.control-title { font-family: control; font-size: 19px; font-weight: 700; }
+.control-body { font-size: 12px; font-weight: 400; }
+/* Card titles and the navigation headings are labels, whose own face is
+   the content role: they name the control role in every theme (the
+   shell's titles use control type). */
+.card-title { font-family: control; font-size: 10px; font-weight: 600; }
+.navigation-heading { font-family: control; font-size: 10px; font-weight: 700; letter-spacing: 0.24px; }
+/* The page navigation is a ListView, whose own face is the content role;
+   its rows and group headings are shell chrome, so it names the control
+   role (the headings draw at the list's bold). */
+.navigation-list { font-family: control; font-size: 12px; font-weight: 400; }
+.menu-bar-type { font-size: 11.5px; font-weight: 400; letter-spacing: 0.12px; }
+
+* { color:#f5f5e7; glyph-color:#f5f5e7; muted-color:#c3d6ce; outline-color:#ffd663; }
+:family(window),:family(panel),:family(card),:family(notice),:family(tool-tip) { background:#16382f; border:0px solid #00000000; }
+:family(panel)::role(face) { primitive: material-study; stock: 0; relief: 8; }
+.shell-canvas::part(face),.navigation-paper::part(face) { primitive: material-study; stock: 0; relief: 8; }
+panel.atelier-ground::part(face) { primitive: material-study; stock: 0; relief: 0; }
+.panel::part(face), .paper::part(face),.canvas-cool::part(face),.canvas-mist::part(face),.container-face::part(face), .status-strip::part(face), .lifecycle-face::part(face) { background: #00000000; }
+group-box::part(face),scaled-group-box::part(face) { primitive: material-study; stock: 0; relief: 8; }
+check-box:family(choice)::part(well) { primitive: material-study; stock: 0; relief: 9; }
+radio-button:family(choice)::part(well) { primitive: material-study; stock: 0; relief: 10; }
+radio-button:family(choice)::part(indicator) { primitive: material-study; stock: 0; relief: 11; }
+check-box:family(choice)::part(indicator) { primitive: material-study; stock: 0; relief: 12; }
+check-box.atelier-toggle::part(indicator),.status-strip check-box:family(choice)::part(indicator) { primitive: material-study; stock: 0; relief: 5; }
+track-bar:family(progress)::part(track) { primitive: material-study; stock: 0; relief: 13; }
+progress-bar:family(progress)::part(track) { primitive: material-study; stock: 0; relief: 3; }
+list-view::part(well) { primitive: material-study; stock: 0; relief: 8; }
+:family(menu-item)::role(face) { primitive: material-study; stock: 0; relief: 6; }
+:family(command-button)::role(face) { primitive: material-study; stock: 0; relief: 14; }
+:family(editor)::role(face) { primitive: material-study; stock: 0; relief: 3; }
+:family(button), :family(accent-button), :family(command-button) { color:#f5f5e7;glyph-color:#f5f5e7;background:#16382f;border:1px solid #afc3b5;border-radius:4px; }
+button::part(face), button:family(button)::part(face),button:family(accent-button)::part(face) { primitive: material-study; stock: 0; relief: 2; }
+button:disabled, check-box:disabled, radio-button:disabled {color:#c3d6ce;}
+button:state(selected) { color:#ffd663; }
+:family(editor),:family(choice),:family(progress) {color:#f5f5e7;background:#112c27;border:1px solid #afc3b5;border-radius:3px;}
+:family(editor)::role(well) { primitive: material-study; stock: 0; relief: 3; }
+track-bar:family(button)::part(thumb) { primitive: material-study; stock: 0; relief: 5; }
+progress-bar:family(progress)::part(fill) { primitive: material-study; stock: 0; relief: 4; }
+:family(menu-item) {color:#f5f5e7;background:#16382f;}
+:family(menu-item):hover, :family(menu-item):state(selected) {background:#255971;color:#f5f5e7;}
+.heading,.page-title,.navigation-heading {color:#ffd663;}
+.positive,.accent-text {color:#8bd7f7;}
+.muted {color:#c3d6ce;}
+track-bar:family(progress)::part(fill),:family(progress)::role(fill) { primitive: material-study; stock: 0; relief: 4; }
+:family(progress):state(selected) { background:#8bd7f7; color:#f5f5e7; border:1px solid #8bd7f7; }
+:family(choice):checked, :family(choice):indeterminate {glyph-color:#ffd663;color:#f5f5e7;}
+
+
+:family(panel)::role(divider) {background:#afc3b5;}
+v-scroll-bar::part(thumb),h-scroll-bar::part(thumb),scrollable-control::part(horizontal-thumb),scrollable-control::part(vertical-thumb) { background: #255971; border:1px solid #afc3b5;border-radius:6px; }
+:family(progress)::role(track) {background:#112c27; border:1px solid #afc3b5;}
+tab-control::part(tab),page-strip::part(tab) {background:#16382f;border:1px solid #afc3b5;}
+tab-control::part(tab):state(selected),page-strip::part(tab):state(selected) {background:#255971;color:#f5f5e7;box-shadow: inset 0 2px 0 #ffd663;}
+progress-bar:family(progress)::part(fill):state(selected), track-bar:family(progress)::part(fill):state(selected) { primitive: material-study; stock: 0; relief: 4; }
+:family(progress):state(selected)::role(fill),:family(progress)::role(fill):state(selected) { background: #8bd7f7;border:1px solid #8bd7f7; }
+:family(button):state(selected),:family(panel):state(selected) { color:#f5f5e7; background:#255971; }
+:family(progress):state(selected)::role(indicator) {background:#ffd663;}
+.shell-canvas::part(face), panel.shell-canvas::part(face),scaled-panel.shell-canvas::part(face) { background:#16382f; primitive: material-study; stock: 0; relief: 8; }
+
+panel.atelier-ground::part(face) { primitive: material-study; stock: 0; relief: 0; }
+:family(selection):state(selected),:family(selection):hover,:family(selection):state(selected):hover { background:#255971;border:1px solid #8bd7f7;color:#f5f5e7;glyph-color:#f5f5e7; }
+:family(link),:family(visited-link),link-label,link-label:family(link),link-label:family(visited-link) {color:#8bd7f7;glyph-color:#8bd7f7;}
+:family(command-button):state(selected) {color:#f5f5e7;background:#255971;}
+list-view:family(selection)::role(face):state(selected),list-view:family(selection)::role(selection):state(selected) {background:#255971;border:1px solid #8bd7f7;}
+
+:family(editor), :family(editor):focus {color:#f5f5e7;background:#112c27;}
+text-box::part(well) {background:#112c27;border:1px solid #afc3b5;}
+.shell-canvas, scaled-panel.shell-canvas, panel.shell-canvas {background:#16382f;border: none;}
+.rule-line::part(face) {background:#ffd663;}
