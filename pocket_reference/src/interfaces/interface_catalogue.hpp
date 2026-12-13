@@ -28,7 +28,7 @@ struct InterfaceSpec final {
     InterfaceGroup group{InterfaceGroup::exhibits};
     std::string_view summary{};
     gui_forms::Size size{};
-    // The reference reads the pack; the others need nothing.
+    // Only the reference reads the book pack. Material scenes have their own resources.
     bool uses_pack{};
     // Makes the interface's window, laid out at `size`; null for the
     // reference, which main makes with its pack and browser.

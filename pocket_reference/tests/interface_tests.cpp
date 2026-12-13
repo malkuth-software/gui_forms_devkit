@@ -1,3 +1,4 @@
+#include "mockups/materials/windows.hpp"
 // SPDX-License-Identifier: MIT
 // Pocket Reference's interfaces (src/interfaces/interface_catalogue.hpp):
 // --list-interfaces lists every interface once with its group and default
@@ -73,7 +74,7 @@ void test_list_names_every_interface() {
     }
     for (const std::string_view id :
          {"reference", "operator-station", "plant-equipment", "signal-analyser", "claim-form", "node-graph",
-          "chat-stress"})
+          "chat-stress", "euclid", "nacre"})
         require(ids.contains(id), "the catalogue has " + std::string(id));
     require(pr::interfaces().front().id == "reference", "the reference comes first");
     // The views come with the devkit's view libraries, all or none.
@@ -339,6 +340,7 @@ void test_chat() {
 } // namespace
 
 int main() {
+    pocket_reference::materials::set_directory(POCKET_MATERIALS_TEST_DIR);
     try {
         test_list_names_every_interface();
         test_plant();

@@ -1,0 +1,10 @@
+{
+  "format": "gui-forms-theme/1",
+  "name": "nacre",
+  "version": "1.0.0",
+  "engine": ">=0.3",
+  "sheet": {
+    "path": "nacre.theme.css",
+    "sha256": "946cb687b784f3744d163adc1f29d466059e5b7a8bee1ac65b4c1a4c1bc83918"
+  }
+}

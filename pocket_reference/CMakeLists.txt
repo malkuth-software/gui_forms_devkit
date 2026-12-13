@@ -131,6 +131,10 @@ gui_forms_add_theme_check(pocket_reference_interfaces themes/plant_daylight BASE
                           CONTROLS plant_equipment.controls)
 gui_forms_add_theme_check(pocket_reference_interfaces themes/plant_night BASE windows-professional
                           CONTROLS plant_equipment.controls)
+if(NOT TARGET GUIForms::Audio)
+  find_package(GUIForms 1.0 CONFIG REQUIRED COMPONENTS Audio)
+endif()
+add_subdirectory(src/mockups/materials)
 set(pocket_reference_devkit_views process_control data_workbench touch_start correspondence code_zoom mockup_factory)
 set(pocket_reference_has_devkit_views TRUE)
 foreach(view IN LISTS pocket_reference_devkit_views)
@@ -341,3 +345,15 @@ endif()
 if(PROJECT_IS_TOP_LEVEL AND COMMAND gui_forms_write_host_tools)
   gui_forms_write_host_tools()
 endif()
+
+if(APPLE)
+    set(material_dir "$<TARGET_BUNDLE_CONTENT_DIR:pocket-reference>/Resources/materials")
+else()
+    set(material_dir "$<TARGET_FILE_DIR:pocket-reference>/materials")
+endif()
+add_custom_command(TARGET pocket-reference POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/assets/materials" "${material_dir}")
+add_custom_command(TARGET pocket-reference-interface-tests POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/assets/materials"
+        "$<TARGET_FILE_DIR:pocket-reference-interface-tests>/materials")
+target_compile_definitions(pocket-reference-interface-tests PRIVATE POCKET_MATERIALS_TEST_DIR="$<TARGET_FILE_DIR:pocket-reference-interface-tests>/materials")

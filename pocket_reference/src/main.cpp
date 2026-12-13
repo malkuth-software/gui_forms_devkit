@@ -1,3 +1,4 @@
+#include "mockups/materials/windows.hpp"
 // SPDX-License-Identifier: MIT
 // Pocket Reference: the book of GUI.Forms, read from a pack, and the
 // exhibits, mockups and showcase views its Mockups menu opens.
@@ -336,6 +337,7 @@ int run_windows(gf::Application &application, std::vector<gf::ApplicationWindow>
 int main(int argc, char **argv) {
     try {
         const Options options = read_options(argc, argv);
+        pocket_reference::materials::set_directory(default_pack(argv[0]).parent_path() / "materials");
         if (options.list_interfaces) {
             std::cout << pocket_reference::interfaces_json() << '\n';
             return 0;

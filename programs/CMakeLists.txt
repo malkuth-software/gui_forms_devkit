@@ -181,3 +181,13 @@ if(_devkit_font_programs)
         add_dependencies(${program} gui_forms_devkit_program_fonts)
     endforeach()
 endif()
+
+if(APPLE AND TARGET gui_forms_gallery AND GUI_FORMS_DEVKIT_BUILD_POCKET_REFERENCE)
+    set(material_out "$<TARGET_BUNDLE_CONTENT_DIR:gui_forms_gallery>/Resources/materials")
+    add_custom_command(TARGET gui_forms_gallery POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${material_out}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/materials/green.theme.css"
+        "${CMAKE_CURRENT_SOURCE_DIR}/materials/slate.theme.css"
+        "${CMAKE_CURRENT_SOURCE_DIR}/materials/nacre.theme.css" "${material_out}/")
+endif()

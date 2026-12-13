@@ -8,6 +8,7 @@
 #include "../exhibits/signal_analyser.hpp"
 #include "../mockups/card_stream.hpp"
 #include "../mockups/chat_stress.hpp"
+#include "../mockups/materials/windows.hpp"
 #include "../mockups/market_board.hpp"
 #include "../mockups/tile_sweep.hpp"
 
@@ -89,6 +90,12 @@ constexpr std::array catalogue{
                   "A procedural dataflow on NodeCanvas in the macOS style: oscillators into an HSV colour, error "
                   "lamps and flowing links.",
                   exhibits::node_graph_size, false, &exhibits::make_node_graph},
+    InterfaceSpec{"euclid", "Euclid", InterfaceGroup::mockups,
+        "Drag triangle vertices and inspect constructions on a green chalkboard or black slate.",
+        gf::Size{1110,740},false,&materials::make_euclid},
+    InterfaceSpec{"nacre", "Nacre", InterfaceGroup::mockups,
+        "Soundings, a field recording editor on a continuous sheet. Select a recording, adjust the mix and switch themes.",
+        gf::Size{1080,720},false,&materials::make_nacre},
     InterfaceSpec{exhibits::chat_stress_id, "Chat Stress", InterfaceGroup::mockups,
                   "10,000,000-row virtualized chat timeline: rows measured as they come into view, word wrap, "
                   "jump to any message, follow the tail.",

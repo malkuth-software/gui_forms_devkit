@@ -1,3 +1,6 @@
+#ifdef GALLERY_MATERIALS
+#include "surfaces.hpp"
+#endif
 #include "gui_forms/platform/macos_host.hpp"
 #include "gallery.hpp"
 #include "gallery_application_run.hpp"
@@ -22,6 +25,9 @@ int main(int argc, char** argv) {
     }
     // The program's application before any window (APP_WINDOW_RULES_DESIGN
     // A.5): the Gallery window joins it and takes the theme it sets.
+#ifdef GALLERY_MATERIALS
+    atelier::install();
+#endif
     const std::unique_ptr<gui_forms::Application> application =
         gui_forms::gallery::create_gallery_application(*base);
     gui_forms::host::MacHostOptions options;
@@ -30,6 +36,9 @@ int main(int argc, char** argv) {
     options.minimum_size = gui_forms::gallery::gallery_minimum_size;
     gui_forms::demo::apply_program_options(*program, options);
     std::unique_ptr<gui_forms::Window> window = gui_forms::gallery::make_gallery();
+#ifdef GALLERY_MATERIALS
+    const std::shared_ptr<void> comparison=atelier::attach(*window);
+#endif
     if (!gui_forms::gallery::apply_gallery_staging(*program, *window)) return 2;
     if ((*program).headless) return gui_forms::gallery::run_headless_gallery_capture(*program, *window);
     // An application run, so the Gallery gets its window's run handle
