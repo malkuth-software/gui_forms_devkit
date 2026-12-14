@@ -1,31 +1,37 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- A registry browser: a tree of keys beside the values of the chosen key.
-     The keys and values are fixture data (registry_browser.fixture). -->
+     The keys and values are fixture data (registry_browser.fixture). A grid
+     places the path, the two views and the buttons; the views fill the
+     space the window gives them. -->
 <form xmlns="urn:gui-forms:form:1" id="registry.window"
     text="Registry browser"
     client-size="720 440">
-  <panel id="registry.root">
+  <grid-panel id="registry.root" padding="12"
+      style="grid-template-columns: minmax(12em, 1fr) 2fr; grid-template-rows: auto 1fr auto; gap: 8px">
     <label id="registry.path"
         text="Computer\HKEY_CURRENT_USER\Software\Contoso\Ledger"
         classes="path"
-        bounds="12 8 696 24"/>
+        item-style="grid-column: 1 / 3"/>
     <tree-view id="registry.keys"
         accessible-name="Keys"
-        bounds="12 40 240 352"
         tab-index="0"
-        on-double-click="open_key"/>
+        on-double-click="open_key"
+        item-style="align-self: stretch; justify-self: stretch"/>
     <list-view id="registry.values"
         accessible-name="Values"
         view="details"
         full-row-select="true"
-        bounds="260 40 448 352"
         tab-index="1"
-        on-double-click="edit_value"/>
-    <button id="registry.refresh" text="Refresh" bounds="524 400 88 30" tab-index="2">
-      <bind property="command" to="refresh"/>
-    </button>
-    <button id="registry.close" text="Close" bounds="620 400 88 30" tab-index="3">
-      <bind property="command" to="close"/>
-    </button>
-  </panel>
+        on-double-click="edit_value"
+        item-style="align-self: stretch; justify-self: stretch"/>
+    <flex-panel id="registry.actions" item-style="grid-column: 1 / 3"
+        style="justify-content: end; column-gap: 8px">
+      <button id="registry.refresh" text="Refresh" tab-index="2" item-style="min-width: 88px">
+        <bind property="command" to="refresh"/>
+      </button>
+      <button id="registry.close" text="Close" tab-index="3" item-style="min-width: 88px">
+        <bind property="command" to="close"/>
+      </button>
+    </flex-panel>
+  </grid-panel>
 </form>

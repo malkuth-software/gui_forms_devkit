@@ -7,21 +7,31 @@
 namespace {{namespace}} {
 
 Greeter::Greeter()
-    : root(gui_forms::make_control<gui_forms::Panel>(gui_forms::StableId("{{app}}.root"))),
+    : root(gui_forms::make_control<gui_forms::FlexPanel>(gui_forms::StableId("{{app}}.root"))),
       greeting(gui_forms::make_control<gui_forms::Label>(gui_forms::StableId("{{app}}.greeting"),
                                                          "Type a name, then press Greet.")),
+      entry(gui_forms::make_control<gui_forms::FlexPanel>(gui_forms::StableId("{{app}}.entry"))),
       name(gui_forms::make_control<gui_forms::TextBox>(gui_forms::StableId("{{app}}.name"))),
       greet(gui_forms::make_control<gui_forms::Button>(gui_forms::StableId("{{app}}.greet"), "Greet")),
       greeted(gui_forms::make_control<gui_forms::ListBox>(gui_forms::StableId("{{app}}.greeted"))) {
-    // One column, top to bottom, in logical units of the 420 by 360 window.
-    (*greeting).set_bounds({20.0, 20.0, 380.0, 28.0});
-    (*name).set_bounds({20.0, 60.0, 260.0, 30.0});
-    (*greet).set_bounds({292.0, 60.0, 108.0, 30.0});
-    (*greeted).set_bounds({20.0, 104.0, 380.0, 236.0});
+    // One column: the label, the name and its button in a row, and the list,
+    // which takes the height left. Each control takes its size from its
+    // content, so a translation or a larger text scale reflows the window.
+    const gui_forms::LengthPercentage gap{gui_forms::LogicalLength{12.0}, 0.0};
+    (*root).flex_direction = gui_forms::FlexDirection::column;
+    (*root).row_gap = gap;
+    (*root).padding = gui_forms::Insets{.left = 20.0, .top = 20.0, .right = 20.0, .bottom = 20.0};
+    (*entry).column_gap = gap;
+    (*entry).align_items = gui_forms::LayoutAlignment::baseline;
+    (*entry).add_child(name);
+    (*entry).add_child(greet);
     (*root).add_child(greeting);
-    (*root).add_child(name);
-    (*root).add_child(greet);
+    (*root).add_child(entry);
     (*root).add_child(greeted);
+    gui_forms::FlexItemLayout grows{};
+    grows.flex.grow = gui_forms::FlexFactor{1.0};
+    (*entry).set_item_layout(*name, grows);
+    (*root).set_item_layout(*greeted, grows);
     gui_forms::on((*greet).clicked(), *this, &Greeter::on_greet);
 }
 
