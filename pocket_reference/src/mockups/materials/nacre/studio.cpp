@@ -68,11 +68,22 @@ struct Step {
     std::weak_ptr<Studio> view;
     void operator()() const;
 };
-// The first frame after a layout the studio has not drawn: posted from
-// arrange, it runs once the layout pass has also laid out the sheet's grid.
-struct Settle {
+// A child placed after the sheet. The layout pass arranges a control's
+// children in order, each with its subtree, so this one is arranged once
+// the sheet's grid and its parts are laid out: its on_layout is where the
+// studio draws its first frame, inside the window's first layout and
+// before the window is shown, so the first frame presented carries the
+// solved sheet. It draws on the backplane, under the live surface, so it
+// shows nothing, and it takes no input.
+class SheetLaidOut final : public gf::Control {
+  public:
     std::weak_ptr<Studio> view;
-    void operator()() const;
+    explicit SheetLaidOut(gf::StableId id) : Control(std::move(id)) {
+        hit_test_transparent = true;
+        focusable = false;
+        set_paint_plane(gf::PaintPlane::backplane);
+    }
+    void on_layout() override;
 };
 using Key = nacre::Mounted<gf::Button, Focus>;
 using Toggle = nacre::Mounted<gf::CheckBox, Focus>;
@@ -113,7 +124,9 @@ class Studio final : public gf::Control, public pocket_reference::materials::Pro
     // has given the sheet its frame.
     std::uint64_t sheetResolutions = 0;
     bool sheetRead = false;
-    bool settlePosted = false;
+    std::shared_ptr<SheetLaidOut> laidOut;
+    // Pointer entries and exits the studio's own surface has seen.
+    std::size_t entered = 0, exited = 0;
     std::array<gf::Control::Ptr, total> items{};
     std::array<gf::SubscriptionToken, total> listeners{};
     std::shared_ptr<gf::LiveSurface> surface;
@@ -482,6 +495,9 @@ class Studio final : public gf::Control, public pocket_reference::materials::Pro
 
         sheet = gf::make_control<gf::GridPanel>(gf::StableId("soundings.sheet"));
         (*sheet).set_paint_plane(gf::PaintPlane::backplane);
+        // Over empty paper the pointer is the studio's, as it was before the
+        // grid: the grid takes no input itself, only its parts do.
+        (*sheet).hit_test_transparent = true;
         (*sheet).margin = gf::Insets{};
         lines = soundings_form::sheet_lines();
         (*sheet).set_property_value("style", gf::BindingValue{soundings_form::sheet_style(lines)});
@@ -526,6 +542,9 @@ class Studio final : public gf::Control, public pocket_reference::materials::Pro
             }
         }
         place_parts();
+        laidOut = gf::make_control<SheetLaidOut>(gf::StableId("soundings.sheet.laid-out"));
+        (*laidOut).view = self;
+        add_child(laidOut);
         add_child(lettering);
         update_controls();
     }
@@ -540,6 +559,8 @@ class Studio final : public gf::Control, public pocket_reference::materials::Pro
         p.steps = steps;
         p.published = std::size_t(view.published());
         p.material_resets = std::size_t(view.material_resets());
+        p.pointer_entries = entered;
+        p.pointer_exits = exited;
         // Where the grid laid each shown part out, in paper units, against
         // the area it declares (a track's in its row among those shown).
         const double scale = (*sheet).committed_arranged_bounds().width / W;
@@ -579,19 +600,28 @@ class Studio final : public gf::Control, public pocket_reference::materials::Pro
         set_child_layout(search, {left + 89 * unit, top + 131 * unit - .5 * fieldHeight, 244 * unit, fieldHeight});
         // The grid lays the parts out over the whole page.
         set_child_layout(sheet, placed({0, 0, double(W), double(H)}));
+        set_child_layout(laidOut, {0, 0, r.width, r.height});
         set_child_layout(lettering, {0, 0, r.width, r.height});
         (*lettering).set_mapping(unit, {left, top});
         resize_frame();
-        if (!configured && window() && clock && !settlePosted) {
+        // Once the sheet has been read, a new size or scale redraws here,
+        // over the sheet as last read (its paper geometry does not change
+        // with the size). Before that, the first frame waits for the grid:
+        // sheet_laid_out, later in this same layout pass.
+        if (!configured && sheetRead && window() && clock) {
             configured = true;
-            settlePosted = true;
-            static_cast<void>((*window()).begin_invoke(
-                shared_from_this(), Settle{std::static_pointer_cast<Studio>(shared_from_this())}));
+            if (!render(held, .016f)) {
+                refresh();
+            }
         }
     }
-    // Draws the frame the last layout owes, after the grid has laid out.
-    void settle() {
-        settlePosted = false;
+    // The layout pass has laid the sheet out (SheetLaidOut::on_layout):
+    // draws the frame this layout owes, the first one included.
+    void sheet_laid_out() {
+        if (configured || !window() || !clock) {
+            return;
+        }
+        configured = true;
         const bool rendered = render(held, .016f);
         if (std::getenv("STUDIO_STATS")) {
             std::fprintf(stderr, "relief elevation %.2f tension %.2f finish %u\n",
@@ -734,8 +764,13 @@ class Studio final : public gf::Control, public pocket_reference::materials::Pro
         }
         refresh();
     }
+    void on_mouse_enter() override {
+        Control::on_mouse_enter();
+        ++entered;
+    }
     void on_mouse_leave() override {
         Control::on_mouse_leave();
+        ++exited;
         view.pointer.inside = false;
         refresh();
     }
@@ -945,10 +980,11 @@ void Step::operator()() const {
         (*s).step();
     }
 }
-void Settle::operator()() const {
+void SheetLaidOut::on_layout() {
+    Control::on_layout();
     const std::shared_ptr<Studio> s = view.lock();
     if (s) {
-        (*s).settle();
+        (*s).sheet_laid_out();
     }
 }
 void Focus::hover(bool over) const {

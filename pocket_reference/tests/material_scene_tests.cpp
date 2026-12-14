@@ -16,9 +16,12 @@
 //   scale and size the grid lays each part out exactly in the area it
 //   declares and its wells give the frame the C++ table gave, so the
 //   sheet is solved over the same geometry and draws what the table
-//   version drew; and the sheet is solved from rest only on a structural
+//   version drew; the sheet is solved from rest only on a structural
 //   change, never for a resize, a new scale, a library filter or pointer
-//   moves, which only arm the pacer.
+//   moves, which only arm the pacer; the first frame is drawn in the
+//   window's first layout, so the first one presented carries the sheet;
+//   and the grid takes no input, so the pointer over empty paper stays
+//   the studio's.
 #include "mockups/materials/windows.hpp"
 
 #include <lettering/lettering.hpp>
@@ -29,6 +32,7 @@
 #include <gui_forms/types/painter/painter.hpp>
 #include <gui_forms/window/window.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -283,8 +287,50 @@ void require_sheet(const pm::SceneProbe& probe, std::size_t shown, const std::st
     require(probe.frame == table_frame, at + ": the grid's wells give the table's frame");
 }
 
+// A frame's pixel (x, y), its four bytes as one value.
+std::uint32_t pixel_at(const gf::LiveSurfaceFrame& frame, std::uint32_t x, std::uint32_t y) {
+    const std::size_t offset = std::size_t(y) * std::size_t(frame.row_bytes()) + std::size_t(x) * 4U;
+    std::uint32_t value = 0;
+    for (std::size_t b = 0; b < 4U; ++b) {
+        value = (value << 8U) | std::to_integer<std::uint32_t>(frame.pixels()[offset + b]);
+    }
+    return value;
+}
+
+// Its client point at paper position (x, y): the page fitted uniformly
+// and centred.
+gf::Point paper_point(const gf::Rect& client, double x, double y) {
+    const double unit = std::min(client.width / 1536.0, client.height / 1024.0);
+    return {(client.width - 1536.0 * unit) / 2 + x * unit, (client.height - 1024.0 * unit) / 2 + y * unit};
+}
+
 void test_nacre_sheet_is_its_grid() {
     std::unique_ptr<gf::Window> window = pm::make_nacre();
+    // The first layout drew the first frame: with no posted work run, a
+    // presenter already takes a frame, and it is the lit, printed page,
+    // not one colour.
+    {
+        const pm::SceneProbe first = pm::probe(*window);
+        require(first.published >= 1, "nacre: the first layout publishes the first frame");
+        const int presenter = 0;
+        const gf::LiveSurfaceFrame frame = (*first.surface).acquire_for_presentation(&presenter);
+        require(static_cast<bool>(frame), "nacre: the first frame is there to present");
+        require(first.material_resets == 1, "nacre: the first frame carries the solved sheet");
+        const std::uint32_t corner = pixel_at(frame, 0, 0);
+        std::size_t differing = 0, sampled = 0;
+        for (std::uint32_t y = 0; y < frame.height(); y += 16U) {
+            for (std::uint32_t x = 0; x < frame.width(); x += 16U) {
+                ++sampled;
+                if (pixel_at(frame, x, y) != corner) {
+                    ++differing;
+                }
+            }
+        }
+        require(differing * 20U > sampled, "nacre: the first frame is the drawn page, not an empty fill (" +
+                                                std::to_string(differing) + " of " + std::to_string(sampled) +
+                                                " samples differ)");
+        (*first.surface).notify_presented(frame.generation(), gf::LiveDisplayTiming{});
+    }
     const std::array<double, 3> scales{{1.0, 1.5, 2.0}};
     for (const double scale : scales) {
         relayout(*window, scale);
@@ -315,15 +361,19 @@ void test_nacre_sheet_is_its_grid() {
     require_sheet(pm::probe(*window), nacre_parts, "nacre unfiltered");
     require(pm::probe(*window).material_resets == 1, "nacre: a library filter does not solve the sheet again");
 
-    // Pointer moves with no frame shown: at most one step, and no solve.
+    // Pointer moves across empty paper, where only the grid lies under the
+    // pointer: the studio's surface keeps the pointer (no exit or entry),
+    // the pacer grants at most one step with no frame shown, and nothing
+    // is solved. Paper row 150, columns 1150 to 1450, holds no part.
+    const gf::Rect client = pm::probe(*window).client;
+    pointer(*window, gf::PointerAction::move, paper_point(client, 1150, 150));
     const pm::SceneProbe before = pm::probe(*window);
-    gf::Point at{before.client.width / 2, before.client.height / 2};
-    for (int i = 0; i < 60; ++i) {
-        at.x += 2;
-        at.y += 1;
-        pointer(*window, gf::PointerAction::move, at);
+    for (int i = 1; i <= 60; ++i) {
+        pointer(*window, gf::PointerAction::move, paper_point(client, 1150 + 5.0 * i, 150));
     }
     const pm::SceneProbe moved = pm::probe(*window);
+    require(moved.pointer_entries == before.pointer_entries && moved.pointer_exits == before.pointer_exits,
+            "nacre: over empty paper the grid takes no input; the studio sees no exit or entry");
     require(moved.steps <= before.steps + 1, "nacre: with no frame shown, pointer moves grant at most one step");
     require(moved.material_resets == before.material_resets, "nacre: pointer moves do not solve the sheet");
     window.reset();

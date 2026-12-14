@@ -37,6 +37,9 @@ struct SceneProbe {
     std::vector<gui_forms::Rect> laid_out{};
     std::vector<gui_forms::Rect> declared{};
     std::array<float, 8> frame{};
+    // Nacre: pointer entries and exits on the studio's own surface.
+    std::size_t pointer_entries = 0;
+    std::size_t pointer_exits = 0;
 };
 class ProbedScene {
   public:
