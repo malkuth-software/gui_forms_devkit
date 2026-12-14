@@ -166,6 +166,17 @@ else()
   endif()
 endif()
 set_target_properties(pocket-reference PROPERTIES OUTPUT_NAME PocketReference)
+# Pocket Reference's identity (GUI.Forms application identity) from the one
+# icon file: on Windows the ICON, VERSIONINFO and manifest resources, on
+# macOS the .icns and the Info.plist keys (over the bundle properties
+# above), on Linux the .desktop file and icon sizes, and the icon every
+# window shows. An SDK older than the function builds it without them.
+if(COMMAND gui_forms_application_identity)
+  gui_forms_application_identity(pocket-reference
+    NAME "Pocket Reference" ID com.malkuthsoft.pocketreference VERSION ${PROJECT_VERSION}
+    VENDOR "Malkuth Software" ICON assets/app-icon.svg
+    DESCRIPTION "GUI.Forms API reference" CATEGORIES "Development;Documentation;")
+endif()
 target_link_libraries(pocket-reference PRIVATE pocket_reference_interfaces GUIForms::Application stxlib::algorithms
                                                pocket_reference_coder)
 # ReferencePage's layout and selection suite: table cells hold their text,
