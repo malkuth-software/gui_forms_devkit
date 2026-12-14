@@ -1,5 +1,7 @@
 # The local material studies
 
+Nacre and Euclid are GUI.Forms themes: the built-in packages `nacre` and `euclid` (GUI.Forms assets/themes) appear in the Gallery's Theme settings list and its Workspaces theme gallery on every host, and load in any program by `--theme <package directory>`. The comparison below is the separate material study.
+
 Open Gallery and choose Gallery, Green board, Slate or Nacre on its command strip. These are window-wide choices on the installed GUI.Forms Gallery model. Change Classic checkbox on Control spectrum or move the slider on Values and state, then switch finishes. The selection and control values belong to the one live model. Some special-purpose gallery controls own their own content or use a local theme override. Those keep that artwork. The original Theme settings gallery page still has its own controls for overriding themes.
 
 In Pocket Reference use Mockups → Mockups → Euclid or Nacre. The same catalogue feeds --interface euclid, --interface nacre, --list-interfaces, the screenshot runner and interface_open. Each scene has a separate window. Nacre’s View → Switch theme changes only the sound editor.
@@ -28,8 +30,8 @@ Not yet done: Nacre's illustrations and the Euclid hand face return as vector dr
 
 pocket-reference-material-tests checks three classes: no theme or scene asset is a baked raster, both scenes render at 100%, 150% and 200% with GUI.Forms text, and Euclid's frames follow its pacer and rest. pocket-reference-interface-tests opens every interface off screen.
 
-The local Gallery switcher is wired to the Mac host. On another host the main work is to call atelier::install before the application, retain the result of atelier::attach for the lifetime of the Gallery window, and supply the theme files next to the program. The two scene factories live in Pocket Reference and do not depend on the Gallery executable. This integration has only been exercised on Apple silicon macOS.
+The Gallery's comparison is mounted by its shell on every host (programs/shell/gallery_materials.hpp): each host's main calls install_gallery_materials before the application and keeps the result of attach_gallery_materials for the Gallery window's life. The devkit links it, and defines GALLERY_MATERIALS, wherever Pocket Reference's material library is built; without it both calls do nothing. The two scene factories live in Pocket Reference and do not depend on the Gallery executable.
 
-The generated Gallery sheets are tracked. Run python3 programs/materials/sheets.py after changing the shared CSS template. The Mac bundle reads the resulting sheets under Contents/Resources/materials. An invalid sheet disables its button.
+The generated Gallery sheets are tracked. Run python3 programs/materials/sheets.py after changing the shared CSS template. The Gallery reads them from Contents/Resources/materials in its macOS bundle and from materials beside the executable on Linux and Windows; the build copies them there. A missing or invalid sheet disables its button.
 
 tests/atelier.py uses GUI.Forms/tools on PYTHONPATH. Run it with gallery or pocket from a temporary directory next to the two app bundles. It starts isolated MCP copies, writes captures, verifies state through switches, checks the actual Mockups submenu and opens both scenes through the book.

@@ -182,12 +182,22 @@ if(_devkit_font_programs)
     endforeach()
 endif()
 
-if(APPLE AND TARGET gui_forms_gallery AND GUI_FORMS_DEVKIT_BUILD_POCKET_REFERENCE)
-    set(material_out "$<TARGET_BUNDLE_CONTENT_DIR:gui_forms_gallery>/Resources/materials")
+# The material surface comparison's sheets (MATERIALS.md), beside the
+# Gallery on every host where Pocket Reference, which builds the comparison's
+# library, is built: the bundle's Resources/materials on macOS, `materials`
+# beside the executable elsewhere. The devkit's CMakeLists.txt links the
+# comparison once that library exists.
+if(TARGET gui_forms_gallery AND GUI_FORMS_DEVKIT_BUILD_POCKET_REFERENCE)
+    if(APPLE)
+        set(_devkit_material_sheets "$<TARGET_BUNDLE_CONTENT_DIR:gui_forms_gallery>/Resources/materials")
+    else()
+        set(_devkit_material_sheets "$<TARGET_FILE_DIR:gui_forms_gallery>/materials")
+    endif()
     add_custom_command(TARGET gui_forms_gallery POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${material_out}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${_devkit_material_sheets}"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/materials/green.theme.css"
-        "${CMAKE_CURRENT_SOURCE_DIR}/materials/slate.theme.css"
-        "${CMAKE_CURRENT_SOURCE_DIR}/materials/nacre.theme.css" "${material_out}/")
+            "${CMAKE_CURRENT_SOURCE_DIR}/materials/green.theme.css"
+            "${CMAKE_CURRENT_SOURCE_DIR}/materials/slate.theme.css"
+            "${CMAKE_CURRENT_SOURCE_DIR}/materials/nacre.theme.css" "${_devkit_material_sheets}/"
+        VERBATIM)
 endif()

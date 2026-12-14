@@ -2,11 +2,16 @@
 #include "nacre/geometry.hpp"
 #include "nacre/stock.hpp"
 #include "slate/board.hpp"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <gui_forms/application.hpp>
+#include <gui_forms/application/user_themes/user_themes.hpp>
 #include <gui_forms/controls/button.hpp>
 #include <gui_forms/controls/link_label.hpp>
 #include <gui_forms/engine/effect_registry/effect_registry.hpp>
@@ -14,8 +19,10 @@
 #include <gui_forms/event.hpp>
 #include <gui_forms/theme/stock_anatomies/stock_anatomies.hpp>
 #include <gui_forms/theme/theme_compiler/theme_compiler.hpp>
-#include <mach-o/dyld.h>
+#include <iterator>
+#include <memory>
 #include <stdexcept>
+#include <string>
 #include <vector>
 namespace atelier {
 namespace gf = gui_forms;
@@ -266,6 +273,25 @@ gf::Control::Ptr named(const gf::Control::Ptr& c, std::string_view id) {
     }
     return {};
 }
+// The folder the comparison sheets are read from, on every host: the
+// bundle's Resources/materials where the program is in a bundle, else
+// `materials` beside the program. GUI.Forms names the program's folder
+// (process_theme_folders: `themes` beside the executable); empty where the
+// host names none.
+std::filesystem::path sheet_folder() {
+    const gf::UserThemeFolders folders = gf::process_theme_folders();
+    if (folders.beside_program.empty()) {
+        return {};
+    }
+    const std::u8string utf8(folders.beside_program.begin(), folders.beside_program.end());
+    const std::filesystem::path program = std::filesystem::path(utf8).parent_path();
+    const std::filesystem::path bundled = program / ".." / "Resources" / "materials";
+    std::error_code missing{};
+    if (std::filesystem::is_directory(bundled, missing)) {
+        return bundled;
+    }
+    return program / "materials";
+}
 class Switcher;
 struct Select {
     std::weak_ptr<Switcher> owner;
@@ -325,16 +351,13 @@ class Switcher final {
         opt.effects = &gf::built_in_effect_registry();
         opt.primitives = gf::installed_primitive_registry();
         const gf::ThemeLibrary lib{};
-        std::array<char, 4096> executable{};
-        std::uint32_t length = executable.size();
-        if (_NSGetExecutablePath(executable.data(), &length) != 0) {
-            throw std::runtime_error("Gallery location");
-        }
-        const std::filesystem::path root =
-            std::filesystem::canonical(executable.data()).parent_path() / "../Resources/materials";
+        // A sheet that is missing, as one that is refused, disables its
+        // button; the Gallery runs on.
+        const std::filesystem::path root = sheet_folder();
         std::ifstream f(root / (std::string(ids[index]) + ".theme.css"), std::ios::binary);
-        if (!f) {
-            throw std::runtime_error("Missing Gallery sheet");
+        if (root.empty() || !f) {
+            std::fprintf(stderr, "%s: no comparison sheet in the materials folder\n", ids[index]);
+            return {};
         }
         const std::string sheet((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
         const gf::ThemePackage source = gf::theme_sheet_package(sheet, std::string("atelier-") + ids[index]);

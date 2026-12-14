@@ -99,7 +99,11 @@ if(COMMAND gui_forms_write_host_tools)
     gui_forms_write_host_tools()
 endif()
 
-if(APPLE AND TARGET gui_forms_gallery AND TARGET material_surfaces)
+# The material surface comparison in the Gallery (MATERIALS.md), on every
+# host where Pocket Reference's material library is built; the Gallery's
+# shell (programs/shell/gallery_materials.hpp) mounts it; programs/
+# CMakeLists.txt copies its sheets beside the program.
+if(TARGET gui_forms_gallery AND TARGET material_surfaces)
     target_sources(gui_forms_gallery PRIVATE programs/materials/surfaces.cpp)
     target_link_libraries(gui_forms_gallery PRIVATE material_surfaces)
     target_include_directories(gui_forms_gallery PRIVATE programs/materials)
