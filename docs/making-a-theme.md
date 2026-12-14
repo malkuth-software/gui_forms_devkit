@@ -51,6 +51,21 @@ drapes over keys, a board with a drawn construction, a dial with a needle. That
 geometry is declared lawfully in the form, where layout and accessibility
 already see it, and the theme styles it by name.
 
+- **A theme sets no lengths.** Gaps, insets, sizes and positions are the form's,
+  written in px, em or rem; density follows the theme's root font size through
+  rem. A sheet rule that sets a length is refused.
+- **Registered geometry carries the shape.** The form declares named geometry
+  objects that are not controls — wells, seams, folds, shelves, and relief on a
+  control — placed only by relative references (grid areas, the outline around
+  named controls, container edges). Relief depth is a form length on the object.
+- **Themes style relation facts, for paint only.** At each layout pass a control
+  records where it sits: inside which well and how deep, which edges touch a seam
+  or join a neighbour, which shelf or fold it is on. Theme selectors match those
+  facts to choose colour, texture, light and edge treatment, never geometry.
+  This is how a control looks different beside a well without the theme knowing
+  the control or setting a length.
+- Until registered geometry ships, a theme start that needs a new kind of object
+  lists it in its notes rather than drawing it with lengths of its own.
 - **Never** reach into another program's control tree from outside: no lookup
   by stable ID, no `set_requested_bounds` with hard-coded pixels, no
   `dynamic_pointer_cast` to override a control's colours.
