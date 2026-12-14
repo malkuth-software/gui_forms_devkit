@@ -11,9 +11,13 @@ struct Part {
     const char* name;
     Hit hit;
     Role role;
-    gui_forms::Rect bounds;
+    // The part's grid area on the sheet: the lines it spans, in paper units.
+    // The sheet's GridPanel is drawn up from these lines and places the
+    // control (sheet_grid.hpp); where it lays the control out is read back
+    // from the grid, never from here.
+    gui_forms::Rect area;
 };
-// Each entry places a retained control on the common sheet, in paper units.
+// Each entry declares a retained control of the sheet's grid.
 constexpr Part parts[]{{"menu.file", "File", Hit::file, Role::button, {307, 2, 93, 52}},
                        {"menu.edit", "Edit", Hit::edit, Role::button, {417, 2, 96, 52}},
                        {"menu.listen", "Listen", Hit::listen, Role::button, {530, 2, 118, 52}},
@@ -73,7 +77,9 @@ inline void set_level(Controls& c, Hit h, float v) {
         break;
     }
 }
+// The centre of a part's declared area: which recording a track row is,
+// and where the printed page marks a part.
 inline Point center(const Part& p) {
-    return {float(p.bounds.x + p.bounds.width * .5), float(p.bounds.y + p.bounds.height * .5)};
+    return {float(p.area.x + p.area.width * .5), float(p.area.y + p.area.height * .5)};
 }
 } // namespace marsh

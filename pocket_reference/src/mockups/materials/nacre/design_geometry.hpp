@@ -1,14 +1,11 @@
 #pragma once
-// The studio's form-level geometry: the sheet's frame (spine, lip, rim,
-// bank, slot, divider) and its 30 creases, in the fixed 1536 x 1024 design
-// space. This table is the only place they are written. They are visual
-// geometry that shapes the form but are not controls; they move to
-// form-declared registered geometry (a frame of wells and seams, and fold
-// elements placed by relative references) in layout stages G1 to G3. The
-// sheet reads them only through nacre::Frame, which Sheet::reset takes.
-// Sheet::prepare still writes the envelopes of the spine, lip and rim
-// creases against this page (their amplitude ranges in design units);
-// those constants move with this table.
+// The studio's creases: 30 folds of the paper in the fixed 1536 x 1024
+// design space. They are material shape, like each control's solids, so
+// they stay with the scene; the frame they lie in (spine, lip, rim, bank,
+// slot and divider) is the sheet grid's wells (sheet_grid.hpp), which the
+// sheet reads through nacre::Frame. Sheet::prepare still writes the
+// envelopes of the spine, lip and rim creases against this page (their
+// amplitude ranges in design units).
 #include <nacre/geometry.hpp>
 namespace soundings_form {
 using nacre::Fold;
@@ -27,6 +24,4 @@ constexpr Fold branches[] = {{{385, 76}, {325, 59}, 1.5f, 9},       {{390, 83}, 
                              {{1373, 948}, {1535, 862}, 2.f, 13},   {{1388, 961}, {1492, 934}, -.9f, 8},
                              {{781, 56}, {964, 19}, 1.7f, 11},      {{924, 15}, {1066, 72}, 1.1f, 11},
                              {{1086, 63}, {1197, 1}, -1.24f, 15},   {{1418, 67}, {1533, 35}, 1.16f, 11}};
-
-inline nacre::Frame frame() { return {383, 689, 59, 412, {193, 130}, {1109, 623}, branches}; }
 } // namespace soundings_form

@@ -7,14 +7,11 @@
 namespace nacre {
 namespace gf = gui_forms;
 inline constexpr std::array<std::string_view, 3> finishes{"satin", "ivory", "pearl"};
-inline constexpr std::array<gf::StylePropertyDeclaration, 3> settings{
-    {{.name = "--elevation",
-      .kind = gf::StylePropertyKind::number,
-      .minimum = -30,
-      .maximum = 30,
-      .initial_number = 0,
-      .use = gf::StylePropertyUse::arrangement},
-     {.name = "--tension",
+// The material's response, which the theme chooses. A part's height above
+// the sheet (Style::elevation) is a length, so it is the form's: the depth
+// of the part's relief in the sheet's grid, which the studio reads.
+inline constexpr std::array<gf::StylePropertyDeclaration, 2> settings{
+    {{.name = "--tension",
       .kind = gf::StylePropertyKind::number,
       .minimum = 0,
       .maximum = 1,
@@ -54,11 +51,12 @@ inline std::span<const gf::ControlAnatomy> types() {
     static const Catalogue table{};
     return table.records;
 }
+// The theme's half of a part's style; the elevation is left at 0 for the
+// caller to take from the part's relief.
 inline Style read_style(const gf::Control& c) {
-    const gf::StyleValue e = gf::product::part_value(c, "", "--elevation");
     const gf::StyleValue t = gf::product::part_value(c, "", "--tension");
     const gf::StyleValue f = gf::product::part_value(c, "", "--finish");
-    return {float(e.number), float(t.number), static_cast<Finish>(f.choice)};
+    return {0.f, float(t.number), static_cast<Finish>(f.choice)};
 }
 // The instance owns its local objects, including positions, independent
 // of the selected theme. Preserve all native input and semantic actions.

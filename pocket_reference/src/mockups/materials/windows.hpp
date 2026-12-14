@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <gui_forms/live_surface.hpp>
 #include <gui_forms/window.hpp>
 #include <memory>
+#include <vector>
 namespace pocket_reference::materials {
 // Set once before constructing the interface catalogue's windows.
 void set_directory(const std::filesystem::path& path);
@@ -26,6 +28,15 @@ struct SceneProbe {
     std::size_t published = 0;
     // Euclid: vertex A's centre in window coordinates.
     gui_forms::Point vertex{};
+    // Nacre: how many times its sheet was solved from rest (once per
+    // structural change); each shown part's area as the sheet's grid laid
+    // it out and as the part declares it, in paper units; and the frame the
+    // grid's wells give: spine, lip, rim, bank, slot x and y, divider x
+    // and y.
+    std::size_t material_resets = 0;
+    std::vector<gui_forms::Rect> laid_out{};
+    std::vector<gui_forms::Rect> declared{};
+    std::array<float, 8> frame{};
 };
 class ProbedScene {
   public:

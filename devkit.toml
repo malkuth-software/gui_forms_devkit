@@ -26,7 +26,11 @@ minimum = "1.0.6"
 # The theme extension (registered style properties, application primitives,
 # product::part_value), which Pocket Reference's plant-equipment exhibit uses,
 # first reached main at fcb2638a4, also without a version bump.
-minimum_revision = "fcb2638a4327bd3dd2c035e65fd34a42a8f459d1"
+# GUI.Forms' registered geometry (GeometryDeclaration, GridPanel::define_geometry,
+# read_geometry, geometry_resolutions), which Nacre's sheet grid uses, came
+# without a version bump on claude/layout-g; this floor is that branch's
+# merged head until the integrator re-floors it to the commit that reaches main.
+minimum_revision = "858fd8cb821cbda451d9d9ba275718aadc52ba2b"
 # "main": the newest build-<sha> pre-release carrying every platform's SDK and
 # cache; "stable": the newest v<major>.* release.
 channel = "main"

@@ -1,13 +1,14 @@
-/* Paint is shared. Each instance supplies its own geometry. */
+/* Paint is shared. Each instance supplies its own geometry; a part's height
+   above the sheet is its relief's depth in the form, not the theme's. */
 :root { ink-on-paper: #172e43 on #efeeee; }
-nacre-button.nacre { --finish: satin; --tension: 0.30; --elevation: 0; }
-nacre-button.nacre-soft, nacre-check.nacre-soft { --finish: satin; --tension: 0.30; --elevation: 6.1; }
-nacre-button.nacre-raised { --finish: satin; --tension: 0.30; --elevation: 10.8; }
-nacre-button.nacre-medium { --finish: satin; --tension: 0.58; --elevation: 7.4; }
-nacre-range.nacre-precision { --finish: ivory; --tension: 0.92; --elevation: 9.8; }
-nacre-range.nacre-runner { --finish: pearl; --tension: 0.92; --elevation: 11; }
-nacre-check.nacre-toggle { --finish: satin; --tension: 0.65; --elevation: 3.9; }
-nacre-button.nacre-weight { --finish: satin; --tension: 0.22; --elevation: -3.4; }
+nacre-button.nacre { --finish: satin; --tension: 0.30; }
+nacre-button.nacre-soft, nacre-check.nacre-soft { --finish: satin; --tension: 0.30; }
+nacre-button.nacre-raised { --finish: satin; --tension: 0.30; }
+nacre-button.nacre-medium { --finish: satin; --tension: 0.58; }
+nacre-range.nacre-precision { --finish: ivory; --tension: 0.92; }
+nacre-range.nacre-runner { --finish: pearl; --tension: 0.92; }
+nacre-check.nacre-toggle { --finish: satin; --tension: 0.65; }
+nacre-button.nacre-weight { --finish: satin; --tension: 0.22; }
 @media (prefers-color-scheme: light) {
 :family(card) {
  background: linear-gradient(to bottom, #faf7f6, #edebed 70%, #e6e4e8);

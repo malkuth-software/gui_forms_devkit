@@ -10,8 +10,10 @@ using nacre::Point;
 // Design coordinates belong to the owning control. Each centre is an
 // offset from the control origin, including objects outside its footprint.
 // No CSS selector chooses these objects. An assembly can carry several.
-inline Assembly attach(const marsh::Part& item) {
-    const gui_forms::Rect box = item.bounds;
+// `box` is where the sheet's grid laid the control out, in design units.
+// The material response (finish, tension) is the theme's and the height
+// (Style::elevation) the form's relief depth: the studio sets both.
+inline Assembly attach(const marsh::Part& item, gui_forms::Rect box) {
     Assembly a{};
     a.origin = {float(box.x), float(box.y)};
     a.at = {float(box.width / 2), float(box.height / 2)};

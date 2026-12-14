@@ -11,12 +11,20 @@
 // - Euclid's frames are paced by its surface's pacer and run only while
 //   frames are shown: input with no frame shown publishes at most one
 //   frame, each shown frame grants at most one more, and with nothing
-//   pending a shown frame publishes nothing.
+//   pending a shown frame publishes nothing;
+// - Nacre's sheet is its GridPanel (layout study 9.6, stage G3): at every
+//   scale and size the grid lays each part out exactly in the area it
+//   declares and its wells give the frame the C++ table gave, so the
+//   sheet is solved over the same geometry and draws what the table
+//   version drew; and the sheet is solved from rest only on a structural
+//   change, never for a resize, a new scale, a library filter or pointer
+//   moves, which only arm the pacer.
 #include "mockups/materials/windows.hpp"
 
 #include <lettering/lettering.hpp>
 
 #include <gui_forms/application/application.hpp>
+#include <gui_forms/controls/text_box.hpp>
 #include <gui_forms/live_surface.hpp>
 #include <gui_forms/types/painter/painter.hpp>
 #include <gui_forms/window/window.hpp>
@@ -245,6 +253,82 @@ void test_euclid_is_paced_and_rests() {
     window.reset();
 }
 
+// -- Nacre's sheet is its grid ------------------------------------------------------------
+
+// The frame the C++ table gave the sheet: spine, lip, rim, bank, slot x
+// and y, divider x and y.
+constexpr std::array<float, 8> table_frame{{383, 689, 59, 412, 193, 130, 1109, 623}};
+constexpr std::size_t nacre_parts = 22;
+constexpr std::size_t nacre_tracks = 6;
+
+bool same_rect(const gf::Rect& a, const gf::Rect& b) {
+    return a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height;
+}
+
+std::string rect_text(const gf::Rect& r) {
+    return std::to_string(r.x) + " " + std::to_string(r.y) + " " + std::to_string(r.width) + " " +
+           std::to_string(r.height);
+}
+
+// Every shown part where it declares, and the frame the table gave.
+void require_sheet(const pm::SceneProbe& probe, std::size_t shown, const std::string& at) {
+    require(probe.laid_out.size() == shown && probe.declared.size() == shown,
+            at + ": " + std::to_string(shown) + " parts are laid out (" + std::to_string(probe.laid_out.size()) +
+                ")");
+    for (std::size_t i = 0; i < shown; ++i) {
+        require(same_rect(probe.laid_out[i], probe.declared[i]),
+                at + ": part " + std::to_string(i) + " is laid out at " + rect_text(probe.laid_out[i]) +
+                    ", declared " + rect_text(probe.declared[i]));
+    }
+    require(probe.frame == table_frame, at + ": the grid's wells give the table's frame");
+}
+
+void test_nacre_sheet_is_its_grid() {
+    std::unique_ptr<gf::Window> window = pm::make_nacre();
+    const std::array<double, 3> scales{{1.0, 1.5, 2.0}};
+    for (const double scale : scales) {
+        relayout(*window, scale);
+        const std::string at = "nacre at " + std::to_string(int(scale * 100)) + "%";
+        const pm::SceneProbe probe = pm::probe(*window);
+        require(probe.material_resets == 1, at + ": the sheet is solved from rest once, at its first layout (" +
+                                                std::to_string(probe.material_resets) + ")");
+        require_sheet(probe, nacre_parts, at);
+    }
+    // A new size scales the page; the sheet's structure is the same.
+    (*window).resize(gf::Size{1000, 640});
+    (*window).perform_layout();
+    static_cast<void>((*window).drain_posted_work());
+    require(pm::probe(*window).material_resets == 1, "nacre resized: the sheet is not solved again");
+    require_sheet(pm::probe(*window), nacre_parts, "nacre resized");
+
+    // A filter moves the shown recordings into the first rows.
+    const gf::Control::Ptr found = (*window).find("library.search");
+    require(found != nullptr, "nacre: the library search is found");
+    gf::TextBox& search = static_cast<gf::TextBox&>(*found);
+    search.text = std::string("pool");
+    (*window).perform_layout();
+    static_cast<void>((*window).drain_posted_work());
+    require_sheet(pm::probe(*window), nacre_parts - nacre_tracks + 1, "nacre filtered");
+    search.text = std::string{};
+    (*window).perform_layout();
+    static_cast<void>((*window).drain_posted_work());
+    require_sheet(pm::probe(*window), nacre_parts, "nacre unfiltered");
+    require(pm::probe(*window).material_resets == 1, "nacre: a library filter does not solve the sheet again");
+
+    // Pointer moves with no frame shown: at most one step, and no solve.
+    const pm::SceneProbe before = pm::probe(*window);
+    gf::Point at{before.client.width / 2, before.client.height / 2};
+    for (int i = 0; i < 60; ++i) {
+        at.x += 2;
+        at.y += 1;
+        pointer(*window, gf::PointerAction::move, at);
+    }
+    const pm::SceneProbe moved = pm::probe(*window);
+    require(moved.steps <= before.steps + 1, "nacre: with no frame shown, pointer moves grant at most one step");
+    require(moved.material_resets == before.material_resets, "nacre: pointer moves do not solve the sheet");
+    window.reset();
+}
+
 } // namespace
 
 int main() {
@@ -260,6 +344,7 @@ int main() {
         test_scene_renders_at_device_pixels("euclid", &pm::make_euclid);
         test_scene_renders_at_device_pixels("nacre", &pm::make_nacre);
         test_euclid_is_paced_and_rests();
+        test_nacre_sheet_is_its_grid();
     } catch (const std::exception& e) {
         std::cerr << "material scene tests: " << e.what() << '\n';
         return 1;

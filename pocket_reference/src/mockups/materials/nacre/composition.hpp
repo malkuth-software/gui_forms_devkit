@@ -1,5 +1,6 @@
 #pragma once
 #include "arrangement.hpp"
+#include "sheet_grid.hpp"
 #include "ink.hpp"
 #include <cstdio>
 #include <cstdlib>
@@ -18,6 +19,12 @@ class Composition final {
     Controls previous{};
     bool layoutPending = true;
     bool newMaterial = true;
+    // The frame the sheet grid's wells give (sheet_grid.hpp); the sheet
+    // is not solved before the studio has read it.
+    nacre::Frame frame{};
+    bool framed = false;
+    // Full solves from rest: one per structural change.
+    int resets = 0;
     std::array<float, std::size(parts)> lastPull{};
     int delivered = 0;
 
@@ -92,6 +99,17 @@ class Composition final {
     int published() const { return delivered; }
     int solved() const { return paper.cost.solved; }
     int shaded() const { return paper.cost.shaded; }
+    int material_resets() const { return resets; }
+    const nacre::Frame& sheet_frame() const { return frame; }
+    // A new frame is a structural change: the sheet is solved again.
+    void set_frame(const nacre::Frame& next) {
+        if (framed && soundings_form::same_frame(frame, next)) {
+            return;
+        }
+        frame = next;
+        framed = true;
+        rebuild();
+    }
     Composition() { layout(W, H); }
     // Sizes the frame for a w x h device surface: the page fitted uniformly
     // and centred, drawn at the surface's own pixels.
@@ -120,8 +138,9 @@ class Composition final {
         const bool full = layoutPending || c.themed != previous.themed;
         const bool content = c.track != previous.track || c.search != previous.search ||
                              c.zoom != previous.zoom || c.second != previous.second;
-        if (newMaterial && c.themed) {
-            paper.reset(soundings_form::frame(), mounts);
+        if (newMaterial && c.themed && framed) {
+            paper.reset(frame, mounts);
+            ++resets;
             newMaterial = false;
         }
         nacre::Changes relief{};

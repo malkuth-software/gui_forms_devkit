@@ -1,6 +1,7 @@
 #include "studio.hpp"
 #include "composition.hpp"
 #include "layout.hpp"
+#include "sheet_grid.hpp"
 
 #include "../windows.hpp"
 #include "nacre_theme.hpp"
@@ -10,10 +11,12 @@
 #include <gui_forms/components/context_menu/context_menu.hpp>
 #include <gui_forms/controls/button.hpp>
 #include <gui_forms/controls/check_box.hpp>
+#include <gui_forms/controls/grid_panel.hpp>
 #include <gui_forms/controls/text_box.hpp>
 #include <gui_forms/controls/track_bar.hpp>
 #include <gui_forms/engine/effect_registry/effect_registry.hpp>
 #include <gui_forms/event.hpp>
+#include <gui_forms/layout/geometry/geometry.hpp>
 #include <gui_forms/host.hpp>
 #include <gui_forms/live_surface.hpp>
 #include <gui_forms/theme/stock_anatomies/stock_anatomies.hpp>
@@ -24,7 +27,9 @@
 #include <lettering/lettering.hpp>
 #include <nacre/control.hpp>
 #include <nacre/menu.hpp>
+#include <optional>
 #include <stdexcept>
+#include <vector>
 namespace marsh {
 namespace gf = gui_forms;
 namespace {
@@ -63,6 +68,12 @@ struct Step {
     std::weak_ptr<Studio> view;
     void operator()() const;
 };
+// The first frame after a layout the studio has not drawn: posted from
+// arrange, it runs once the layout pass has also laid out the sheet's grid.
+struct Settle {
+    std::weak_ptr<Studio> view;
+    void operator()() const;
+};
 using Key = nacre::Mounted<gf::Button, Focus>;
 using Toggle = nacre::Mounted<gf::CheckBox, Focus>;
 using Range = nacre::Mounted<gf::TrackBar, Focus>;
@@ -89,6 +100,20 @@ class Studio final : public gf::Control, public pocket_reference::materials::Pro
     std::vector<gf::SubscriptionToken> menuActions{};
     std::uint64_t requestId = 1;
     gf::SubscriptionToken searchChange{}, browse{};
+    // The sheet: a GridPanel whose children are the parts, whose wells are
+    // the frame and whose reliefs give each part its height
+    // (sheet_grid.hpp). It draws on the backplane, under the live surface,
+    // so it shows nothing of its own; the parts draw on the overlay.
+    std::shared_ptr<gf::GridPanel> sheet;
+    soundings_form::SheetLines lines{};
+    // The item style last written for each part, so an unchanged placement
+    // is not written again.
+    std::array<std::string, std::size(parts)> placement{};
+    // The sheet's geometry resolutions last read, and whether a reading
+    // has given the sheet its frame.
+    std::uint64_t sheetResolutions = 0;
+    bool sheetRead = false;
+    bool settlePosted = false;
     std::array<gf::Control::Ptr, total> items{};
     std::array<gf::SubscriptionToken, total> listeners{};
     std::shared_ptr<gf::LiveSurface> surface;
@@ -131,21 +156,40 @@ class Studio final : public gf::Control, public pocket_reference::materials::Pro
             (*clock).arm();
         }
     }
+    // Mounts part `p` on control `c`: its assembly, first from the area it
+    // declares (the grid's reading replaces it after the first layout), its
+    // class and its margin (the grid area is the whole slot), and its relief
+    // in the sheet's grid.
     template <typename T> void install_geometry(T& c, const Part& p) {
-        c.geometry = soundings_form::attach(p);
+        c.geometry = soundings_form::attach(p, p.area);
         c.decorated = model.themed;
+        c.margin = gf::Insets{};
         static_cast<void>(c.add_class(c.geometry.styleClass));
     }
-    template <typename T> void place(T& c, std::size_t i, const gf::Rect& b) {
-        c.decorated = model.themed;
+    // Rebuilds part `i`'s assembly where the grid laid control `c` out, with
+    // its relief's depth as its height and the theme's material response,
+    // keeping its pose. Returns whether the sheet's structure changed.
+    template <typename T>
+    bool remount(T& c, std::size_t i, const std::vector<gf::GeometryReading>& shapes, double scale) {
+        const Part& p = marsh::parts[i];
+        const gf::Rect laid = soundings_form::paper_rect(c.committed_arranged_bounds(), scale);
+        nacre::Assembly next = soundings_form::attach(p, laid);
+        next.style = c.geometry.style;
         if (model.themed) {
-            c.geometry.style = nacre::read_style(c);
+            const nacre::Style theme = nacre::read_style(c);
+            next.style.tension = theme.tension;
+            next.style.finish = theme.finish;
         }
-        c.geometry.origin = {float(b.x), float(b.y)};
-        if (pose_changed(i, c.geometry)) {
-            view.rebuild();
-            configured = false;
+        // A hidden track has no placed relief; it keeps its height.
+        const gf::GeometryReading* relief = soundings_form::find_shape(shapes, soundings_form::relief_name(p.id));
+        if (relief != nullptr && (*relief).placed) {
+            next.style.elevation = float((*relief).depth);
         }
+        next.fraction = c.geometry.fraction;
+        next.shown = c.geometry.shown;
+        next.selected = c.geometry.selected;
+        c.geometry = std::move(next);
+        return pose_changed(i, c.geometry);
     }
     bool pose_changed(std::size_t i, nacre::Assembly& body) {
         const Part& p = marsh::parts[i];
@@ -154,14 +198,100 @@ class Studio final : public gf::Control, public pocket_reference::materials::Pro
         }
         if (p.hit == Hit::track) {
             const int index = model.row(center(p).y);
-            const int slot = model.slot(index);
-            body.shown = slot >= 0;
+            body.shown = model.slot(index) >= 0;
             body.selected = index == model.track;
-            if (slot >= 0) {
-                body.origin.y = 169 + 138 * slot;
-            }
         }
         return view.registry.arrange(i);
+    }
+    // Places part `i` in the sheet's grid: its declared area; a track in
+    // its row among the recordings shown (a hidden one keeps its last); the
+    // seek bar in its plain area under the plain theme.
+    void place_part(std::size_t i) {
+        const Part& p = marsh::parts[i];
+        gf::Rect area = p.area;
+        if (!model.themed && p.hit == Hit::seek) {
+            area = soundings_form::plain_seek;
+        }
+        if (p.hit == Hit::track) {
+            const int row = model.slot(model.row(center(p).y));
+            if (row < 0) {
+                return;
+            }
+            area.y = 169 + 138 * row;
+        }
+        std::string style = soundings_form::item_style(lines, area);
+        if (style == placement[i]) {
+            return;
+        }
+        (*sheet).set_child_property_value(*items[i], "item_style", gf::BindingValue{std::string(style)});
+        placement[i] = std::move(style);
+    }
+    // Part `i`'s assembly, whichever control mounts it.
+    const nacre::Assembly& assembly(std::size_t i) const {
+        const Part& p = marsh::parts[i];
+        if (p.role == Role::slider) {
+            return static_cast<const Range&>(*items[i]).geometry;
+        }
+        if (p.role == Role::check_box) {
+            return static_cast<const Toggle&>(*items[i]).geometry;
+        }
+        return static_cast<const Key&>(*items[i]).geometry;
+    }
+    void place_parts() {
+        for (std::size_t i = 0; i < total; ++i) {
+            place_part(i);
+        }
+    }
+    void decorate() {
+        for (std::size_t i = 0; i < total; ++i) {
+            const Part& p = marsh::parts[i];
+            if (p.role == Role::slider) {
+                static_cast<Range&>(*items[i]).decorated = model.themed;
+            } else if (p.role == Role::check_box) {
+                static_cast<Toggle&>(*items[i]).decorated = model.themed;
+            } else {
+                static_cast<Key&>(*items[i]).decorated = model.themed;
+            }
+        }
+    }
+    // Reads the sheet back from its grid after a layout that changed it:
+    // each part's assembly where the grid placed it, with its relief's
+    // depth, and the frame from the grid's wells. The grid resolves its
+    // geometry only when its layout changed (geometry_resolutions), so
+    // this does its work on structural changes and resizes, never per
+    // event. Returns whether the sheet has a frame.
+    bool read_sheet() {
+        const std::uint64_t resolutions = gf::geometry_resolutions(*sheet);
+        if (resolutions == sheetResolutions) {
+            return sheetRead;
+        }
+        const double scale = (*sheet).committed_arranged_bounds().width / W;
+        if (!(scale > 0)) {
+            return sheetRead;
+        }
+        const std::vector<gf::GeometryReading> shapes = gf::read_geometry(*sheet);
+        const std::optional<nacre::Frame> frame = soundings_form::read_frame(shapes, scale);
+        if (!frame) {
+            return sheetRead;
+        }
+        sheetResolutions = resolutions;
+        view.set_frame(*frame);
+        bool changed = false;
+        for (std::size_t i = 0; i < total; ++i) {
+            const Part& p = marsh::parts[i];
+            if (p.role == Role::slider) {
+                changed = remount(static_cast<Range&>(*items[i]), i, shapes, scale) || changed;
+            } else if (p.role == Role::check_box) {
+                changed = remount(static_cast<Toggle&>(*items[i]), i, shapes, scale) || changed;
+            } else {
+                changed = remount(static_cast<Key&>(*items[i]), i, shapes, scale) || changed;
+            }
+        }
+        if (changed) {
+            view.rebuild();
+        }
+        sheetRead = true;
+        return true;
     }
     void switch_theme() {
         if (!window()) {
@@ -169,6 +299,8 @@ class Studio final : public gf::Control, public pocket_reference::materials::Pro
         }
         model.themed = !model.themed;
         (*window()).set_theme_override(model.themed ? package : gf::default_theme());
+        decorate();
+        place_parts();
         view.rebuild();
         configured = false;
         invalidate(gf::Dirty::layout | gf::Dirty::paint);
@@ -211,6 +343,11 @@ class Studio final : public gf::Control, public pocket_reference::materials::Pro
         return {left + b.x * unit, top + b.y * unit, b.width * unit, b.height * unit};
     }
     bool render(int pressed, float dt) {
+        // The themed sheet is solved over the frame the grid gives; until
+        // the grid has been laid out there is nothing to draw yet.
+        if (!read_sheet() && model.themed) {
+            return false;
+        }
         const bool rendered = view.render(*surface, model, deck.library(), pressed, dt);
         (*lettering).set_labels(view.lettering());
         return rendered;
@@ -343,6 +480,18 @@ class Studio final : public gf::Control, public pocket_reference::materials::Pro
         searchChange = (*search).text_changed().subscribe(FindText{self});
         add_child(search);
 
+        sheet = gf::make_control<gf::GridPanel>(gf::StableId("soundings.sheet"));
+        (*sheet).set_paint_plane(gf::PaintPlane::backplane);
+        (*sheet).margin = gf::Insets{};
+        lines = soundings_form::sheet_lines();
+        (*sheet).set_property_value("style", gf::BindingValue{soundings_form::sheet_style(lines)});
+        for (const soundings_form::FrameWell& well : soundings_form::frame_wells) {
+            if ((*sheet).define_span(soundings_form::frame_span(lines, well)) != gf::GridSpanOutcome::applied ||
+                (*sheet).define_geometry(soundings_form::frame_well(well)) != gf::GeometryOutcome::applied) {
+                throw std::runtime_error("sheet frame");
+            }
+        }
+        add_child(sheet);
         for (std::size_t i = 0; i < total; ++i) {
             const Part& p = marsh::parts[i];
             const Focus f{self, i};
@@ -370,8 +519,13 @@ class Studio final : public gf::Control, public pocket_reference::materials::Pro
                 view.registry.attach(i, b);
                 items[i] = b;
             }
-            add_child(items[i]);
+            (*sheet).add_child(items[i]);
+            if ((*sheet).define_geometry(soundings_form::part_relief(p, assembly(i).styleClass)) !=
+                gf::GeometryOutcome::applied) {
+                throw std::runtime_error("sheet relief");
+            }
         }
+        place_parts();
         add_child(lettering);
         update_controls();
     }
@@ -385,6 +539,28 @@ class Studio final : public gf::Control, public pocket_reference::materials::Pro
         p.labels = (*lettering).labels().size();
         p.steps = steps;
         p.published = std::size_t(view.published());
+        p.material_resets = std::size_t(view.material_resets());
+        // Where the grid laid each shown part out, in paper units, against
+        // the area it declares (a track's in its row among those shown).
+        const double scale = (*sheet).committed_arranged_bounds().width / W;
+        for (std::size_t i = 0; i < total; ++i) {
+            const Part& part = marsh::parts[i];
+            if (!(*items[i]).visible.read() || !(scale > 0)) {
+                continue;
+            }
+            gf::Rect declared = part.area;
+            if (!model.themed && part.hit == Hit::seek) {
+                declared = soundings_form::plain_seek;
+            }
+            if (part.hit == Hit::track) {
+                declared.y = 169 + 138 * model.slot(model.row(center(part).y));
+            }
+            p.declared.push_back(declared);
+            p.laid_out.push_back(soundings_form::paper_rect((*items[i]).committed_arranged_bounds(), scale));
+        }
+        const nacre::Frame& frame = view.sheet_frame();
+        p.frame = {frame.spine, frame.lip, frame.rim, frame.bank, frame.slot.x, frame.slot.y, frame.divider.x,
+                   frame.divider.y};
         return p;
     }
     void arrange(gf::Rect r) override {
@@ -401,41 +577,29 @@ class Studio final : public gf::Control, public pocket_reference::materials::Pro
         }
         const double fieldHeight = std::max(44 * unit, 1.4 * size + 9);
         set_child_layout(search, {left + 89 * unit, top + 131 * unit - .5 * fieldHeight, 244 * unit, fieldHeight});
-        for (std::size_t i = 0; i < total; ++i) {
-            gf::Rect b = marsh::parts[i].bounds;
-            const Part& p = marsh::parts[i];
-            if (p.role == Role::slider) {
-                place(static_cast<Range&>(*items[i]), i, b);
-            } else if (p.role == Role::check_box) {
-                place(static_cast<Toggle&>(*items[i]), i, b);
-            } else {
-                place(static_cast<Key&>(*items[i]), i, b);
-            }
-            if (!model.themed && p.hit == Hit::seek) {
-                b = {420, 503, 1080, 38};
-            }
-            if (marsh::parts[i].hit == Hit::track) {
-                const int row = model.slot(model.row(center(marsh::parts[i]).y));
-                if (row < 0) {
-                    continue;
-                }
-                b.y = 169 + 138 * row;
-            }
-            set_child_layout(items[i], placed(b));
-        }
+        // The grid lays the parts out over the whole page.
+        set_child_layout(sheet, placed({0, 0, double(W), double(H)}));
         set_child_layout(lettering, {0, 0, r.width, r.height});
         (*lettering).set_mapping(unit, {left, top});
         resize_frame();
-        if (!configured && window() && clock) {
-            if (std::getenv("STUDIO_STATS")) {
-                std::fprintf(stderr, "CSS elevation %.2f tension %.2f finish %u\n",
-                             view.registry.read()[12].style.elevation, view.registry.read()[15].style.tension,
-                             unsigned(view.registry.read()[15].style.finish));
-            }
+        if (!configured && window() && clock && !settlePosted) {
             configured = true;
-            if (!render(held, .016f)) {
-                refresh();
-            }
+            settlePosted = true;
+            static_cast<void>((*window()).begin_invoke(
+                shared_from_this(), Settle{std::static_pointer_cast<Studio>(shared_from_this())}));
+        }
+    }
+    // Draws the frame the last layout owes, after the grid has laid out.
+    void settle() {
+        settlePosted = false;
+        const bool rendered = render(held, .016f);
+        if (std::getenv("STUDIO_STATS")) {
+            std::fprintf(stderr, "relief elevation %.2f tension %.2f finish %u\n",
+                         view.registry.read()[12].style.elevation, view.registry.read()[15].style.tension,
+                         unsigned(view.registry.read()[15].style.finish));
+        }
+        if (!rendered) {
+            refresh();
         }
     }
     void on_attached_to_window() override {
@@ -662,6 +826,7 @@ class Studio final : public gf::Control, public pocket_reference::materials::Pro
             model.matches[model.row(center(p).y)] = hit;
             (*items[i]).visible = hit;
         }
+        place_parts();
         invalidate(gf::Dirty::arrange);
         refresh();
     }
@@ -778,6 +943,12 @@ void Step::operator()() const {
     const std::shared_ptr<Studio> s = view.lock();
     if (s) {
         (*s).step();
+    }
+}
+void Settle::operator()() const {
+    const std::shared_ptr<Studio> s = view.lock();
+    if (s) {
+        (*s).settle();
     }
 }
 void Focus::hover(bool over) const {
