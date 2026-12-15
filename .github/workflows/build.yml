@@ -66,8 +66,10 @@ jobs:
   # publishes a windows-arm64 SDK; otherwise this job says the row was not run, and why (owner ruling,
   # 2026-12-07: never a silent pass). The `revision` and newest rows run windows-arm64 whenever asked,
   # and fail when the resolved build has no windows-arm64 SDK: windows-arm64 is the LTS gate.
+  # Both jobs stay GitHub-hosted, because they read the GUI_FORMS_ARTIFACT_TOKEN
+  # secret, and the CI freeze (org variable CI_FREEZE=1) skips them.
   windows-arm64-floor:
-    if: inputs.windows-arm64 && inputs.floor
+    if: inputs.windows-arm64 && inputs.floor && vars.CI_FREEZE != '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -90,7 +92,7 @@ jobs:
           fi
   build:
     needs: windows-arm64-floor
-    if: ${{ !cancelled() && needs.windows-arm64-floor.result != 'failure' }}
+    if: ${{ !cancelled() && needs.windows-arm64-floor.result != 'failure' && vars.CI_FREEZE != '1' }}
     strategy:
       fail-fast: false
       matrix:
