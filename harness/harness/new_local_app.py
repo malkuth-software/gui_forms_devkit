@@ -15,7 +15,8 @@ Windows.) NAME is the app's name in snake case (paint_box); DIR defaults to
 2. render templates/app/ into DIR without its in-house parts (the agents,
    FranSushi and CI configuration that name the in-house repositories and
    build host), with templates/consumer/'s README.md, AGENTS.md and
-   CLAUDE.md in their place. The app gets:
+   CLAUDE.md in their place, and its own CI (templates/consumer/.github/workflows/ci.yml: the
+   app's repository and runners only, Linux x86-64 on LINUX_X64_RUNNER when set). The app gets:
    - devkit.toml: GUI.Forms pinned by this devkit's major and floor, and
      [checks] profile "consumer" (--strict opts into "strict");
    - build.py and CMakeLists.txt: the build against the prebuilt SDK
