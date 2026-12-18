@@ -119,6 +119,18 @@ class NewLocalAppTests(unittest.TestCase):
         self.assertIn("vars.LINUX_X64_RUNNER || 'ubuntu-24.04'", workflow)
         self.assertIn('github.event.pull_request.head.repo.full_name == github.repository', workflow)
         self.assertIn('shell: bash', workflow)
+        # The toolchain comes from the devkit's own devkit-setup action, never a copy of its steps.
+        self.assertIn('uses: ./.devkit/.github/actions/devkit-setup', workflow)
+        self.assertNotIn('install_linux_ci_packages', workflow)
+        self.assertNotIn('pinned_toolchain', workflow)
+        # Every input the workflow passes is one the devkit's action declares.
+        setup: Path = new_local_app.DEVKIT_ROOT / '.github' / 'actions' / 'devkit-setup' / 'action.yml'
+        action: str = setup.read_text(encoding='utf-8')
+        inputs: str = action.split('\ninputs:\n', 1)[1].split('\noutputs:\n', 1)[0]
+        given: str = workflow.split('devkit-setup\n        with:\n', 1)[1].split('\n      - ', 1)[0]
+        line: str
+        for line in given.splitlines():
+            self.assertIn('\n  ' + line.strip().split(':', 1)[0] + ':\n', '\n' + inputs, line)
 
     def test_strict_and_a_license_are_opt_in(self) -> None:
         app: Path = self.root / 'strict_box'

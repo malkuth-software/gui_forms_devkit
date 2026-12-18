@@ -3,14 +3,14 @@ name: CI
 # no other organization's workflows, variables or secrets. Each job takes the
 # devkit at the commit harness.lock pins (public, from GitHub), then runs
 # build.py, which builds and tests against the prebuilt GUI.Forms SDK
-# devkit.toml pins; nothing of GUI.Forms is compiled.
+# devkit.toml pins; nothing of GUI.Forms is compiled. The toolchain comes from
+# the devkit's devkit-setup action at that commit.
 #
 # Linux x86-64 runs on the runner the repository or organization variable
 # LINUX_X64_RUNNER names (a self-hosted runner label), for pushes and
 # same-repository pull requests; without the variable, and for a pull
 # request from a fork, on GitHub's ubuntu-24.04. Every other row is
-# GitHub-hosted. Windows runs in Git Bash: build.py restores the pinned
-# Windows toolchain itself.
+# GitHub-hosted. Windows runs in Git Bash on the pinned Windows tools.
 on:
   push:
     branches: [main]
@@ -54,7 +54,6 @@ jobs:
       # macOS builds use the macOS 15 SDK; name Xcode 16.4 (SDK 15.5) in case
       # the image's default Xcode moves on.
       DEVELOPER_DIR: ${{ startsWith(matrix.runner, 'macos') && '/Applications/Xcode_16.4.app/Contents/Developer' || '' }}
-      HARNESS_PROJECT: ${{ github.workspace }}/harness.toml
       CC: clang
       CXX: clang++
     steps:
@@ -63,7 +62,7 @@ jobs:
         with:
           python-version: '3.12'
       # build.py finds the devkit at .devkit/ when it is at harness.lock's
-      # commit, so the toolchain steps below can use its scripts.
+      # commit, and devkit-setup runs from it.
       - name: Fetch the devkit at the pin
         run: |
           pin=$(python -c 'import tomllib; h = tomllib.load(open("harness.lock", "rb"))["harness"]; print(h["repository"], h["commit"])')
@@ -72,21 +71,15 @@ jobs:
           git init --quiet .devkit
           git -C .devkit fetch --quiet --depth 1 "https://github.com/$repository" "$commit"
           git -C .devkit checkout --quiet --detach FETCH_HEAD
-      - name: Install the Linux toolchain and packages
-        if: runner.os == 'Linux'
-        run: |
-          sh .devkit/harness/harness/install_linux_ci_packages.sh consumer "$RUNNER_TEMP/apt-archives"
-          echo /usr/lib/llvm-23/bin >> "$GITHUB_PATH"
-      - name: Install the macOS toolchain
-        if: runner.os == 'macOS'
-        env:
-          HOMEBREW_NO_INSTALL_CLEANUP: '1'
-          HOMEBREW_NO_AUTO_UPDATE: '1'
-        run: |
-          brew install cmake ninja ccache zstd
-          prefix=$(python3 .devkit/harness/harness/pinned_toolchain.py path --host macos-arm64 --cache "$RUNNER_TEMP/pinned-toolchain")
-          echo "$prefix/bin" >> "$GITHUB_PATH"
-          echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
+      # The devkit's own toolchain steps (its devkit-setup action), for this
+      # app's project file and package table: the same steps the devkit's
+      # CI takes, never a copy of them.
+      - uses: ./.devkit/.github/actions/devkit-setup
+        with:
+          platform: ${{ matrix.platform }}
+          devkit-path: .devkit
+          project: harness.toml
+          linux-profile: consumer
       - name: Build and test
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
