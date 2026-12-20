@@ -6,7 +6,9 @@
 // Reference's own index became when it moved into the library (help plan
 // stage 8): one engine for the help book, the help tools and Pocket
 // Reference. This header names its types as Pocket Reference has always
-// named them and builds it from the book.
+// named them and builds its source from the imported help section's
+// records, whose text the index views in place (the book's addresses and
+// places give the rows).
 //
 // The section model is the one tools/reference_oracle.py reads from the same
 // markup, and every reply must equal the oracle's (tests/
@@ -100,15 +102,16 @@ class ReferenceRecordIds final {
     std::vector<Pair> by_record_;
 };
 
-// What the index of `book` is built from: its address table as sections,
-// every page's blocks given to the section last opened in its page, its
-// phrasing table, its generation "<version>+<commit>" and the plural "s".
-// A section's place is its page's record when `records` is given (the
-// window's index: the viewer opens records), else the page's id. Copies
-// what it reads; keeps no reference to the book.
-[[nodiscard]] gui_forms::HelpIndexSource reference_index_source(const Book &book,
-                                                                const ReferenceRecordIds *records = nullptr);
-// The index of `book`: HelpIndex::build over reference_index_source.
-[[nodiscard]] ReferenceIndex build_reference_index(const Book &book, const ReferenceRecordIds *records = nullptr);
+// What the index of `book` is built from, once the book is a helpbook
+// section (make_reference_content): its address table as sections, each
+// placed on its page's record, its phrasing table, its generation
+// "<version>+<commit>" and the plural "s"; and every page's blocks, read
+// from its record in `section` as views of the record's text
+// (gui_forms::add_help_index_blocks), each given to the section last opened
+// in its page. Copies the address and phrasing tables; keeps no reference to
+// the book. The index made from it reads `section`'s records in place, so
+// it is `section`'s own (HelpBookSection::index).
+[[nodiscard]] gui_forms::HelpIndexSource reference_index_source(const Book &book, const ReferenceRecordIds &records,
+                                                                const gui_forms::HelpBookSection &section);
 
 } // namespace pocket_reference
