@@ -142,6 +142,22 @@ foreach(_devkit_row IN LISTS _devkit_programs)
     endif()
 endforeach()
 
+# A review build starts at the dense version browser. Keep ordinary
+# Gallery builds and the other demonstration programs unchanged.
+option(GUI_FORMS_DEVKIT_REVIEW_THEMES "Start the Gallery in the theme review" OFF)
+if(GUI_FORMS_DEVKIT_REVIEW_THEMES)
+    foreach(program IN ITEMS gui_forms_gallery gui_forms_gallery_windows gui_forms_gallery_linux)
+        if(TARGET ${program})
+            target_compile_definitions(${program} PRIVATE GUI_FORMS_GALLERY_REVIEW_THEMES=1)
+            gui_forms_application_identity(${program}
+                NAME "GUI.Forms Gallery" ID local.guiforms.gallery.faces
+                VERSION "${GUIForms_VERSION}" VENDOR "GUI.Forms"
+                ICON assets/gallery-review.svg
+                DESCRIPTION "Gui.Prototype and GUI.Theme")
+        endif()
+    endforeach()
+endif()
+
 # Explore (the File Manager demoboard).
 if(APPLE)
     gui_forms_devkit_program(gui_forms_file_manager_demoboard OUTPUT "File Manager Demoboard"

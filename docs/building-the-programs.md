@@ -58,3 +58,37 @@ native build tree. Every native configure writes
 compiler and the two tools. The mechanism is the SDK's
 `GUIFormsHostTools.cmake` (gui_forms `cmake/HostTools.cmake`). A tool the
 build needs and that folder lacks stops the configure.
+
+## Comparing Gallery themes
+
+**GUI.Theme** is the default. Switch between **Depth** and **Color** on
+the current page. Depth has a fixed blue palette and uses gold for active
+tools on the royal blue ribbon. Color offers presets, the system accent
+and a custom swatch. Type a six-digit colour in the editor and press Enter.
+**Perceptual depth** shows the resolved colours and lightness values.
+
+Use `--familiar-theme gui-prototype` for the original stock controls.
+Use `--theme-base gui-prototype` to keep the Gallery's project sheet
+over that same compatibility base. GUI.Theme includes the project
+sheet in both launch and interactive mode.
+
+These commands run from the macOS build directory. The Gallery programs
+on Windows and Linux take the same options.
+
+```sh
+gallery='programs/GUI.Forms Gallery.app/Contents/MacOS/GUI.Forms Gallery'
+"$gallery" --page ranges-and-progress --familiar-theme gui-prototype
+"$gallery" --page ranges-and-progress --theme-base gui-prototype
+"$gallery" --page snapshot-studio --familiar-theme gui-theme --appearance depth --scheme light
+"$gallery" --page playback-desk --familiar-theme gui-theme --appearance color --accent '#DC376A'
+"$gallery" --page theme-settings --familiar-theme gui-theme --show-diagnostics
+```
+
+An explicit `--accent` with `gui-theme` implies Color. Combining it with
+`--appearance depth` is an error. These options affect only this run.
+Use `--show-diagnostics` or **Show layout outlines** to see the allocated
+bounds without changing the control tree.
+
+Configure the devkit with `-DGUI_FORMS_DEVKIT_REVIEW_THEMES=ON` for a
+review copy that opens Snapshot studio in light GUI.Theme with Depth.
+Ordinary builds keep their usual startup page and default theme.

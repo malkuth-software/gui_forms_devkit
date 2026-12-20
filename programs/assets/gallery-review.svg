@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#dae9fc"/>
+      <stop offset="0.58" stop-color="#a7bedb"/>
+      <stop offset="1" stop-color="#7387a8"/>
+    </linearGradient>
+    <linearGradient id="silver" x1="0" y1="0" x2="0.45" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.36" stop-color="#ebf3ff"/>
+      <stop offset="0.84" stop-color="#bfd2ed"/>
+      <stop offset="1" stop-color="#a1bddf"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#334978"/>
+      <stop offset="0.28" stop-color="#897ca5"/>
+      <stop offset="0.53" stop-color="#f69b7c"/>
+      <stop offset="0.68" stop-color="#ffce84"/>
+      <stop offset="1" stop-color="#355284"/>
+    </linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#efad87"/>
+      <stop offset="0.46" stop-color="#aa85a5"/>
+      <stop offset="1" stop-color="#375585"/>
+    </linearGradient>
+    <linearGradient id="ribbon" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#488cdb"/>
+      <stop offset="0.45" stop-color="#286bc2"/>
+      <stop offset="0.46" stop-color="#195599"/>
+      <stop offset="1" stop-color="#3474be"/>
+    </linearGradient>
+  </defs>
+  <!-- A silver case, an index tab and a print of the lake. -->
+  <rect x="18" y="21" width="220" height="220" rx="49" fill="#17294c" fill-opacity="0.20"/>
+  <rect x="18" y="17" width="220" height="220" rx="49" fill="url(#edge)"/>
+  <rect x="19" y="18" width="218" height="214" rx="48" fill="#ffffff"/>
+  <rect x="21" y="21" width="214" height="211" rx="46" fill="url(#silver)"/>
+  <path d="M45 59 Q45 41 62 41 L116 41 Q124 41 129 49 L138 61 H212 V106 H45 Z" fill="#235692"/>
+  <path d="M46 59 Q46 42 62 42 H115 Q123 42 128 50 L137 62 H211 V103 H46 Z" fill="url(#ribbon)"/>
+  <rect x="59" y="51" width="43" height="5" rx="2.5" fill="#e5f0ff"/>
+  <rect x="153" y="47" width="48" height="22" rx="6" fill="#d09531"/>
+  <rect x="154" y="48" width="46" height="19" rx="5" fill="#ffce68"/>
+  <rect x="157" y="50" width="40" height="3" rx="1.5" fill="#fff0b8"/>
+  <rect x="34" y="63" width="188" height="152" rx="10" fill="#243b62" fill-opacity="0.15"/>
+  <rect x="36" y="62" width="184" height="150" rx="9" fill="#405578" fill-opacity="0.35"/>
+  <rect x="36" y="60" width="184" height="148" rx="8" fill="#fffcf8"/>
+  <rect x="45" y="69" width="166" height="130" rx="2" fill="url(#sky)"/>
+  <circle cx="159" cy="116" r="25" fill="#fff5bc"/>
+  <path d="M45 129 L67 116 76 119 90 108 115 128 127 125 148 139 168 128 178 131 202 112 211 117 V160 H45 Z" fill="#a16c87"/>
+  <path d="M45 117 L67 126 78 123 112 144 130 138 149 149 180 133 187 135 211 121 V165 H45 Z" fill="#644f7b"/>
+  <path d="M45 141 L76 138 106 149 127 144 142 152 173 145 190 146 211 136 V164 H45 Z" fill="#35446d"/>
+  <path d="M45 156 H211 V198 H45 Z" fill="url(#water)"/>
+  <path d="M137 159 H182 L165 161 H147 Z M146 166 H175 L162 169 Z M153 174 H169 L160 176 Z" fill="#ffe4a1"/>
+  <path d="M45 142 L62 154 70 124 77 154 81 145 88 171 113 183 128 199 H45 Z" fill="#172744"/>
+  <path d="M211 146 L197 153 186 167 175 174 188 170 166 187 149 199 H211 Z" fill="#223657"/>
+  <path d="M109 173 L123 144 V173 Z M126 153 L135 173 H126 Z" fill="#fff7d9"/>
+  <path d="M105 175 H139 L133 181 H112 Z" fill="#192644"/>
+  <path d="M74 88 Q87 86 111 89 L81 90 Z M87 94 L125 93 117 96 Z" fill="#ffdfad"/>
+</svg>
