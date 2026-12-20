@@ -1,0 +1,92 @@
+name: CI
+# {{title}}'s CI, on this repository and its owner's runners only: it names
+# no other organization's workflows, variables or secrets. Each job takes the
+# devkit at the commit harness.lock pins (public, from GitHub), then runs
+# build.py, which builds and tests against the prebuilt GUI.Forms SDK
+# devkit.toml pins; nothing of GUI.Forms is compiled. The toolchain comes from
+# the devkit's devkit-setup action at that commit.
+#
+# Linux x86-64 runs on the runner the repository or organization variable
+# LINUX_X64_RUNNER names (a self-hosted runner label), for pushes and
+# same-repository pull requests; without the variable, and for a pull
+# request from a fork, on GitHub's ubuntu-24.04. Every other row is
+# GitHub-hosted. Windows runs in Git Bash on the pinned Windows tools.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  python-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test the build script
+        run: python3 -B -m unittest discover -s . -p "test_*.py"
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.LINUX_X64_RUNNER || 'ubuntu-24.04' }}
+            platform: linux-x64
+          - runner: ubuntu-24.04-arm
+            platform: linux-arm64
+          - runner: macos-15
+            platform: macos-arm64
+          - runner: windows-2022
+            platform: windows-x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      # macOS builds use the macOS 15 SDK; name Xcode 16.4 (SDK 15.5) in case
+      # the image's default Xcode moves on.
+      DEVELOPER_DIR: ${{ startsWith(matrix.runner, 'macos') && '/Applications/Xcode_16.4.app/Contents/Developer' || '' }}
+      CC: clang
+      CXX: clang++
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # build.py finds the devkit at .devkit/ when it is at harness.lock's
+      # commit, and devkit-setup runs from it.
+      - name: Fetch the devkit at the pin
+        run: |
+          pin=$(python -c 'import tomllib; h = tomllib.load(open("harness.lock", "rb"))["harness"]; print(h["repository"], h["commit"])')
+          repository=${pin% *}
+          commit=${pin#* }
+          git init --quiet .devkit
+          git -C .devkit fetch --quiet --depth 1 "https://github.com/$repository" "$commit"
+          git -C .devkit checkout --quiet --detach FETCH_HEAD
+      # The devkit's own toolchain steps (its devkit-setup action), for this
+      # app's project file and package table: the same steps the devkit's
+      # CI takes, never a copy of them.
+      - uses: ./.devkit/.github/actions/devkit-setup
+        with:
+          platform: ${{ matrix.platform }}
+          devkit-path: .devkit
+          project: harness.toml
+          linux-profile: consumer
+      - name: Build and test
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a python build.py --jobs 4
+          else
+            python build.py --jobs 4
+          fi
+      - name: Check the sources
+        if: matrix.platform == 'linux-x64'
+        run: python build.py check
