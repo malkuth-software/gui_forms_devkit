@@ -62,13 +62,15 @@ what a model cannot learn from any one tool. The note becomes the skill's
 
 Plan Paint's note opens with its world:
 
-> Plan Paint is a raster editor. Picture coordinates are pixels from the
-> picture's top-left corner; …
+> Plan Paint is a raster editor: one picture, a flat grid of RGBA pixels,
+> in one window.
 
-It then covers what floats: a shape is still being placed until it is
-committed. Plan Paint names that state in every reply through
-`set_model_pending_state`. Lines that only route to tools belong in
-`tools.md` (Plan Paint's note has several).
+It then has one paragraph for each part of that world: the two coordinate
+spaces (picture pixels and window points) and the conversion between
+them, Primary and Alt, what an undo step is, what floats until committed,
+which commands are destructive, and how to finish safely. A floating
+shape is also named in every reply through `set_model_pending_state`. A
+line that only routes to a tool belongs in `tools.md`.
 
 ## 2. Every dialog operation has a dialog-free route; every command is marked
 
