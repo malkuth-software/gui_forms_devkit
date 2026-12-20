@@ -62,24 +62,23 @@ namespace gui_forms::gallery {
         }
         const std::shared_ptr<ApplicationResources> resources = window.resources();
         try {
-            const std::string_view id = (*entry).id;
-            if (id != "gui-theme" && id != "gui-professional") {
+            // The registry says which rows are current; no id is named
+            // here. A deprecated row is an explicit request for that
+            // build, as saved settings make it.
+            const bool seeded = !(*entry).deprecated && (*entry).familiar.present() &&
+                                *(*entry).familiar.value() == FamiliarTheme::gui_theme;
+            if (!seeded) {
                 // A program launched on the compatibility base already
-                // has its project sheet. Otherwise this is an explicit
-                // request for the original stock theme.
+                // has its project sheet.
                 const bool on_prototype = program.theme_base == "gui-forms" ||
                                           program.theme_base == "gui-prototype";
-                if (id != "gui-forms" || !on_prototype || (*resources).program_theme().id() != "gallery") {
+                if ((*entry).id != "gui-forms" || !on_prototype || (*resources).program_theme().id() != "gallery") {
                     (*resources).set_theme(built_in_theme_build(*entry).theme);
                 }
             } else {
                 // Capture staging is reproducible across machines. System
                 // accent tracking remains available in the live selector.
-                const bool professional = id == "gui-professional";
                 Color accent = GuiThemeSeed{}.accent;
-                if (professional) {
-                    accent = GuiProfessionalSeed{}.accent;
-                }
                 if (!program.theme_accent.empty()) {
                     const stxlib::Optional<Color> color = ColorValueEditor::parse_value(program.theme_accent);
                     if (color.absent()) {
@@ -88,27 +87,20 @@ namespace gui_forms::gallery {
                     }
                     accent = *color.value();
                 }
-                PerceptualThemeBuild chosen{};
-                if (id == "gui-theme") {
-                    const GuiThemeMode mode = program.appearance == "color" ? GuiThemeMode::color : GuiThemeMode::depth;
-                    const ThemeCompileResult made =
-                        compile_gallery_theme(*resources, {.accent = accent, .follows_host = false, .mode = mode});
-                    chosen.build.theme = made.theme();
-                    const std::span<const ThemeCompileDiagnostic> diagnostics = made.diagnostics();
-                    chosen.build.diagnostics.assign(diagnostics.begin(), diagnostics.end());
-                } else {
-                    chosen = build_gui_professional_theme({.accent = accent, .follows_host = false});
-                }
-                if (!chosen.build.diagnostics.empty() || !chosen.build.theme) {
-                    for (const ThemeCompileDiagnostic& diagnostic : chosen.build.diagnostics) {
+                const GuiThemeMode mode = program.appearance == "color" ? GuiThemeMode::color : GuiThemeMode::depth;
+                const ThemeCompileResult made =
+                    compile_gallery_theme(*resources, {.accent = accent, .follows_host = false, .mode = mode});
+                const std::span<const ThemeCompileDiagnostic> diagnostics = made.diagnostics();
+                if (!diagnostics.empty() || !made.theme()) {
+                    for (const ThemeCompileDiagnostic& diagnostic : diagnostics) {
                         std::fprintf(stderr, "%s %s %s(%u) %s %s %s\n", diagnostic.code.c_str(),
                                      diagnostic.name.c_str(), diagnostic.file.c_str(), diagnostic.line,
                                      diagnostic.rule.c_str(), diagnostic.property.c_str(), diagnostic.detail.c_str());
                     }
-                    std::fprintf(stderr, "Gallery accent refused: %s\n", chosen.report.c_str());
+                    std::fprintf(stderr, "Gallery accent refused: %s\n", program.theme_accent.c_str());
                     return false;
                 }
-                (*resources).set_theme(chosen.build.theme);
+                (*resources).set_theme(made.theme());
             }
         } catch (const std::invalid_argument& refusal) {
             std::fprintf(stderr, "familiar theme %s refused: %s\n", program.familiar_theme.c_str(), refusal.what());

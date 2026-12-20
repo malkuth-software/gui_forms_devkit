@@ -87,7 +87,9 @@ void test_options() {
 // actual window, including the distinction between the user's input
 // and the chart colour that supplies the surface hues.
 void test_theme_override() {
-    for (const std::string_view id : {"gui-professional", "gui-theme"}) {
+    // Every theme the registry offers takes the staged accent.
+    for (const BuiltInTheme& row : built_in_themes()) {
+        const std::string_view id = row.id;
         std::vector<std::string> arguments{"gallery", "--page", "snapshot-studio", "--accent", "#Dc376a",
                                            "--familiar-theme", std::string(id), "--scheme", "dark"};
         const std::optional<demo::ProgramOptions> options = parsed(arguments);
@@ -143,7 +145,7 @@ void test_theme_override() {
     require(!parsed(wrong_theme), "a mode cannot silently select another theme");
 
     for (const std::string_view bad : {"#123", "12abcd", "#abcdex", "#001122ff", " "}) {
-        std::vector<std::string> arguments{"gallery", "--familiar-theme", "gui-professional", "--accent",
+        std::vector<std::string> arguments{"gallery", "--familiar-theme", "gui-theme", "--accent",
                                            std::string(bad)};
         require(!parsed(arguments), "only #RRGGBB is a launch accent");
     }
