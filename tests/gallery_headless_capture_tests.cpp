@@ -87,7 +87,7 @@ void test_options() {
 // actual window, including the distinction between the user's input
 // and the chart colour that supplies the surface hues.
 void test_theme_override() {
-    for (const std::string_view id : {"gui-professional", "gui-material", "gui-theme"}) {
+    for (const std::string_view id : {"gui-professional", "gui-theme"}) {
         std::vector<std::string> arguments{"gallery", "--page", "snapshot-studio", "--accent", "#Dc376a",
                                            "--familiar-theme", std::string(id), "--scheme", "dark"};
         const std::optional<demo::ProgramOptions> options = parsed(arguments);

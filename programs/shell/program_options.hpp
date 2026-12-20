@@ -343,7 +343,6 @@ inline std::optional<ProgramOptions> parse_program_options(int argc, char** argv
         options.appearance = "color";
     }
     if (!options.theme_accent.empty() && options.familiar_theme != "gui-theme" &&
-        options.familiar_theme != "gui-material" &&
         options.familiar_theme != "gui-professional") {
         print_program_usage(program);
         return std::nullopt;

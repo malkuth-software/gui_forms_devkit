@@ -63,7 +63,7 @@ namespace gui_forms::gallery {
         const std::shared_ptr<ApplicationResources> resources = window.resources();
         try {
             const std::string_view id = (*entry).id;
-            if (id != "gui-theme" && id != "gui-professional" && id != "gui-material") {
+            if (id != "gui-theme" && id != "gui-professional") {
                 // A program launched on the compatibility base already
                 // has its project sheet. Otherwise this is an explicit
                 // request for the original stock theme.
@@ -79,8 +79,6 @@ namespace gui_forms::gallery {
                 Color accent = GuiThemeSeed{}.accent;
                 if (professional) {
                     accent = GuiProfessionalSeed{}.accent;
-                } else if (id == "gui-material") {
-                    accent = GuiMaterialSeed{}.accent;
                 }
                 if (!program.theme_accent.empty()) {
                     const stxlib::Optional<Color> color = ColorValueEditor::parse_value(program.theme_accent);
@@ -98,10 +96,8 @@ namespace gui_forms::gallery {
                     chosen.build.theme = made.theme();
                     const std::span<const ThemeCompileDiagnostic> diagnostics = made.diagnostics();
                     chosen.build.diagnostics.assign(diagnostics.begin(), diagnostics.end());
-                } else if (professional) {
-                    chosen = build_gui_professional_theme({.accent = accent, .follows_host = false});
                 } else {
-                    chosen = build_gui_material_theme({.accent = accent, .follows_host = false});
+                    chosen = build_gui_professional_theme({.accent = accent, .follows_host = false});
                 }
                 if (!chosen.build.diagnostics.empty() || !chosen.build.theme) {
                     for (const ThemeCompileDiagnostic& diagnostic : chosen.build.diagnostics) {
