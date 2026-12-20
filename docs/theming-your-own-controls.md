@@ -93,9 +93,9 @@ Four things, the same in every type:
 4. **Say what it is.** `semantic_descriptor`: a tank is a `meter` with its
    level as the value; a pump and a valve are `toggle_switch` with a
    `press` action and their state as the value, so the state never rests
-   on colour.
+   on color.
 
-No colour appears in the C++. `PartPaint` carries a role, a family (what a
+No color appears in the C++. `PartPaint` carries a role, a family (what a
 theme without rules draws), bounds, states and a key, and the theme does
 the rest.
 
@@ -117,7 +117,7 @@ pump-symbol::part(casing):state(tripped) { border-color: role(plant-tripped fore
 process-tank::part(liquid):state(high-level) { background: ...; }
 ```
 
-- **Application colour roles** (`plant-running`, `plant-stopped`,
+- **Application color roles** (`plant-running`, `plant-stopped`,
   `plant-tripped`, `plant-warning`, `plant-liquid`, and `plant-ink`,
   `plant-disabled` for text) replace the palette the operator station
   writes in `exhibit_parts.hpp`. Each falls back to a built-in role, so
@@ -137,7 +137,7 @@ process-tank::part(liquid):state(high-level) { background: ...; }
   registry, attaches it, and runs it on the window's motion clock only
   while motion is allowed; otherwise it draws the still pose. A theme may
   select only a verified effect: build the file with
-  `gui_forms_verify_effects` under Clang 22 with the GUI.Forms plugin, or
+  `gui_forms_verify_effects` under Clang 23 with the GUI.Forms plugin, or
   the lamp is drawn without it.
 - **A published value.** The exhibit publishes the mix tank's temperature,
   `window.publish_value("mix-temperature", t)`, when it moves; the package
@@ -163,7 +163,7 @@ alone, so the exhibit sets the window's presentation to dark with it, and
 the stock controls in the side pane take windows-professional's dark
 records.
 
-A user theme still layers over a theme given to a window this way: the
+A user theme layers over a theme given to a window this way: the
 resolver takes the user theme's rules from the window whatever theme a
 control is drawn in. It can name the plant's types because the program
 passes them in `ApplicationThemeConfig::controls`.
@@ -203,7 +203,7 @@ if (head.choice == cone_head) { /* clip the shell to a cone */ }
 | `process-tank` | `--wall-thickness` | length, arrangement | `arrange` | where the liquid stands |
 | | `--level-marks` | integer | `on_paint` | how many level marks |
 | | `--head-shape` | `flat`, `dished`, `cone` | `on_paint` | the vessel's outline |
-| | `--liquid-colour` | colour, animatable | `on_paint` | the liquid primitive's colour |
+| | `--liquid-colour` | colour, animatable | `on_paint` | the liquid primitive's color |
 | `pump-symbol` | `--symbol-standard` | `iso`, `isa` | `on_paint` | a tangential discharge nozzle (isa) |
 | | `--line-weight` | length | publish, `on_paint` | the ports' thickness |
 | `valve-symbol` | `--symbol-standard` | `iso`, `isa` | `on_paint` | a ball in the body (isa) |
@@ -242,11 +242,11 @@ the resolved value, never a moving one: a test that wants the resolved
 value right after a change reads that form. Colours cross-fade in
 premultiplied sRGB.
 
-Under forced high contrast `part_value` answers the palette's colour for a
-registered colour (from the role it was written with, `StyleValue::origin`,
-as a primitive's colour parameter is drawn), so the tank passes it on
-unmapped. The pump still maps its effect's colours itself, as effects
-always have.
+Under forced high contrast `part_value` answers the palette's color for a
+registered color (from the role it was written with, `StyleValue::origin`,
+as a primitive's color parameter is drawn), so the tank passes it on
+unmapped. An effect's colors do not pass through `part_value`: the pump
+maps them to the palette itself.
 
 An `arrangement` property is defined only by rules naming no state, as
 the font properties are; a change re-arranges the control. The rest owe a
@@ -265,7 +265,7 @@ process-tank::part(liquid) { primitive: liquid-surface; meniscus: 2; bands: 3; s
 ```
 
 The tank passes its resolved `--liquid-colour` as `PartPaint::generator`'s
-colour, so the liquid follows the theme's colour and, over 200 ms when a
+color, so the liquid follows the theme's color and, over 200 ms when a
 level alarm changes it, the transition's moving value. The primitive states its cost:
 about six operations a device pixel and forty a row, declared as 48 a
 pixel, a bound that holds for a part one pixel wide.
@@ -287,7 +287,7 @@ gui_forms_add_theme_check(pocket_reference_interfaces themes/plant_night BASE wi
 The check compiles the packages as the program does: the plant's types
 beside the stock ones, a stand-in of `liquid-surface` checked by name and
 parameter, `trip-beacon` beside the built-in effects (checked by name; it
-registers unverified there, since verification is a record in the
+registers unverified there, because verification is a record in the
 program's binary, and the tool says so on standard error without a
 finding), and `mix-temperature` as a published value.
 
@@ -304,6 +304,6 @@ symbol's states, never per tick:
 - the rules of the active package that name the type or `.equipment`,
   read lexically from the package's sheet;
 - what each part resolves to: the primitive that draws it (or the built-in
-  recipe), its effect, and its text colour, from `product::part_plan` and
+  recipe), its effect, and its text color, from `product::part_plan` and
   `product::part_recipe`; then each style property the type registers, its
   value from `product::part_value`, and whether a rule authored it.
