@@ -231,7 +231,7 @@ int main() {
         const std::string fixtures = POCKET_REFERENCE_FIXTURES;
         const Book book = Book::from_text(read_file(fixtures + "/reference_fixture.txt"));
         reads_the_markup(book);
-        const ReferenceIndex index = ReferenceIndex::build(book);
+        const ReferenceIndex index = pocket_reference::build_reference_index(book);
         golden_replies(index, fixtures + "/reference_golden.txt");
         reads_arguments();
         index_lookups(index);

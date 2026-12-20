@@ -1,50 +1,22 @@
 /* SPDX-License-Identifier: MIT */
-/* Pocket Reference's look, over the windows-professional base: the
-   colors, rules and gradients of Pocket Reference's design mockup, with the
-   documentation site's color enhancement on the page (orange code, blue
-   headings, ruled tables with alternating rows). The
-   page's own parts are ReferencePage's anatomy (src/reference_page.hpp). */
+/* Pocket Reference's look, over the windows-professional base: the colors
+   and gradients of Pocket Reference's design mockup on the frame, the menu
+   bar, the status bar, the wells and the contents tree. The book itself is
+   GUI.Forms' HelpBookViewer, drawn in the program's theme like every
+   program's help (help plan 2.2, question 6). */
 
 :root {
-  color-roles: page-ink from ink-on-paper, page-heading from ink-on-paper, code-accent from ink-on-paper, page-muted-ink from muted-ink-on-paper, page-link from command-link-ink-on-paper, syntax-keyword from ink-on-paper, syntax-type from ink-on-paper, syntax-function from ink-on-paper, syntax-string from ink-on-paper, syntax-number from ink-on-paper, syntax-comment from muted-ink-on-paper, syntax-directive from ink-on-paper, well-line from dark-line, panel-line from ordinary-line, rule-line from ordinary-line, table-line from dark-line, sheet-line from ordinary-line, figure-line from ordinary-line, card-line from ordinary-line, button-line from dark-line, round-line from selection-line, round-hot-line from selection-line, round-off-line from ordinary-line, hover-line from selection-line, selected-line from selection-line, button-hot-line from selection-line, gold-line from dark-line, find-line from dark-line;
-  page-ink: #4d5563 on #ffffff;
-  page-heading: #0d3b78 on #ffffff;
-  code-accent: #ad5500 on #ffffff;
-  page-muted-ink: #3c3c3a on #ffffff;
-  page-link: #0f5fb8 on #ffffff;
-  syntax-keyword: #ad5500 on #ffffff;
-  syntax-type: #ad5500 on #ffffff;
-  syntax-function: #ad5500 on #ffffff;
-  syntax-string: #2d6a2d on #ffffff;
-  syntax-number: #1d6a7a on #ffffff;
-  syntax-comment: #6b7380 on #ffffff;
-  syntax-directive: #6b7380 on #ffffff;
+  color-roles: well-line from dark-line, hover-line from selection-line, selected-line from selection-line;
   well-line: #696967;
-  panel-line: #b4b4b2;
-  rule-line: #cbd5e1;
-  table-line: #8c9cb2;
-  sheet-line: #b7c4d5;
-  figure-line: #c9d4e2;
-  card-line: #c9c9c7;
-  button-line: #676765;
-  round-line: #5d7fa8;
-  round-hot-line: #2a5f9f;
-  round-off-line: #b5b5b3;
   hover-line: #3f7fc4;
   selected-line: #336fb3;
-  button-hot-line: #3a78c2;
-  gold-line: #a0681a;
-  find-line: #9a6316;
 }
 
-/* The frame and the body behind the panes: the desk, the greyest layer, as
-   on the documentation site (depth order: back is greyer than the sheet). */
-panel.frame::part(face), panel.pane::part(face), split-container::part(face) {
+/* The frame behind the book: the desk, the greyest layer, as on the
+   documentation site (depth order: back is greyer than the sheet). */
+panel.frame::part(face) {
   background: #eceef1;
   border: none;
-}
-split-container::part(seam) {
-  background: #eceef1;
 }
 
 /* The menu bar: flat stock. */
@@ -54,109 +26,15 @@ menu-strip::part(face) {
   box-shadow: none;
 }
 
-/* The navigation bar (IE7): a light gradient with a white top line and a
-   grey foot line. */
-panel.navbar::part(face) {
-  background: linear-gradient(to bottom, #fbfbfa, #ececea);
-  border: none;
-  box-shadow: inset 0 1px 0 #ffffff, inset 0 -1px 0 #b4b4b2;
-}
-
-/* Back and Forward: round glossy blue buttons. One continuous ring in
-   every state: the base push button's bevel (keylines, one colour per
-   edge) would split a circle into quadrants of light and dark at the 45
-   degree lines, which read as a dashed ring while hot or pressed, so each
-   state names none. The focus ring is inset, in the ring's own blue;
-   the focus part takes the face's radius, since a cue's shape comes from
-   its own part (ButtonBase paints it under ::part(focus)), so without it
-   the ring is a square over the circle. Hot is a clearly
-   stronger blue gloss; pressed a darker fill. No glow or inset shade:
-   the ring stays one even line at every angle.
-
-   The focus ring is authored, one unit wide, 4 units inside the face's
-   edge, so its stroke runs from 3 to 4 units in: both its edges are whole
-   units, which are whole device pixels at 1x and 2x, and it shares the
-   face's centre. The theme's own ring is inset 3 units, so its stroke is
-   centred on a whole unit and its edges fall on half pixels at 1x; the
-   renderer rounds each edge, halves upward, and the ring moved half a
-   pixel right and down of the face's ring. */
-button.nav-round {
-  outline: 1px solid role(round-hot-line);
-  outline-offset: -4px;
-}
-button.nav-round::part(face) {
-  background: linear-gradient(to bottom, #ffffff, #dce8f5 50%, #c3d6ec 51%, #d9e6f4);
-  border: 1px solid role(round-line);
-  border-radius: 14px;
-  keylines: none;
-  box-shadow: 0 1px 1px #2a2a2833;
-}
-button.nav-round::part(face):hover {
-  background: linear-gradient(to bottom, #f2f8ff, #c4ddf7 50%, #9fc4ee 51%, #b5d4f4);
-  border-color: role(round-hot-line);
-  keylines: none;
-}
-button.nav-round::part(face):active {
-  background: linear-gradient(to bottom, #8fb2dc, #9dbde3 50%, #84a9d6 51%, #a3c2e6);
-  border-color: role(round-hot-line);
-  keylines: none;
-  box-shadow: none;
-}
-button.nav-round::part(focus) {
-  border-radius: 14px;
-}
-button.nav-round:disabled::part(face) {
-  background: linear-gradient(to bottom, #fafaf9, #ececea);
-  border-color: role(round-off-line);
-  keylines: none;
-  box-shadow: none;
-}
-
-/* Home and Find: clear tool buttons, gold while hot. */
-button.nav-tool::part(face) {
-  background: transparent;
-  border: none;
-  border-radius: 3px;
-  box-shadow: none;
-}
-button.nav-tool::part(face):hover {
-  background: linear-gradient(to bottom, #fff6d6, #ffe5a3 45%, #ffd57a 46%, #ffe7a6);
-  border-color: role(gold-line);
-}
-
-/* The address and the search fields: white wells with a dark frame and
-   an inner shadow. */
-breadcrumb-trail::part(face) {
-  background: #ffffff;
-  border: 1px solid role(well-line);
-  border-radius: 0;
-  box-shadow: inset 0 1px 2px #2a2a2833;
-}
-breadcrumb-trail::part(segment):hover {
-  background: linear-gradient(to bottom, #f0f7fe, #dfedfc);
-  border: 1px solid role(hover-line);
-  border-radius: 2px;
-}
-search-field::part(content) {
-  background: transparent;
-  border: none;
-  box-shadow: none;
-}
-search-field::part(well), text-box::part(well) {
+/* The fields: white wells with a dark frame and an inner shadow. */
+text-box::part(well) {
   background: #ffffff;
   border: 1px solid role(well-line);
   border-radius: 0;
   box-shadow: inset 0 1px 2px #2a2a2833;
 }
 
-/* The contents pane: a header strip, the filter, the tree on white. */
-panel.pane-header::part(face) {
-  background: linear-gradient(to bottom, #fbfbfa, #e8e8e6);
-  border: 1px solid role(panel-line);
-}
-label.pane-caption {
-  font-weight: 600;
-}
+/* The contents: the tree on white. */
 tree-view::part(face) {
   background: #ffffff;
   border: 1px solid role(well-line);
@@ -170,165 +48,9 @@ tree-view::part(row):state(selected) {
   border: 1px solid role(selected-line);
 }
 
-/* The find bar. */
-panel.find-bar::part(face) {
-  background: linear-gradient(to bottom, #fbfbfa, #ececea);
-  border: 1px solid role(panel-line);
-}
-button.find-button::part(face) {
-  background: linear-gradient(to bottom, #ffffff, #f6f6f4 46%, #ececea 54%, #e2e2e0);
-  border: 1px solid role(button-line);
-  border-radius: 3px;
-  box-shadow: 0 1px 1px #2a2a2833;
-}
-button.find-button::part(face):hover {
-  background: linear-gradient(to bottom, #f4f9ff, #d5e6f9);
-  border-color: role(button-hot-line);
-}
-button.find-close::part(face) {
-  background: transparent;
-  border: none;
-  border-radius: 2px;
-  box-shadow: none;
-}
-button.find-close::part(face):hover {
-  background: linear-gradient(to bottom, #fff6d6, #ffe5a3 45%, #ffd57a 46%, #ffe7a6);
-  border-color: role(gold-line);
-}
-label.find-count {
-  color: role(page-muted-ink);
-}
-
 /* The status bar: flat stock under a grey line. */
 status-strip::part(face) {
   background: #f5f5f3;
   border: none;
   box-shadow: inset 0 1px 0 #b4b4b2;
-}
-
-/* The page: paper in a dark frame. */
-/* The page: GUI.Forms' own typeface, as on the documentation site; code is
-   Portsmouth Mono (ReferencePage::fonts). The paper is the reading sheet: a
-   real edge and a soft shadow on the desk. */
-reference-page {
-  font-family: "Portsmouth Rapids", content;
-  font-size: 14px;
-}
-reference-page::part(paper) {
-  background: #fdfeff;
-  border: 1px solid role(sheet-line);
-  border-radius: 3px;
-  box-shadow: 0 2px 10px #1e3c6e1a;
-}
-reference-page::part(text), reference-page::part(code-text) {
-  color: role(page-ink);
-}
-/* Headings in the documentation's deep blue, over a rule that fades from the
-   lamp blue, as on the documentation site. */
-reference-page::part(heading) {
-  color: role(page-heading);
-}
-reference-page::part(heading-rule) {
-  background: linear-gradient(to right, #1d6cc2, #1d6cc200 70%);
-}
-/* Code identifiers and keywords are orange, inline and in code blocks. */
-reference-page::part(code-inline) {
-  color: role(code-accent);
-}
-reference-page::part(section-rule) {
-  background: linear-gradient(to right, #1d6cc2, #1d6cc200 70%);
-}
-reference-page::part(code-span) {
-  background: transparent;
-  border: none;
-  border-radius: 2px;
-}
-reference-page::part(link) {
-  color: role(page-link);
-}
-reference-page::part(signature) {
-  background: #f4f7fa;
-  border: none;
-  border-radius: 0;
-}
-reference-page::part(signature-bar) {
-  background: #2f6db6;
-  border: none;
-  border-radius: 0;
-}
-reference-page::part(code-block) {
-  background: #fbfbfa;
-  border: 1px solid role(rule-line);
-  border-radius: 0;
-}
-reference-page::part(keyword) { color: role(syntax-keyword); }
-reference-page::part(type) { color: role(syntax-type); }
-reference-page::part(function) { color: role(syntax-function); }
-reference-page::part(string) { color: role(syntax-string); }
-reference-page::part(number) { color: role(syntax-number); }
-reference-page::part(comment) { color: role(syntax-comment); }
-reference-page::part(directive) { color: role(syntax-directive); }
-/* Tables: ruled and dense, header cells on a gradient, rows alternating. */
-reference-page::part(table-header) {
-  background: linear-gradient(to bottom, #f7f9fc, #dde6f1);
-  border: 1px solid role(table-line);
-  border-radius: 0;
-  box-shadow: inset 0 1px 0 #ffffff99;
-}
-reference-page::part(table-cell) {
-  background: #ffffff;
-  border: 1px solid role(rule-line);
-  border-radius: 0;
-}
-reference-page::part(table-cell-alt) {
-  background: #f2f6fa;
-  border: 1px solid role(rule-line);
-  border-radius: 0;
-}
-reference-page::part(find-match) {
-  background: #fbeeb8;
-  border: none;
-  border-radius: 0;
-}
-reference-page::part(find-current) {
-  background: #f4cf5a;
-  border: 1px solid role(find-line);
-  border-radius: 0;
-}
-/* Selected text: the reader's selection, behind the ink. */
-reference-page::part(selection) {
-  background: #cde3fb;
-  border: none;
-  border-radius: 0;
-}
-reference-page::part(preview) {
-  background: #f7f7f5;
-  border: 1px solid role(rule-line);
-  border-radius: 0;
-}
-/* A book figure: on a raised panel, white with a soft shadow, as on the
-   documentation site; the figure itself has no frame. Opened full size, the
-   panel fills the view. */
-reference-page::part(figure-panel) {
-  background: #ffffff;
-  border: 1px solid role(figure-line);
-  border-radius: 3px;
-  box-shadow: 0 1px 4px #1e3c6e1f;
-}
-reference-page::part(figure-image) {
-  background: transparent;
-  border: none;
-  border-radius: 0;
-}
-reference-page::part(caption), reference-page::part(purpose) {
-  color: role(page-muted-ink);
-}
-reference-page::part(card) {
-  background: #fcfcfb;
-  border: 1px solid role(card-line);
-  border-radius: 3px;
-}
-reference-page::part(card):hover {
-  background: linear-gradient(to bottom, #f0f7fe, #dfedfc);
-  border-color: role(hover-line);
 }

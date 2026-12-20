@@ -21,6 +21,7 @@
 // `error <message>`; the same rows come as structured content,
 // {"rows":[[...],...]}. Their rows are tools/reference_oracle.py's.
 #include "reference_document.hpp"
+#include "reference_help.hpp"
 #include "reference_index.hpp"
 
 #include <cstddef>
@@ -33,17 +34,6 @@
 #include <vector>
 
 namespace pocket_reference {
-
-// What the window and the tools read: the book and its index, made once
-// when the pack is opened and never changed after. Shared: the tools hold it
-// for the length of a call, which may outlast the window's hold on it.
-struct ReferenceContent final {
-    Book book;
-    ReferenceIndex index;
-};
-
-// The book and the index built from it.
-[[nodiscard]] std::shared_ptr<const ReferenceContent> make_reference_content(Book book);
 
 // One argument of a tool call: a string, an integer or a boolean (JSON's
 // null is an argument not given).
