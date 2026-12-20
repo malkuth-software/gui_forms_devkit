@@ -124,13 +124,21 @@ bool built_page(const ReferenceContent &content, std::string_view record, gf::He
     return gf::build_help_page(section, *found.value(), page).succeeded();
 }
 
-void imports_the_book(const ReferenceContent &content, const std::string &name) {
-    const Book &book = content.book;
+void imports_the_book(const Book &book, const ReferenceContent &content, const std::string &name) {
     const gf::HelpBookSection &section = *content.section;
     for (const gf::HelpEntryRejection &refused : content.rejections)
         check(false, name + ": the help pass refused " + refused.stable_id + ": " +
                          std::string(gf::help_entry_refusal_name(refused.reason)) + " " + refused.detail);
     check(section.index.get() == content.index.get(), name + ": the section's index is the book's");
+    check(content.page_count == book.page_count(), name + ": the content counts the book's pages");
+    for (const std::string &page_id : book.page_order()) {
+        const std::string_view record = content.records.record_of(page_id);
+        check(pocket_reference::reference_page_source(content, record) == book.page(page_id).source,
+              name + ": " + page_id + " keeps its source");
+        check(pocket_reference::reference_record_title(content, record) ==
+                  (book.title_of(page_id).empty() ? std::string_view(page_id) : book.title_of(page_id)),
+              name + ": " + page_id + " keeps its title");
+    }
     check(section.contents.find(pocket_reference::reference_about_record) != gf::help_no_parent,
           name + ": the About page is in the contents");
 
@@ -266,12 +274,14 @@ int main() {
     try {
         record_ids();
         const std::string fixtures = POCKET_REFERENCE_FIXTURES;
+        // The content lets its book go; the checks read their own copy.
+        const std::string fixture_text = read_file(fixtures + "/reference_fixture.txt");
         const std::shared_ptr<const ReferenceContent> fixture =
-            pocket_reference::make_reference_content(Book::from_text(read_file(fixtures + "/reference_fixture.txt")));
-        imports_the_book(*fixture, "fixture");
+            pocket_reference::make_reference_content(Book::from_text(fixture_text));
+        imports_the_book(Book::from_text(fixture_text), *fixture, "fixture");
         const std::shared_ptr<const ReferenceContent> marked =
             pocket_reference::make_reference_content(Book::from_text(marked_book()));
-        imports_the_book(*marked, "marked");
+        imports_the_book(Book::from_text(marked_book()), *marked, "marked");
         const gf::HelpBookSection &section = *(*marked).section;
         const std::string unlisted((*marked).records.record_of("x/Unlisted"));
         const std::uint32_t node = section.contents.find(unlisted);

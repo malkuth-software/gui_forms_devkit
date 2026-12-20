@@ -70,9 +70,8 @@ void ReferenceBrowser::attach(std::string_view start) {
     gf::on((*viewer_).navigated(), *this, &ReferenceBrowser::on_navigated);
     gf::on((*viewer_).external_link(), *this, &ReferenceBrowser::on_external_link);
     // The book's top: the first row of its contents (its home page).
-    const std::vector<ContentsRow> &rows = (*content_).book.contents();
-    if (!rows.empty())
-        (*viewer_).set_home(std::string((*content_).records.record_of(rows.front().id)));
+    if (!(*content_).home.empty())
+        (*viewer_).set_home((*content_).home);
     (*viewer_).set_section((*content_).section);
     if (!start.empty())
         static_cast<void>(navigate(start));
@@ -161,7 +160,7 @@ void ReferenceBrowser::build_status() {
     pack.kind = gf::ToolStripItemKind::label;
     // The edition the book describes, as the documentation site's footer
     // names it; the pack's version and commit are on its About page.
-    pack.text = "GUI.Forms LTS \xC2\xB7 " + std::to_string((*content_).book.page_count()) + " pages \xC2\xB7 " +
+    pack.text = "GUI.Forms LTS \xC2\xB7 " + std::to_string((*content_).page_count) + " pages \xC2\xB7 " +
                 std::to_string((*(*content_).index).section_count()) + " addresses";
     items.push_back(std::move(pack));
     (*window_.reference_status).set_items(std::move(items));
@@ -203,9 +202,8 @@ void ReferenceBrowser::on_navigated(const std::string &entry) {
     } else if (about) {
         title = "About Pocket Reference";
     } else {
-        const std::string_view page = (*content_).records.page_of(entry);
-        title = std::string((*content_).book.title_of(page));
-        source = (*content_).book.page(page).source;
+        title = std::string(reference_record_title(*content_, entry));
+        source = std::string(reference_page_source(*content_, entry));
     }
     window_.text = title.empty() ? std::string("Pocket Reference") : title + " - Pocket Reference";
     (*window_.reference_status).set_item_text("status.source", source);
@@ -243,7 +241,7 @@ void ReferenceBrowser::load_figures() {
         // where it is there: the book draws one image in a box of its
         // logical size.
         double best = 0.0;
-        for (const FigureImage &image : (*content_).book.figures()) {
+        for (const FigureImage &image : (*content_).figure_images) {
             if (image.id != (*named).figure || image.density == 0U)
                 continue;
             const double density = static_cast<double>(image.density);

@@ -18,11 +18,13 @@
 // book's tree, then the About page; the Index tab lists each page's title
 // and the titles of its sections under it.
 //
-// The index is the book's own (reference_index.hpp), built from the address
-// table with every place on a record, so the agent tools reply as before and
-// the viewer opens each hit on its record. The section is compiled without
-// an index of its records (HelpBookCompileOptions::make_index) and given
-// this one.
+// The records are the one copy of the book's text: the book is let go once
+// it is imported, and the window and the tools read the section. The index
+// is the book's own model (reference_index.hpp), its address table with
+// every place on a record, its blocks read in place from the records, so
+// the agent tools reply as before and the viewer opens each hit on its
+// record. The section is compiled without an index of the help pass's own
+// (HelpBookCompileOptions::make_index) and given this one.
 #include "reference_document.hpp"
 #include "reference_index.hpp"
 
@@ -56,14 +58,28 @@ struct ReferenceFigureName final {
 // The About page's body: Pocket Reference, this pack and Malkuthsoft.
 [[nodiscard]] std::string reference_about_body(const Book &book, std::size_t addresses);
 
-// What the window and the tools read: the book, its records, its index and
-// its section, made once when the pack is opened and never changed after.
-// Shared: the tools hold it for the length of a call, which may outlast the
-// window's hold on it. The section's index is `index`.
+// Where a record's page came from (the source the status strip names).
+struct ReferencePageSource final {
+    std::string record;
+    std::string source;
+};
+
+// What the window and the tools read: the book's records, index and
+// section, its figures' pixels and its counts, made once when the pack is
+// opened and never changed after; the book itself is let go. Shared: the
+// tools hold it for the length of a call, which may outlast the window's
+// hold on it. `index` is the section's index (help_section_index), which
+// keeps the section alive.
 struct ReferenceContent final {
-    Book book;
     ReferenceRecordIds records;
     std::vector<ReferenceFigureName> figures;
+    // The figures' PNGs at each density, moved out of the book.
+    std::vector<FigureImage> figure_images;
+    // Sorted by record.
+    std::vector<ReferencePageSource> sources;
+    // The record of the book's top page; empty for an empty book.
+    std::string home;
+    std::size_t page_count{};
     std::shared_ptr<const ReferenceIndex> index;
     std::shared_ptr<const gui_forms::HelpBookSection> section;
     // What the help pass refused (a body that does not parse, a link to no
@@ -71,8 +87,13 @@ struct ReferenceContent final {
     std::vector<gui_forms::HelpEntryRejection> rejections;
 };
 
+// The source of record `record`'s page; empty for a record without one.
+[[nodiscard]] std::string_view reference_page_source(const ReferenceContent &content, std::string_view record) noexcept;
+// The title of record `record`; empty for a record the section lacks.
+[[nodiscard]] std::string_view reference_record_title(const ReferenceContent &content, std::string_view record) noexcept;
+
 // The book's records, index and section. Runs off the UI thread: everything
-// it makes is its own until it returns.
+// it makes is its own until it returns. The book is let go before it does.
 [[nodiscard]] std::shared_ptr<const ReferenceContent> make_reference_content(Book book);
 
 } // namespace pocket_reference

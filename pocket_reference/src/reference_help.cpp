@@ -3,6 +3,7 @@
 
 #include <gui_forms/help/help_contents/help_contents.hpp>
 #include <gui_forms/help/help_records/help_records.hpp>
+#include <stxlib/optional.hpp>
 
 #include <algorithm>
 #include <cstdint>
@@ -478,14 +479,48 @@ std::string reference_about_body(const Book &book, std::size_t addresses) {
     return body;
 }
 
+namespace {
+
+struct SourceBefore final {
+    bool operator()(const ReferencePageSource &left, const ReferencePageSource &right) const noexcept {
+        return left.record < right.record;
+    }
+};
+
+struct SourceBeforeRecord final {
+    bool operator()(const ReferencePageSource &left, std::string_view right) const noexcept {
+        return std::string_view(left.record) < right;
+    }
+};
+
+} // namespace
+
+std::string_view reference_page_source(const ReferenceContent &content, std::string_view record) noexcept {
+    const std::vector<ReferencePageSource>::const_iterator found =
+        std::lower_bound(content.sources.begin(), content.sources.end(), record, SourceBeforeRecord{});
+    if (found == content.sources.end() || (*found).record != record)
+        return {};
+    return (*found).source;
+}
+
+std::string_view reference_record_title(const ReferenceContent &content, std::string_view record) noexcept {
+    if (!content.section)
+        return {};
+    const stxlib::Optional<std::size_t> found = (*content.section).find(record);
+    if (!found.present())
+        return {};
+    return (*content.section).records[*found.value()].title;
+}
+
 std::shared_ptr<const ReferenceContent> make_reference_content(Book book) {
-    std::shared_ptr<ReferenceContent> made =
-        std::make_shared<ReferenceContent>(ReferenceContent{std::move(book), {}, {}, {}, {}, {}});
+    std::shared_ptr<ReferenceContent> made = std::make_shared<ReferenceContent>();
     ReferenceContent &content = *made;
-    const Book &read = content.book;
+    const Book &read = book;
     content.records = ReferenceRecordIds::make(read);
     content.figures = reference_figure_names(read);
-    content.index = std::make_shared<const ReferenceIndex>(build_reference_index(read, &content.records));
+    content.page_count = read.page_count();
+    if (!read.contents().empty())
+        content.home = std::string(content.records.record_of(read.contents().front().id));
 
     // The Index tab: each page's title, and under it each of its sections'.
     std::unordered_map<std::string, std::vector<std::string>> keywords;
@@ -515,6 +550,7 @@ std::shared_ptr<const ReferenceContent> make_reference_content(Book book) {
         if (record.empty())
             continue;
         const Page page = read.page(page_id);
+        content.sources.push_back(ReferencePageSource{std::string(record), page.source});
         std::vector<std::string> &trail = trails[page_id];
         for (const Crumb &crumb : page.crumbs)
             trail.push_back(crumb.id);
@@ -540,7 +576,7 @@ std::shared_ptr<const ReferenceContent> make_reference_content(Book book) {
     }
     layer.set(reference_about_record, gf::HelpField::title, "About Pocket Reference");
     layer.set(reference_about_record, gf::HelpField::help,
-              reference_about_body(read, (*content.index).section_count()));
+              reference_about_body(read, read.addresses().size()));
 
     // The contents: the book's tree, then the About page after its top.
     std::vector<gf::HelpSkeletonNode> skeleton;
@@ -605,8 +641,15 @@ std::shared_ptr<const ReferenceContent> make_reference_content(Book book) {
         std::span<const gf::HelpTopicPlacement>(topics.data(), topics.size()), options);
     content.rejections = std::move(compiled.rejections);
     gf::HelpBookSection section = std::move(compiled.section);
-    section.index = content.index;
+    // The index reads the records in place; moving the section keeps them
+    // where they are, so it stays the section's own.
+    section.index = std::make_shared<const ReferenceIndex>(
+        ReferenceIndex::build(reference_index_source(read, content.records, section)));
     content.section = std::make_shared<const gf::HelpBookSection>(std::move(section));
+    content.index = gf::help_section_index(content.section);
+    std::sort(content.sources.begin(), content.sources.end(), SourceBefore{});
+    // The book's text is the records' now; only its pixels are kept.
+    content.figure_images = book.release_figures();
     std::shared_ptr<const ReferenceContent> shared = std::move(made);
     return shared;
 }

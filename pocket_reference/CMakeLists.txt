@@ -186,7 +186,7 @@ target_link_libraries(pocket-reference-help-tests PRIVATE GUIForms::Application 
 # (regenerate them with `reference_oracle.py golden` when the oracle or the
 # fixture changes; tools/test_reference_oracle.py checks they are current).
 add_executable(pocket-reference-index-tests tests/reference_index_tests.cpp src/reference_document.cpp
-                                            src/reference_index.cpp src/reference_tools.cpp)
+                                            src/reference_index.cpp src/reference_help.cpp src/reference_tools.cpp)
 target_include_directories(pocket-reference-index-tests PRIVATE src)
 target_compile_definitions(pocket-reference-index-tests PRIVATE
                            POCKET_REFERENCE_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")

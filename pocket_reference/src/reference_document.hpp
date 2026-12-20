@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace pocket_reference {
@@ -143,6 +144,9 @@ class Book final {
     [[nodiscard]] Page page(std::string_view id) const;
     // The figures' images: each control id at densities 1 and 2.
     [[nodiscard]] const std::vector<FigureImage> &figures() const noexcept { return figures_; }
+    // Moves the figures' images out (make_reference_content keeps the
+    // pixels when it lets the book go); figures() is empty after.
+    [[nodiscard]] std::vector<FigureImage> release_figures() noexcept { return std::move(figures_); }
 
   private:
     struct Entry final {
