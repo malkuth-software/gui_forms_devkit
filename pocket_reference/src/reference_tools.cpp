@@ -466,7 +466,7 @@ constexpr std::array<Registration, 4> registrations{{
 
 std::shared_ptr<const ReferenceContent> make_reference_content(Book book) {
     std::shared_ptr<ReferenceContent> made = std::make_shared<ReferenceContent>(ReferenceContent{std::move(book), {}});
-    (*made).index = ReferenceIndex::build((*made).book);
+    (*made).index = build_reference_index((*made).book);
     std::shared_ptr<const ReferenceContent> content = std::move(made);
     return content;
 }
