@@ -83,7 +83,7 @@ dialog. Plan Paint has `plan_paint_resize_image`, `plan_paint_new_image` and
 `plan_paint_save` beside Resize, New and Save as.
 
 Mark every command that discards work, replaces the document, writes
-files or changes the system as destructive (`Command::set_destructive`).
+files or changes the system as destructive (`Command::set_declared_destructive`).
 The first destructive act of a launch asks the user once. Mark a step
 that only the user can take with `require_user_step`. Plan Paint keeps its
 destructive list in one table and marks each `Command` as it is made
