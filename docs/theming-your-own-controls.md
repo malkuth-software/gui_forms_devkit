@@ -49,7 +49,7 @@ constexpr gf::ControlAnatomy pump_anatomy_record{
 The program passes its types to every compile, beside the stock ones:
 
 ```cpp
-config.theme.controls = /* ReferencePage's anatomy and plant_control_anatomies() */;
+config.theme.controls = /* plant_control_anatomies() */;
 config.theme.effects = &pocket_reference::exhibits::plant_effect_registry();
 ```
 

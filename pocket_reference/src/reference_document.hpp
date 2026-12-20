@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 // Pocket Reference's pages: the book of pages a pack holds, and one page
-// parsed into blocks and runs for ReferencePage to lay out. The markup is
-// written by tools/make_reference_text.py, which documents it.
+// parsed into blocks and runs, which the importer writes as a help record
+// (src/reference_help.hpp). The markup is written by
+// tools/make_reference_text.py, which documents it.
 //
 // A Book is immutable once made: every member is const and keeps no cache,
 // so one book may be read from several threads at once (the agent tools

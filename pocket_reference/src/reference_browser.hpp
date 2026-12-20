@@ -1,32 +1,38 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-// ReferenceBrowser: Pocket Reference's behaviour over the forms. The window
-// (forms/reference_window.form) holds the menus, the navigation bar, the
-// split and the status bar; the contents pane (forms/contents_pane.form) and
-// the page pane (forms/page_pane.form) go into the split's two panels. The
-// browser keeps the history, follows links, filters the contents, searches
-// the book (src/reference_index.hpp) and runs find in page, and registers
-// the book's agent tools (src/reference_tools.hpp) for as long as it lives.
+// ReferenceBrowser: Pocket Reference's behaviour over its window
+// (forms/reference_window.form: the menus, the frame and the status bar).
+// The book is GUI.Forms' HelpBookViewer over the content's helpbook section
+// (src/reference_help.hpp), filling the frame: its bar (Hide, Back,
+// Forward, Home, Print, Find and the search field), its Contents, Index and
+// Search, the page with its find bar, the history and search as you type
+// are the library's, as every program's help is (help plan stage 8). The
+// browser adds Pocket Reference's own:
 //
-// The search field: as the reader types, the page shows the names that
-// match (the address, exact names, names beginning with it, names one letter
-// away), laid out once a keystroke; Enter shows the full results as a page
-// of its own, in the history, each group with its label and count, each hit
-// with its place in the book, a snippet and why it is there. An address
-// typed and entered goes straight to its place.
-#include "contents_pane_form.hpp"     // generated from forms/contents_pane.form
-#include "page_pane_form.hpp"         // generated from forms/page_pane.form
+// - the menus: Edit, View, Go, Mockups (the interfaces, each in its own
+//   window) and Help (the About page);
+// - the figures the pages show, loaded as a page first names them;
+// - the About page, with Malkuthsoft's business card in a column beside the
+//   book while it is shown;
+// - the status bar's page source and pack;
+// - the book's agent tools (src/reference_tools.hpp), for as long as it
+//   lives.
+//
+// A link that leaves the book (a web address, a page of GUI.Forms' docs the
+// book does not hold) is said in the viewer's status and never followed.
 #include "reference_document.hpp"
-#include "reference_index.hpp"
-#include "reference_page.hpp"
+#include "reference_help.hpp"
 #include "reference_tools.hpp"
 #include "reference_window_form.hpp"  // generated from forms/reference_window.form
 
 #include <gui_forms/component/component/component.hpp>
 #include <gui_forms/components/business_card/business_card.hpp>
+#include <gui_forms/controls/help_book_viewer.hpp>
 #include <gui_forms/controls/panel.hpp>
+#include <gui_forms/image_list/image_list/image_list.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -36,90 +42,64 @@ namespace pocket_reference {
 
 class InterfaceLauncher;
 
-class ReferenceBrowser final : public gui_forms::Component, public ReferencePageListener {
+class ReferenceBrowser final : public gui_forms::Component {
   public:
-    // Shares the content (the book and its index); borrows the window,
-    // which outlives the browser's use of it (the run owns the window; the
-    // browser is ended after the run).
+    // Shares the content (the book, its index and its section); borrows the
+    // window, which outlives the browser's use of it (the run owns the
+    // window; the browser is ended after the run).
     ReferenceBrowser(std::shared_ptr<const ReferenceContent> content, ReferenceWindow &window);
     ReferenceBrowser(const ReferenceBrowser &) = delete;
     ReferenceBrowser &operator=(const ReferenceBrowser &) = delete;
 
-    // Builds the panes, menus, images and connections; then shows `start`.
+    // Puts the viewer and the About column in the frame, builds the menus
+    // and the status bar, gives the viewer the section and shows `start`
+    // (navigate), else the book's home.
     void attach(std::string_view start);
 
-    // Opens a target: a page id, then "#anchor" or nothing,
-    // "search:<query>" (the full results) or "names:<query>" (the names as
-    // typed, never recorded). `record` adds it to the history.
-    void navigate(std::string_view target, bool record);
-    void go_back();
-    void go_forward();
+    // Opens a place: a record's stable ID, a page id of the book or an
+    // address of its index, each with "#anchor" or not, or "search:<query>"
+    // (the full results). False, changing nothing, when it names no place.
+    bool navigate(std::string_view target);
     void show_find(std::string_view query);
-    void hide_find();
-    void set_filter(std::string_view filter);
-    // The pointer stands on the link `target` (for a capture).
-    void show_hover(std::string_view target) { hover_link(target); }
+    // The Index tab with `keyword` typed.
+    void show_index(std::string_view keyword);
     // The launcher the Mockups menu opens interfaces with; null (the
     // default) leaves the menu's items doing nothing but saying so.
     void set_launcher(InterfaceLauncher *launcher) noexcept { launcher_ = launcher; }
 
-    void open_link(std::string_view target) override;
-    void hover_link(std::string_view target) override;
+    [[nodiscard]] const std::shared_ptr<gui_forms::HelpBookViewer> &viewer() const noexcept { return viewer_; }
 
   private:
     void on_command(const gui_forms::CommandInvocation &invocation);
-    void on_tree_selection(const gui_forms::TreeSelectionChange &change);
-    void on_crumb(const std::string &id);
-    void on_search_text(const std::string &text);
-    void on_search_entered(const std::string &text);
-    void on_search_cleared();
-    void on_address(const std::string &text);
-    void on_filter(const std::string &text);
-    void on_find_text(const std::string &text);
-    void on_match_case(bool checked);
+    void on_navigated(const std::string &entry);
+    void on_external_link(gui_forms::HelpLinkActivation &activation);
     void edit_focused(bool copy);
     std::shared_ptr<gui_forms::Command> command(std::string id, std::string label, std::string shortcut);
     void bind_key(gui_forms::Command &command, std::uint32_t key, gui_forms::Modifier modifiers);
     void build_menus();
     void build_status();
-    void load_images();
-    void fill_tree();
-    void select_in_tree(std::string_view page_id);
-    void show_page(Page page, std::string_view anchor);
-    [[nodiscard]] Page search_page(std::string_view query, bool names_only) const;
-    // The About page: Pocket Reference and Malkuthsoft, beside Malkuthsoft's
-    // business card.
-    [[nodiscard]] Page about_page() const;
-    // Opens the place an address names, when one does; false otherwise.
-    bool go_to_address(std::string_view address);
-    void run_find();
+    // Loads the figures the page shown names that are not loaded yet, and
+    // gives the viewer the new list when there are any.
+    void load_figures();
+    void show_about_column(bool shown);
     void update_commands();
-    void set_status(std::string_view text);
 
     std::shared_ptr<const ReferenceContent> content_;
     // Declared after the content it publishes to the tools.
     ReferenceTools tools_;
     ReferenceWindow &window_;
-    std::shared_ptr<ContentsPane> contents_;
-    std::shared_ptr<PagePane> page_pane_;
-    std::shared_ptr<ReferencePage> page_view_;
-    // The About page's column at the page's right, holding the business
-    // card on the page; shown only while the About page is.
+    std::shared_ptr<gui_forms::HelpBookViewer> viewer_;
+    // The About page's column at the book's right, holding the business
+    // card; shown only while the About page is.
     std::shared_ptr<gui_forms::Panel> about_column_;
     std::shared_ptr<gui_forms::BusinessCard> about_card_;
     std::vector<std::shared_ptr<gui_forms::Command>> commands_;
     std::vector<gui_forms::AcceleratorToken> accelerators_;
-    std::shared_ptr<gui_forms::ImageList> tree_images_;
-    // The figures' images, loaded as pages show them.
+    // The figures' images, loaded as pages name them, and what the viewer
+    // has of them.
     std::shared_ptr<gui_forms::ImageList> figure_images_;
-    std::vector<std::string> crumb_targets_;
-    std::string filter_;
-    std::vector<std::string> history_;
-    std::size_t position_{};
-    std::string current_page_;
-    std::string page_status_;
+    std::vector<gui_forms::HelpBookImage> figures_shown_;
     InterfaceLauncher *launcher_{};
-    bool selecting_{};
 };
 
 } // namespace pocket_reference

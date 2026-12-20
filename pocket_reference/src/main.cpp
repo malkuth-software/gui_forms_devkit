@@ -7,9 +7,8 @@
 //   PocketReference --list-interfaces
 //   PocketReference --screenshots <dir> [--scale <s>]
 //   PocketReference --capture <file.png> [--size <w>x<h>] [--scale <s>]
-//                   [--page <id>] [--find <text>] [--filter <text>]
-//                   [--hover <target>] [--search <query>]
-//                   [--back-state <state>]
+//                   [--page <place>] [--find <text>] [--index <keyword>]
+//                   [--search <query>]
 //
 // The reference is the default window; with it come the book's agent tools
 // (reference_outline, reference_read, reference_search, reference_symbol;
@@ -25,9 +24,9 @@
 // reads them from the process; the program's MCP adds interface_list and
 // interface_open.
 //
-// --back-state draws only the Back button, with history behind it (so it
-// is enabled) and in one state: rest, hot, pressed, focused, focused-hot or
-// disabled (no history); with --scale 4 it is a close look at its ring.
+// --page opens a place: a record's stable ID, a page id of the book or an
+// address of its index (src/reference_browser.hpp). --index types a keyword
+// in the Index tab; --search opens the results of a query.
 //
 // Without --pack, the pack beside the program (the bundle's Resources on
 // macOS). --capture draws the window off screen into a PNG and exits.
@@ -38,11 +37,10 @@
 #include "interfaces/interface_launcher.hpp"
 #include "pocket_reference_theme.hpp"  // generated from themes/pocket_reference
 #include "reference_browser.hpp"
-#include "reference_page.hpp"
+#include "reference_help.hpp"
 #include "reference_tools.hpp"
 
 #include <gui_forms/capture/offscreen_raster/offscreen_raster.hpp>
-#include <gui_forms/capture/specimen_states/specimen_states.hpp>
 #include <gui_forms/components/business_card/business_card.hpp>
 
 #include <stxlib/threads.hpp>
@@ -74,10 +72,8 @@ struct Options final {
     std::filesystem::path capture;
     std::string page{"home"};
     std::string find;
-    std::string filter;
-    std::string hover;
+    std::string index;
     std::string search;
-    std::string back_state;
     std::string interface_id;
     std::filesystem::path screenshots;
     gf::Size size{1180.0, 748.0};
@@ -157,14 +153,10 @@ Options read_options(int argc, char **argv) {
             options.page = value;
         else if (name == "--find")
             options.find = value;
-        else if (name == "--filter")
-            options.filter = value;
-        else if (name == "--hover")
-            options.hover = value;
+        else if (name == "--index")
+            options.index = value;
         else if (name == "--search")
             options.search = value;
-        else if (name == "--back-state")
-            options.back_state = value;
         else if (name == "--scale")
             options.scale = std::stod(value);
         else if (name == "--size") {
@@ -180,24 +172,6 @@ Options read_options(int argc, char **argv) {
     if (options.pack.empty())
         options.pack = default_pack(argv[0]);
     return options;
-}
-
-// Shows `state` on the Back button for a capture: the presentation states
-// through show_specimen_state; "disabled" is the button with no history.
-void show_back_state(pocket_reference::ReferenceWindow &window, const std::string &state) {
-    std::vector<gf::AnatomyState> shown;
-    if (state == "hot")
-        shown.push_back(gf::AnatomyState::hot);
-    else if (state == "pressed")
-        shown.push_back(gf::AnatomyState::pressed);
-    else if (state == "focused")
-        shown = {gf::AnatomyState::focused, gf::AnatomyState::focus_visible};
-    else if (state == "focused-hot")
-        shown = {gf::AnatomyState::focused, gf::AnatomyState::focus_visible, gf::AnatomyState::hot};
-    else if (state != "rest" && state != "disabled")
-        throw std::runtime_error("--back-state takes rest, hot, pressed, focused, focused-hot or disabled.");
-    for (const gf::AnatomyState each : shown)
-        static_cast<void>(gf::show_specimen_state(*window.reference_back, each));
 }
 
 // Writes `picture` as a PNG to `path`.
@@ -233,26 +207,6 @@ void capture_window(gf::Window &window, gf::Size size, double scale, const std::
     write_png(*picture, path);
 }
 
-// Draws the window (or, with --back-state, its Back button) off screen at
-// the options' size and scale into a PNG.
-int capture(pocket_reference::ReferenceWindow &window, const Options &options) {
-    if (options.back_state.empty()) {
-        capture_window(window, options.size, options.scale, options.capture);
-        return 0;
-    }
-    std::unique_ptr<gf::OffscreenRaster> raster = make_raster();
-    gf::OffscreenAttachment attached(*raster, window);
-    window.resize(options.size);
-    gf::OffscreenCaptureOptions capture_options{};
-    capture_options.scale = options.scale;
-    capture_options.margin = 6.0;
-    const std::optional<gf::WindowCapture> picture = attached.capture_control(window.reference_back, capture_options);
-    if (!picture.has_value())
-        throw std::runtime_error("The capture failed.");
-    write_png(*picture, options.capture);
-    return 0;
-}
-
 // --screenshots: every interface at its default size into <dir>/<id>.png;
 // the reference from `content` when its pack opened, skipped (and said)
 // otherwise.
@@ -282,7 +236,7 @@ int capture_interfaces(gf::Application &application,
     return 0;
 }
 
-// The pack opened and its index built on a worker (the start order:
+// The pack opened and its index and helpbook section built on a worker (the start order:
 // GUI.Forms' Application::create connects to the host meanwhile, and the
 // host's start-up waits on the window server, not on this work). `failure`
 // carries what the load threw, rethrown where the content is taken.
@@ -373,11 +327,11 @@ int main(int argc, char **argv) {
         config.connect_host = options.screenshots.empty() && options.capture.empty();
         config.theme.base = gf::ThemeBase::windows_professional;
         config.theme.packages.push_back(pocket_reference::pocket_reference_theme());
-        // The program's own control types: the reference page's and the
-        // plant-equipment exhibit's, so the program's theme, and a user
-        // theme the program is started with, may name them. The effects
-        // its sheets may name: the built-in ones and the exhibit's.
-        std::vector<gf::ControlAnatomy> controls{pocket_reference::ReferencePage::page_anatomy()};
+        // The program's own control types: the plant-equipment exhibit's,
+        // so the program's theme, and a user theme the program is started
+        // with, may name them. The effects its sheets may name: the
+        // built-in ones and the exhibit's.
+        std::vector<gf::ControlAnatomy> controls;
         for (const gf::ControlAnatomy &plant : pocket_reference::exhibits::plant_control_anatomies())
             controls.push_back(plant);
         config.theme.controls = std::span<const gf::ControlAnatomy>(controls.data(), controls.size());
@@ -403,6 +357,13 @@ int main(int argc, char **argv) {
             }
         } else if (reference_main) {
             content = take_content(content_load, content_worker);
+        }
+        // A page the help pass refused shows without its body: said, so a
+        // pack that writes such a page is seen.
+        if (content != nullptr) {
+            for (const gf::HelpEntryRejection &refused : (*content).rejections)
+                std::cerr << "Pocket Reference: the help pass refused " << refused.stable_id << ": "
+                          << gf::help_entry_refusal_name(refused.reason) << ' ' << refused.detail << '\n';
         }
         int exit_code = 1;
         {
@@ -432,22 +393,14 @@ int main(int argc, char **argv) {
                 (*browser).set_launcher(&launcher);
                 (*browser).attach(options.page);
                 if (!options.search.empty())
-                    (*browser).navigate("search:" + options.search, true);
-                if (!options.filter.empty())
-                    (*browser).set_filter(options.filter);
+                    static_cast<void>((*browser).navigate("search:" + options.search));
+                if (!options.index.empty())
+                    (*browser).show_index(options.index);
                 if (!options.find.empty())
                     (*browser).show_find(options.find);
-                if (!options.hover.empty())
-                    (*browser).show_hover(options.hover);
-                if (!options.back_state.empty()) {
-                    // History behind the page enables Back, except to show it
-                    // disabled.
-                    if (options.back_state != "disabled")
-                        (*browser).navigate("group/all", true);
-                    show_back_state(*window, options.back_state);
-                }
                 if (!options.capture.empty()) {
-                    exit_code = capture(*window, options);
+                    capture_window(*window, options.size, options.scale, options.capture);
+                    exit_code = 0;
                 } else {
                     gf::ApplicationWindow entry{};
                     entry.stable_id = std::string(main_window_id);

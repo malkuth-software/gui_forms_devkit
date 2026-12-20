@@ -389,8 +389,8 @@ void answer(std::string_view tool, const automation::ModelToolCall &call, automa
     const ToolArgumentsRead read = read_tool_arguments(json);
     const std::string *refusal = read.refusal();
     const Reply answered = refusal != nullptr
-                               ? (*content).index.refuse("the arguments are not one flat JSON object: " + *refusal)
-                               : call_reference_tool((*content).index, tool, *read.arguments());
+                               ? (*(*content).index).refuse("the arguments are not one flat JSON object: " + *refusal)
+                               : call_reference_tool(*(*content).index, tool, *read.arguments());
     const std::string text = reply_text(answered);
     const std::string structured = reply_json(answered);
     if (!reply.text(text.data(), text.size()) || !reply.structured(structured.data(), structured.size()))
@@ -463,13 +463,6 @@ constexpr std::array<Registration, 4> registrations{{
 }};
 
 } // namespace
-
-std::shared_ptr<const ReferenceContent> make_reference_content(Book book) {
-    std::shared_ptr<ReferenceContent> made = std::make_shared<ReferenceContent>(ReferenceContent{std::move(book), {}});
-    (*made).index = build_reference_index((*made).book);
-    std::shared_ptr<const ReferenceContent> content = std::move(made);
-    return content;
-}
 
 ToolArgumentsRead ToolArgumentsRead::read(std::vector<ToolArgument> arguments) {
     ToolArgumentsRead made{std::variant<std::vector<ToolArgument>, std::string>(

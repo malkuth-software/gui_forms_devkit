@@ -27,6 +27,7 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace pocket_reference {
@@ -62,12 +63,52 @@ inline constexpr std::size_t default_search_limit = gui_forms::help_default_sear
     return gui_forms::help_search_group_label(group);
 }
 
+// A name made a stable ID: lower case ASCII letters and digits, a '.'
+// for each "::", '/' or '.', and every other run of characters (spaces,
+// '_', punctuation, non-ASCII) one '-' inside a segment, so
+// "gui_forms::LiveSurface" is "gui-forms.livesurface". A stable ID is
+// itself. Empty when nothing of `name` is kept.
+[[nodiscard]] std::string reference_record_id(std::string_view name);
+
+// The stable ID of the program's own About page, which no page of a pack
+// takes.
+inline constexpr std::string_view reference_about_record = "pocket-reference.about";
+
+// The stable ID of each page's help record (help plan 2.2: a record's
+// stable ID is its address): reference_record_id of the address of the
+// page's own row (the row without an anchor), or for a page without one of
+// the page's id. When two pages would share an ID, the later in the address
+// table, then in the book's order, takes "-2", "-3", and so on. Made once
+// from the book; immutable after.
+class ReferenceRecordIds final {
+  public:
+    [[nodiscard]] static ReferenceRecordIds make(const Book &book);
+
+    // The record of page `page`; empty for a page the book does not hold.
+    [[nodiscard]] std::string_view record_of(std::string_view page) const noexcept;
+    // The page of record `record`; empty for a record no page has.
+    [[nodiscard]] std::string_view page_of(std::string_view record) const noexcept;
+    [[nodiscard]] std::size_t size() const noexcept { return by_page_.size(); }
+
+  private:
+    struct Pair final {
+        std::string page;
+        std::string record;
+    };
+    // Sorted by page, and by record.
+    std::vector<Pair> by_page_;
+    std::vector<Pair> by_record_;
+};
+
 // What the index of `book` is built from: its address table as sections,
 // every page's blocks given to the section last opened in its page, its
 // phrasing table, its generation "<version>+<commit>" and the plural "s".
-// Copies what it reads; keeps no reference to the book.
-[[nodiscard]] gui_forms::HelpIndexSource reference_index_source(const Book &book);
+// A section's place is its page's record when `records` is given (the
+// window's index: the viewer opens records), else the page's id. Copies
+// what it reads; keeps no reference to the book.
+[[nodiscard]] gui_forms::HelpIndexSource reference_index_source(const Book &book,
+                                                                const ReferenceRecordIds *records = nullptr);
 // The index of `book`: HelpIndex::build over reference_index_source.
-[[nodiscard]] ReferenceIndex build_reference_index(const Book &book);
+[[nodiscard]] ReferenceIndex build_reference_index(const Book &book, const ReferenceRecordIds *records = nullptr);
 
 } // namespace pocket_reference

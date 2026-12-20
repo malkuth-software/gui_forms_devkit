@@ -92,11 +92,11 @@ if(TARGET GUIForms::GalleryModel)
     gui_forms_use_library_allocator(gui_forms_gallery_headless_capture_tests)
 endif()
 
-# Pocket Reference's page: table cells hold their text, inline code shares
-# the prose baseline, select and copy (pocket_reference/CMakeLists.txt
-# builds the suite).
-if(TARGET pocket-reference-page-tests)
-    add_test(NAME pocket_reference_page_tests COMMAND pocket-reference-page-tests)
+# Pocket Reference's book as help: every page a record the help pass takes
+# whole, every address an anchor of its record's page, every link reaching
+# its record (pocket_reference/CMakeLists.txt builds the suite).
+if(TARGET pocket-reference-help-tests)
+    add_test(NAME pocket_reference_help_tests COMMAND pocket-reference-help-tests)
 endif()
 # Its book: the engine and the four agent tools against the oracle's golden
 # replies over a fixture.
@@ -117,10 +117,6 @@ endif()
 # theme packages it ships for them.
 if(TARGET pocket-reference-plant-tests)
     add_test(NAME pocket_reference_plant_tests COMMAND pocket-reference-plant-tests)
-endif()
-# Its round Back and Forward buttons: one continuous ring in every state.
-if(TARGET pocket-reference-nav-button-tests)
-    add_test(NAME pocket_reference_nav_button_tests COMMAND pocket-reference-nav-button-tests)
 endif()
 
 # Each program bundle or folder carries the font licences and no face file

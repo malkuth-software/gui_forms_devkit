@@ -9,9 +9,11 @@ build it links. Each control's page shows that control as GUI.Forms draws
 it, rendered from its stock specimen when the pack is built.
 
 It is built with GUI.Forms, so it is also a small example of a GUI.Forms
-program: its window and panes are forms (`forms/`), its look is a theme
-package (`themes/pocket_reference`), and the page view is a control of its
-own (`src/reference_page.cpp`).
+program: its window is a form (`forms/`), its look a theme package
+(`themes/pocket_reference`), and the book is GUI.Forms' own help viewer,
+`HelpBookViewer`, over a helpbook section the program makes from the pack
+(`src/reference_help.cpp`): each page a help record whose stable ID is its
+address.
 
 ![Pocket Reference showing the Button page](docs/capture.png)
 
@@ -24,9 +26,10 @@ Building; Development; Release notes.
 Every page, every section under a heading and every symbol has one address:
 a dotted path for pages and sections
 (`gui.forms.guide.painting-and-damage.the-frame`), the C++ qualified name for
-a symbol (`gui_forms::LiveSurface::try_acquire_write`). An address typed in
-the search field, the address bar or given to a tool goes to its place; it
-is never searched.
+a symbol (`gui_forms::LiveSurface::try_acquire_write`). An address given to
+a tool or to `--page` goes to its place; typed in the search field it is
+found as a name. A page's help record takes its address as a stable ID
+(`gui_forms::LiveSurface` is `gui-forms.livesurface`).
 
 The search has no relevance number. It matches names (exactly, from the
 first letter, one letter away) and words (in a title, as a phrase, all in one
@@ -40,14 +43,14 @@ complete. `src/reference_index.hpp` describes the engine.
 
 ## For a person
 
-Browse the contents, or type in the search field: the names that match show
-as you type; Enter shows the full results, each with its place in the book,
-a snippet and why it is there. Links between pages work as in a browser
-(Back, Forward, Home); a link that leaves the book is shown in the status
-bar, not followed. Find in page, select and copy (a table copies as
-tab-separated rows) work on every page. The book's figures are SVG, which
-GUI.Forms does not draw yet: each shows as a frame holding its caption and
-file name.
+Browse the Contents, type a keyword in the Index, or type in the search
+field: the names that match show in the Search tab as you type; Enter shows
+the full results, each with its place in the book, a snippet and why it is
+there. Links between pages work as in a browser (Back, Forward, Home); a
+link that leaves the book is shown in the status bar, not followed. Find in
+page, select and copy (a table copies as tab-separated rows) work on every
+page. This is the help window every GUI.Forms program has; Pocket Reference
+adds its menus, the figures and the About page.
 
 ## For an agent
 
