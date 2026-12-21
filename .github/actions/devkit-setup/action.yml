@@ -26,7 +26,7 @@ inputs:
     description: whether this run may save the Ubuntu package cache (main only)
     default: 'false'
   devkit-path:
-    description: the devkit checkout, relative to the workspace (an app: .devkit)
+    description: 'the devkit checkout, relative to the workspace (an app: .devkit)'
     default: '.'
   project:
     description: the project file, relative to the workspace (default the devkit's own)
