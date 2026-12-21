@@ -296,8 +296,9 @@ def gh_json(path: str) -> Any:
         except OSError as error:
             raise ResolveError('GET ' + GITHUB_API + path + ' failed: ' + str(error)) from error
         return value
+    # gh writes UTF-8; text=True alone decodes with the locale's code page (cp1252 on Windows).
     completed: subprocess.CompletedProcess[str] = subprocess.run(['gh', 'api', path], capture_output=True,
-                                                                 text=True, check=False)
+                                                                 text=True, encoding='utf-8', check=False)
     if completed.returncode != 0:
         raise ResolveError('gh api ' + path + ' failed: ' + completed.stderr.strip())
     listed: Any = json.loads(completed.stdout)
