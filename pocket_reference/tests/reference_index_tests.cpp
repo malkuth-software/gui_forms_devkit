@@ -18,6 +18,7 @@
 // two tables), the argument reader's refusals, and that no reply's text holds
 // a control byte inside a field. No window, no host, no pack.
 #include "reference_document.hpp"
+#include "reference_help.hpp"
 #include "reference_index.hpp"
 #include "reference_tools.hpp"
 
@@ -27,6 +28,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -229,9 +231,14 @@ void index_lookups(const ReferenceIndex &index) {
 int main() {
     try {
         const std::string fixtures = POCKET_REFERENCE_FIXTURES;
-        const Book book = Book::from_text(read_file(fixtures + "/reference_fixture.txt"));
+        const std::string markup = read_file(fixtures + "/reference_fixture.txt");
+        const Book book = Book::from_text(markup);
         reads_the_markup(book);
-        const ReferenceIndex index = ReferenceIndex::build(book);
+        // The index as the window and the tools have it: read from the
+        // book's records once the book is a helpbook section.
+        const std::shared_ptr<const pocket_reference::ReferenceContent> content =
+            pocket_reference::make_reference_content(Book::from_text(markup));
+        const ReferenceIndex &index = *(*content).index;
         golden_replies(index, fixtures + "/reference_golden.txt");
         reads_arguments();
         index_lookups(index);

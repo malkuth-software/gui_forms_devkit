@@ -8,6 +8,7 @@
 // macOS and Linux.
 
 #include "gallery.hpp"
+#include "gui_forms/controls/color_value_editor.hpp"
 #include "program_options.hpp"
 #include "gui_forms/theme/familiar_themes/familiar_themes.hpp"
 #include "gui_forms/window.hpp"
@@ -15,8 +16,10 @@
 #include <cstddef>
 #include <cstdio>
 #include <memory>
+#include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 namespace gui_forms::gallery {
 
@@ -52,23 +55,69 @@ namespace gui_forms::gallery {
         // The every-window choice of the Theme settings page: the program
         // theme of the window's resources. A refused theme (an inline style
         // that does not compile against it) leaves the Gallery's own.
-        const stxlib::Optional<FamiliarTheme> named = familiar_theme_named(program.familiar_theme);
-        if (!named.present()) {
+        const BuiltInTheme* const entry = built_in_theme_named(program.familiar_theme);
+        if (entry == nullptr) {
             std::fprintf(stderr, "unknown familiar theme: %s\n", program.familiar_theme.c_str());
             return false;
         }
         const std::shared_ptr<ApplicationResources> resources = window.resources();
         try {
-            (*resources).set_theme(familiar_theme(*named.value()));
+            // The registry says which rows are current; no id is named
+            // here. A deprecated row is an explicit request for that
+            // build, as saved settings make it.
+            const bool seeded = !(*entry).deprecated && (*entry).familiar.present() &&
+                                *(*entry).familiar.value() == FamiliarTheme::gui_theme;
+            if (!seeded) {
+                // A program launched on the compatibility base already
+                // has its project sheet.
+                const bool on_prototype = program.theme_base == "gui-forms" ||
+                                          program.theme_base == "gui-prototype";
+                if ((*entry).id != "gui-forms" || !on_prototype || (*resources).program_theme().id() != "gallery") {
+                    (*resources).set_theme(built_in_theme_build(*entry).theme);
+                }
+            } else {
+                // Capture staging is reproducible across machines. System
+                // accent tracking remains available in the live selector.
+                Color accent = GuiThemeSeed{}.accent;
+                if (!program.theme_accent.empty()) {
+                    const stxlib::Optional<Color> color = ColorValueEditor::parse_value(program.theme_accent);
+                    if (color.absent()) {
+                        std::fprintf(stderr, "invalid Gallery accent: %s\n", program.theme_accent.c_str());
+                        return false;
+                    }
+                    accent = *color.value();
+                }
+                const GuiThemeMode mode = program.appearance == "color" ? GuiThemeMode::color : GuiThemeMode::depth;
+                const ThemeCompileResult made =
+                    compile_gallery_theme(*resources, {.accent = accent, .follows_host = false, .mode = mode});
+                const std::span<const ThemeCompileDiagnostic> diagnostics = made.diagnostics();
+                if (!diagnostics.empty() || !made.theme()) {
+                    for (const ThemeCompileDiagnostic& diagnostic : diagnostics) {
+                        std::fprintf(stderr, "%s %s %s(%u) %s %s %s\n", diagnostic.code.c_str(),
+                                     diagnostic.name.c_str(), diagnostic.file.c_str(), diagnostic.line,
+                                     diagnostic.rule.c_str(), diagnostic.property.c_str(), diagnostic.detail.c_str());
+                    }
+                    std::fprintf(stderr, "Gallery accent refused: %s\n", program.theme_accent.c_str());
+                    return false;
+                }
+                (*resources).set_theme(made.theme());
+            }
         } catch (const std::invalid_argument& refusal) {
             std::fprintf(stderr, "familiar theme %s refused: %s\n", program.familiar_theme.c_str(), refusal.what());
             return false;
         }
     }
-    if (!program.scheme.empty()) {
-        // parse_program_options admits only "light" and "dark".
+    if (!program.scheme.empty() || program.show_diagnostics) {
         PresentationOverrides overrides{};
-        overrides.colour_scheme.set(program.scheme == "dark" ? ColourScheme::dark : ColourScheme::light);
+        if (const PresentationOverrides* const current = window.presentation_overrides()) {
+            overrides = *current;
+        }
+        if (!program.scheme.empty()) {
+            overrides.colour_scheme.set(program.scheme == "dark" ? ColourScheme::dark : ColourScheme::light);
+        }
+        if (program.show_diagnostics) {
+            overrides.show_diagnostics.set(true);
+        }
         window.set_presentation_overrides(overrides);
     }
     return true;

@@ -83,6 +83,104 @@ void test_options() {
     require(windowed.has_value() && !(*windowed).headless, "without --headless the Gallery shows its window");
 }
 
+// Staging and an interactive switch read the same palette. Check the
+// actual window, including the distinction between the user's input
+// and the chart colour that supplies the surface hues.
+void test_theme_override() {
+    // Every theme the registry offers takes the staged accent.
+    for (const BuiltInTheme& row : built_in_themes()) {
+        const std::string_view id = row.id;
+        std::vector<std::string> arguments{"gallery", "--page", "snapshot-studio", "--accent", "#Dc376a",
+                                           "--familiar-theme", std::string(id), "--scheme", "dark"};
+        const std::optional<demo::ProgramOptions> options = parsed(arguments);
+        require(options.has_value(), "a mixed-case hex accent can precede its theme");
+        if (!options) {
+            continue;
+        }
+        std::unique_ptr<Window> window = gallery::make_gallery();
+        require(gallery::apply_gallery_staging(*options, *window), "the requested theme is available");
+        const Theme& theme = (*window).theme();
+        const bool current = id == "gui-theme";
+        const std::string_view program_id = current ? std::string_view{"gallery"} : id;
+        const ThemeAccentSeeding seeding = theme.definition().accent_seeding;
+        require(theme.id() == program_id && !seeding.follows_host,
+                "the Gallery keeps its program accent independently of the host");
+        if (current) {
+            require(seeding.derivation == ThemeAccentDerivation::gui_theme && seeding.mode == GuiThemeMode::color &&
+                        theme.application_role("gallery-ink-on-paper", MediaFacts{}).present(),
+                    "Color preserves the Gallery's project roles over the merged base");
+        }
+        require((*window).presentation_settings().colour_scheme == ColourScheme::dark,
+                "a manual appearance reaches the Gallery");
+        const stxlib::Optional<ThemeRoleColours> entered = theme.application_role("accent-input", MediaFacts{});
+        const stxlib::Optional<ThemeRoleColours> chart = theme.application_role("accent-family", MediaFacts{});
+        require(entered.present() && (*entered.value()).foreground == Color::rgba(220, 55, 106),
+                "the swatch reports the precise input");
+        require(chart.present() && (*chart.value()).foreground == Color::rgba(177, 69, 105),
+                "the surfaces use Rose");
+    }
+    for (const std::string_view name : {"depth", "color"}) {
+        std::vector<std::string> arguments{"gallery", "--appearance", std::string(name)};
+        const std::optional<demo::ProgramOptions> options = parsed(arguments);
+        require(options && (*options).familiar_theme == "gui-theme", "appearance names the merged theme");
+        if (!options) continue;
+        const std::unique_ptr<Window> window = gallery::make_gallery();
+        require(gallery::apply_gallery_staging(*options, *window), "each treatment can be staged");
+        const GuiThemeMode expected = name == "color" ? GuiThemeMode::color : GuiThemeMode::depth;
+        require((*window).theme().definition().accent_seeding.mode == expected, "the requested mode reaches the theme");
+    }
+    std::vector<std::string> conflicting{"gallery", "--appearance", "depth", "--accent", "#661199"};
+    require(!parsed(conflicting), "Depth admits no accent");
+    std::vector<std::string> outlines{"gallery", "--familiar-theme", "gui-prototype", "--show-diagnostics"};
+    const std::optional<demo::ProgramOptions> requested = parsed(outlines);
+    const std::unique_ptr<Window> prototype = gallery::make_gallery();
+    require(requested && gallery::apply_gallery_staging(*requested, *prototype) &&
+                (*prototype).theme().id() == "gui-forms" &&
+                (*prototype).theme().definition().dark_variant == ThemeDarkVariant::derived &&
+                (*prototype).presentation_settings().show_diagnostics.value_or(false),
+            "an explicit Prototype restores the compatibility build and accepts the layout mask");
+    std::vector<std::string> wrong_mode{"gallery", "--appearance", "texture"};
+    require(!parsed(wrong_mode), "unknown treatment is refused");
+    std::vector<std::string> wrong_theme{"gallery", "--appearance", "depth", "--familiar-theme", "gui-prototype"};
+    require(!parsed(wrong_theme), "a mode cannot silently select another theme");
+
+    for (const std::string_view bad : {"#123", "12abcd", "#abcdex", "#001122ff", " "}) {
+        std::vector<std::string> arguments{"gallery", "--familiar-theme", "gui-theme", "--accent",
+                                           std::string(bad)};
+        require(!parsed(arguments), "only #RRGGBB is a launch accent");
+    }
+    std::vector<std::string> unrelated{"gallery", "--familiar-theme", "classic", "--accent", "#ffffff"};
+    require(!parsed(unrelated), "an unrelated theme cannot silently ignore an accent override");
+    for (const std::string_view id : {"nacre", "euclid", "lodestone", "candy"}) {
+        std::vector<std::string> arguments{"gallery", "--familiar-theme", std::string(id)};
+        const std::optional<demo::ProgramOptions> options = parsed(arguments);
+        std::unique_ptr<Window> window = gallery::make_gallery();
+        require(options && !gallery::apply_gallery_staging(*options, *window),
+                "the command line and the menu both omit retired entries");
+    }
+}
+
+// A project explicitly based on Prototype keeps its feature sheet.
+// Construct the application before the window, as the host does.
+void test_compatibility_base() {
+    std::vector<std::string> arguments{"gallery", "--theme-base", "gui-prototype", "--show-diagnostics"};
+    const std::optional<demo::ProgramOptions> options = parsed(arguments);
+    require(options.has_value(), "the compatibility base and mask parse");
+    if (!options) return;
+    const std::optional<ThemeBase> base = gallery::gallery_theme_base((*options).theme_base);
+    require(base && *base == ThemeBase::gui_forms, "the compatibility base retains its earlier identity");
+    if (!base) return;
+    const std::unique_ptr<Application> app = gallery::create_gallery_application(*base);
+    const std::unique_ptr<Window> window = gallery::make_gallery();
+    require((*window).application() == app.get() && gallery::apply_gallery_staging(*options, *window),
+            "the window inherits the requested program theme");
+    const Theme& theme = (*window).theme();
+    require(theme.id() == "gallery" && theme.definition().dark_variant == ThemeDarkVariant::derived &&
+                theme.application_role("gallery-ink-on-paper", MediaFacts{}).present() &&
+                (*window).presentation_settings().show_diagnostics.value_or(false),
+            "the Prototype project sheet accepts the layout mask");
+}
+
 void test_capture() {
     const std::filesystem::path directory =
         test_support::make_unique_temporary_directory("gui_forms_gallery_headless");
@@ -183,9 +281,11 @@ void test_refusals() {
 
 int main() {
     test_options();
+    test_theme_override();
     test_capture();
     test_help_book_captures();
     test_refusals();
+    test_compatibility_base();
     if (failures != 0) {
         std::cerr << failures << " failure(s)\n";
         return EXIT_FAILURE;

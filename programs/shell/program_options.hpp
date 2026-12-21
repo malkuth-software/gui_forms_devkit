@@ -41,9 +41,8 @@
 //                       preferred first (e.g. window_material,transparent).
 //                       Other programs ignore it.
 //   --theme-base <id>   The Gallery compiles its project theme onto this
-//                       base: gui-forms (the default) or
-//                       windows-professional, as its Theme settings page
-//                       does. Other programs ignore it.
+//                       base: gui-theme (default), gui-forms or
+//                       windows-professional. Other programs ignore it.
 //   --scheme light|dark The Gallery window's colour-scheme override.
 //                       Other programs ignore it.
 //   --reveal <id>       The Gallery scrolls its page so the control with
@@ -63,16 +62,15 @@
 //                       boxes the same way; the touch start demonstrator
 //                       selects the tile with this id segment (weather,
 //                       map, ...). Other programs ignore it.
+//   --accent #RRGGBB    Program-only hint for GUI.Theme in Color.
+//   --appearance depth|color   Choose the interaction treatment.
+//   --show-diagnostics  Outline each control's layout bounds.
 //   --familiar-theme <id>
-//                       The Gallery runs in this stock familiar theme
-//                       (familiar_theme_named: classic, xp_style, ...)
-//                       in place of its own sheet, as the Theme settings
-//                       page's every-window choice does (capture staging:
-//                       a familiar theme across the control catalogue).
-//                       Other programs ignore it.
+//                       GUI.Theme is current. Gui.Prototype is a compatibility lookup.
+//                       Explicit compatibility IDs remain available.
 //
-// Every host's Gallery main applies --page, --reveal, --open-menu, --check,
-// --familiar-theme and --scheme through gallery_staging.hpp.
+// Every Gallery host applies the page, controls, theme and presentation
+// choices through gallery_staging.hpp.
 //
 // The user-theme options every GUI.Forms program takes (--theme
 // <name|built-in|path.css> and --export-themes [folder];
@@ -88,6 +86,7 @@
 #include "gui_forms/types.hpp"
 #include "gui_forms/window.hpp"
 
+#include <algorithm>
 #include <cerrno>
 #include <chrono>
 #include <cmath>
@@ -108,6 +107,7 @@ struct ProgramOptions final {
     bool smoke_test{};
     // --headless: the Gallery's offscreen capture, with no host window.
     bool headless{};
+    bool show_diagnostics{};
     std::string capture_path;
     std::optional<Size> capture_size;
     double scale_hint{};
@@ -124,6 +124,9 @@ struct ProgramOptions final {
     std::string check;
     // --familiar-theme <id> (capture staging); empty when not given.
     std::string familiar_theme;
+    // An application-only override, never a change to the host setting.
+    std::string theme_accent;
+    std::string appearance;
 };
 
 inline void print_program_usage(const char* program) {
@@ -131,7 +134,7 @@ inline void print_program_usage(const char* program) {
                  "usage: %s [--mcp-shared|--mcp-fcfs|--mcp] [--mcp-script <file.jsonl>] [--smoke-test] [--capture <path.png>] [--headless] "
                  "[--size <W>x<H>] [--scale <factor>] [--page <id>] [--backdrop <list>] [--theme-base <id>]\n"
                  "       [--scheme light|dark] [--reveal <id>] [--open-menu <id>[/<item>]] [--check <id>]\n"
-                 "       [--familiar-theme <id>]\n"
+                 "       [--familiar-theme <id> [--accent #RRGGBB] [--appearance depth|color]] [--show-diagnostics]\n"
                  "       [--theme <name|built-in|path.css>]\n",
                  program != nullptr && *program != '\0' ? program : "gui-forms-demo");
 }
@@ -203,6 +206,10 @@ inline std::optional<ProgramOptions> parse_program_options(int argc, char** argv
             options.smoke_test = true;
             continue;
         }
+        if (argument == "--show-diagnostics") {
+            options.show_diagnostics = true;
+            continue;
+        }
         if (argument == "--headless") {
             options.headless = true;
             continue;
@@ -212,7 +219,8 @@ inline std::optional<ProgramOptions> parse_program_options(int argc, char** argv
                                  argument == "--backdrop" || argument == "--theme-base" ||
                                  argument == "--scheme" || argument == "--reveal" ||
                                  argument == "--open-menu" || argument == "--check" ||
-                                 argument == "--familiar-theme";
+                                 argument == "--familiar-theme" || argument == "--accent" ||
+                                 argument == "--appearance";
         if (!wants_value) {
             print_program_usage(program);
             return std::nullopt;
@@ -253,6 +261,20 @@ inline std::optional<ProgramOptions> parse_program_options(int argc, char** argv
                 return std::nullopt;
             }
             options.scheme = std::string(value);
+        } else if (argument == "--appearance") {
+            if (value != "depth" && value != "color") {
+                print_program_usage(program);
+                return std::nullopt;
+            }
+            options.appearance = std::string(value);
+        } else if (argument == "--accent") {
+            constexpr std::string_view digits = "0123456789abcdefABCDEF";
+            if (value.size() != 7U || value.front() != '#' ||
+                value.find_first_not_of(digits, 1U) != std::string_view::npos) {
+                print_program_usage(program);
+                return std::nullopt;
+            }
+            options.theme_accent = std::string(value);
         } else if (argument == "--familiar-theme") {
             if (value.empty()) {
                 print_program_usage(program);
@@ -286,6 +308,43 @@ inline std::optional<ProgramOptions> parse_program_options(int argc, char** argv
             }
             options.scale_hint = scale;
         }
+    }
+#if defined(GUI_FORMS_GALLERY_REVIEW_THEMES)
+    // Only the review bundle has these defaults. An explicit base,
+    // user theme or page keeps the ordinary Gallery launch contract.
+    const bool user_theme = std::find(given.begin(), given.end(), "--theme") != given.end();
+    if (options.page.empty() && options.theme_base.empty() && !user_theme &&
+        options.reveal.empty() && options.open_menu.empty() && options.check.empty()) {
+        options.page = "snapshot-studio";
+        if (options.familiar_theme.empty()) {
+            options.familiar_theme = "gui-theme";
+        }
+        if (options.scheme.empty()) {
+            options.scheme = "light";
+        }
+    }
+#endif
+    if (!options.appearance.empty()) {
+        if (options.familiar_theme.empty()) {
+            options.familiar_theme = "gui-theme";
+        }
+        if (options.familiar_theme != "gui-theme") {
+            print_program_usage(program);
+            return std::nullopt;
+        }
+    }
+    // Resolve the implicit theme first. Depth cannot use a color hint
+    // even when the caller omits --familiar-theme.
+    if (options.familiar_theme == "gui-theme" && !options.theme_accent.empty()) {
+        if (options.appearance == "depth") {
+            print_program_usage(program);
+            return std::nullopt;
+        }
+        options.appearance = "color";
+    }
+    if (!options.theme_accent.empty() && options.familiar_theme != "gui-theme") {
+        print_program_usage(program);
+        return std::nullopt;
     }
     return options;
 }

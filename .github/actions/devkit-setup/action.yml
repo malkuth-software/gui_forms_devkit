@@ -10,6 +10,12 @@
 # (CCACHE_BASEDIR is the workspace, so a cache restores on any runner), and
 # the output `identity` (compiler_identity.py), and on macOS the pinned,
 # patched ld64.lld in <workspace>/.toolchain/lld/ (harness/harness/pinned_lld.py).
+#
+# An app built on the devkit calls it too, from the devkit checked out inside
+# its workspace (templates/consumer/.github/workflows/ci.yml): devkit-path
+# names that checkout, project the app's project file and linux-profile its
+# package table, so the app's CI takes the same toolchain steps as the devkit's
+# and never a copy of them. <PREFIX>_LLVM_RUNTIME is the project's env_prefix.
 name: devkit setup
 description: Toolchain, compile environment and project settings for a devkit build
 inputs:
@@ -19,6 +25,15 @@ inputs:
   save-packages:
     description: whether this run may save the Ubuntu package cache (main only)
     default: 'false'
+  devkit-path:
+    description: 'the devkit checkout, relative to the workspace (an app: .devkit)'
+    default: '.'
+  project:
+    description: the project file, relative to the workspace (default the devkit's own)
+    default: ''
+  linux-profile:
+    description: the project file's [linux_packages.<profile>] to install on Linux
+    default: devkit
 outputs:
   identity:
     description: the compiler and runner image identity, for cache keys
@@ -30,25 +45,46 @@ runs:
       with:
         python-version: '3.12'
     - name: Name the project
+      id: project
       shell: bash
+      env:
+        DEVKIT_PATH: ${{ inputs.devkit-path }}
+        PROJECT: ${{ inputs.project }}
       run: |
+        project="${PROJECT:-$DEVKIT_PATH/harness/projects/gui_forms_devkit.toml}"
         # Windows: the D:/a/... spelling (Git Bash's pwd -W), as GUI.Forms' CI writes it.
         workspace="$(cd "$GITHUB_WORKSPACE" && { pwd -W 2>/dev/null || pwd; })"
         {
-          echo "HARNESS_PROJECT=$workspace/harness/projects/gui_forms_devkit.toml"
+          echo "HARNESS_PROJECT=$workspace/$project"
           echo "HARNESS_WORKSPACE=$workspace"
-          echo "HARNESS_ENV_PREFIX=GUI_FORMS_DEVKIT"
         } >> "$GITHUB_ENV"
+        runtime_variable="$(HARNESS_PROJECT="$workspace/$project" python "$DEVKIT_PATH/harness/harness/project.py" variable LLVM_RUNTIME)"
+        {
+          echo "HARNESS_ENV_PREFIX=${runtime_variable%_LLVM_RUNTIME}"
+          echo "DEVKIT_SETUP_RUNTIME_VARIABLE=$runtime_variable"
+        } >> "$GITHUB_ENV"
+        echo "project=$project" >> "$GITHUB_OUTPUT"
     # The Windows tools the harness pins (harness/harness/windows_toolchain.json:
     # LLVM 23.1.7's, CMake's, Ninja's and ccache's own release archives, checked
     # by sha256), the same ones GUI.Forms' CI builds its SDK and caches with
     # (template_harness 4c5dfd15c), put on PATH for the runner's Git Bash. No
     # MSYS2 (owner, 2026-12-06).
+    # (Inline, not a nested local action: a local `uses:` resolves against the
+    # workspace, which for an app is not the devkit.)
+    - name: Key the pinned Windows tools
+      id: windows-tools-key
+      if: runner.os == 'Windows'
+      shell: bash
+      run: python "${{ inputs.devkit-path }}/harness/harness/windows_toolchain.py" key
+    - uses: actions/cache@v4
+      if: runner.os == 'Windows'
+      with:
+        path: ${{ steps.windows-tools-key.outputs.path }}
+        key: ${{ steps.windows-tools-key.outputs.key }}
     - name: Restore the pinned Windows tools
       if: runner.os == 'Windows'
-      uses: ./.github/actions/windows-tools
-      with:
-        path: harness
+      shell: bash
+      run: python "${{ inputs.devkit-path }}/harness/harness/windows_toolchain.py" restore
     # CMake would otherwise find the runner's C:\mingw64 gcc.
     - name: Name the Windows compiler
       if: runner.os == 'Windows'
@@ -63,7 +99,7 @@ runs:
       id: pinned-toolchain-key
       if: runner.os == 'macOS'
       shell: bash
-      run: python3 "harness/harness/pinned_toolchain.py" cache-key --host macos-arm64 --cache "$RUNNER_TEMP/pinned-toolchain" >> "$GITHUB_OUTPUT"
+      run: python3 "${{ inputs.devkit-path }}/harness/harness/pinned_toolchain.py" cache-key --host macos-arm64 --cache "$RUNNER_TEMP/pinned-toolchain" >> "$GITHUB_OUTPUT"
     - uses: actions/cache/restore@v4
       id: pinned-toolchain
       if: steps.pinned-toolchain-key.outputs.key != ''
@@ -79,12 +115,12 @@ runs:
       # No lld@23: macOS links run the pinned, patched ld64.lld (below).
       run: |
         brew install cmake ninja ccache zstd
-        prefix=$(python3 "harness/harness/pinned_toolchain.py" path --host macos-arm64 --cache "$RUNNER_TEMP/pinned-toolchain")
+        prefix=$(python3 "${{ inputs.devkit-path }}/harness/harness/pinned_toolchain.py" path --host macos-arm64 --cache "$RUNNER_TEMP/pinned-toolchain")
         echo "$prefix/bin" >> "$GITHUB_PATH"
         # Upstream clang finds no SDK by itself (Homebrew's had a config file for it);
         # CMake builds that name one (llvm.cmake: the newest 15.x) override this.
         echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
-        echo "GUI_FORMS_DEVKIT_LLVM_RUNTIME=$GITHUB_WORKSPACE/.build/toolchain/llvm-23.1.7-macos14" >> "$GITHUB_ENV"
+        echo "$DEVKIT_SETUP_RUNTIME_VARIABLE=$GITHUB_WORKSPACE/.build/toolchain/llvm-23.1.7-macos14" >> "$GITHUB_ENV"
     - uses: actions/cache/save@v4
       if: steps.pinned-toolchain-key.outputs.key != '' && steps.pinned-toolchain.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
       with:
@@ -100,7 +136,7 @@ runs:
       id: pinned-lld
       if: runner.os == 'macOS'
       shell: bash
-      run: python harness/harness/pinned_lld.py ci-outputs >> "$GITHUB_OUTPUT"
+      run: python "${{ inputs.devkit-path }}/harness/harness/pinned_lld.py" ci-outputs >> "$GITHUB_OUTPUT"
     - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       if: runner.os == 'macOS'
       with:
@@ -111,7 +147,7 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-      run: python harness/harness/pinned_lld.py path
+      run: python "${{ inputs.devkit-path }}/harness/harness/pinned_lld.py" path
     - name: Name the Linux package cache
       id: linux-image
       if: runner.os == 'Linux'
@@ -122,7 +158,7 @@ runs:
       if: runner.os == 'Linux'
       with:
         path: ${{ runner.temp }}/apt-archives
-        key: devkit-debs-v1-${{ runner.arch }}-${{ hashFiles('harness/harness/install_linux_ci_packages.sh', 'harness/projects/gui_forms_devkit.toml') }}-${{ steps.linux-image.outputs.image }}
+        key: devkit-debs-v1-${{ runner.arch }}-${{ hashFiles(format('{0}/harness/harness/install_linux_ci_packages.sh', inputs.devkit-path), steps.project.outputs.project) }}-${{ steps.linux-image.outputs.image }}
     # The pinned LLVM (harness/linux_llvm.py), trimmed to what builds read, from
     # actions/cache keyed on the archive's sha256 and the trim recipe: a job
     # downloads the 1.2 GB archive only on a miss, and install reuses a hit
@@ -133,7 +169,7 @@ runs:
       shell: bash
       run: |
         echo "HARNESS_TOOLCHAIN_CACHE=$RUNNER_TEMP/linux-llvm" >> "$GITHUB_ENV"
-        python3 harness/harness/linux_llvm.py cache-key --cache "$RUNNER_TEMP/linux-llvm" >> "$GITHUB_OUTPUT"
+        python3 "${{ inputs.devkit-path }}/harness/harness/linux_llvm.py" cache-key --cache "$RUNNER_TEMP/linux-llvm" >> "$GITHUB_OUTPUT"
     - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       id: linux-llvm
       if: runner.os == 'Linux'
@@ -144,10 +180,10 @@ runs:
       if: runner.os == 'Linux'
       shell: bash
       run: |
-        sh harness/harness/install_linux_ci_packages.sh devkit "$RUNNER_TEMP/apt-archives"
+        sh "${{ inputs.devkit-path }}/harness/harness/install_linux_ci_packages.sh" "${{ inputs.linux-profile }}" "$RUNNER_TEMP/apt-archives"
         echo /usr/lib/llvm-23/bin >> "$GITHUB_PATH"
-        directory="$(python harness/harness/linux_runtime_manifest.py --directory-name)"
-        echo "GUI_FORMS_DEVKIT_LLVM_RUNTIME=$GITHUB_WORKSPACE/.build/toolchain/$directory" >> "$GITHUB_ENV"
+        directory="$(python "${{ inputs.devkit-path }}/harness/harness/linux_runtime_manifest.py" --directory-name)"
+        echo "$DEVKIT_SETUP_RUNTIME_VARIABLE=$GITHUB_WORKSPACE/.build/toolchain/$directory" >> "$GITHUB_ENV"
     - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       if: (runner.os == 'Linux') && steps.linux-llvm-key.outputs.key != '' && steps.linux-llvm.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
       with:
@@ -158,11 +194,11 @@ runs:
       with:
         path: ${{ runner.temp }}/apt-archives
         key: ${{ steps.linux-packages.outputs.cache-primary-key }}
-    # On Windows the pinned LLVM is first on PATH (windows-tools above).
+    # On Windows the pinned LLVM is first on PATH (the pinned Windows tools above).
     - name: Identify the compiler
       id: compiler
       shell: bash
-      run: python harness/harness/compiler_identity.py
+      run: python "${{ inputs.devkit-path }}/harness/harness/compiler_identity.py"
     - name: Configure the compiler cache
       shell: bash
       run: |

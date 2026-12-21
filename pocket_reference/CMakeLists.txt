@@ -145,7 +145,7 @@ if(pocket_reference_has_devkit_views)
   target_compile_definitions(pocket_reference_interfaces PRIVATE POCKET_REFERENCE_DEVKIT_VIEWS)
 endif()
 
-set(pocket_reference_sources src/main.cpp src/reference_document.cpp src/reference_page.cpp
+set(pocket_reference_sources src/main.cpp src/reference_document.cpp src/reference_help.cpp
                              src/reference_browser.cpp src/reference_index.cpp src/reference_tools.cpp)
 if(APPLE)
   add_executable(pocket-reference MACOSX_BUNDLE ${pocket_reference_sources})
@@ -168,46 +168,40 @@ endif()
 set_target_properties(pocket-reference PROPERTIES OUTPUT_NAME PocketReference)
 target_link_libraries(pocket-reference PRIVATE pocket_reference_interfaces GUIForms::Application stxlib::algorithms
                                                pocket_reference_coder)
-# ReferencePage's layout and selection suite: table cells hold their text,
-# inline code shares the prose baseline, select and copy. A headless window
-# and a fixture's metrics; no pack, no host. The devkit registers it with
-# CTest (tests/programs_tests.cmake); a standalone build registers it here.
-add_executable(pocket-reference-page-tests tests/reference_page_tests.cpp src/reference_document.cpp
-                                           src/reference_page.cpp)
-target_include_directories(pocket-reference-page-tests PRIVATE src)
-target_link_libraries(pocket-reference-page-tests PRIVATE GUIForms::Application stxlib::algorithms
+# The book as help: every page of the fixture book is a record whose body
+# the help pass takes whole, every address's place is an anchor of its
+# record's page, every link of the book reaches its record, and the
+# section's index is the book's. No window, no pack, no host. The devkit
+# registers it with CTest (tests/programs_tests.cmake); a standalone build
+# registers it here.
+add_executable(pocket-reference-help-tests tests/reference_help_tests.cpp src/reference_document.cpp
+                                           src/reference_index.cpp src/reference_help.cpp)
+target_include_directories(pocket-reference-help-tests PRIVATE src)
+target_compile_definitions(pocket-reference-help-tests PRIVATE
+                           POCKET_REFERENCE_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+target_link_libraries(pocket-reference-help-tests PRIVATE GUIForms::Application stxlib::algorithms
                                                           pocket_reference_coder)
 # The book's engine and its four agent tools, held to the golden replies
 # tools/reference_oracle.py writes over tests/fixtures/reference_fixture.txt
 # (regenerate them with `reference_oracle.py golden` when the oracle or the
 # fixture changes; tools/test_reference_oracle.py checks they are current).
 add_executable(pocket-reference-index-tests tests/reference_index_tests.cpp src/reference_document.cpp
-                                            src/reference_index.cpp src/reference_tools.cpp)
+                                            src/reference_index.cpp src/reference_help.cpp src/reference_tools.cpp)
 target_include_directories(pocket-reference-index-tests PRIVATE src)
 target_compile_definitions(pocket-reference-index-tests PRIVATE
                            POCKET_REFERENCE_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
 target_link_libraries(pocket-reference-index-tests PRIVATE GUIForms::Application stxlib::algorithms
                                                            pocket_reference_coder)
-# The round Back and Forward buttons drawn off screen in every state at 1x
-# and 2x through the program's theme: one continuous, concentric ring
-# inside the button.
-# It reads the theme header gui_forms_add_theme generates for the program
-# below (gui_forms_themes/pocket_reference_theme.hpp): one rule makes it,
-# so the suite waits for the program's target instead of adding another.
 # The devkit's layout audit (harness/layout_audit) over every page of the
-# fixture book: scrolling, hovering and resizing run no layout whose inputs
-# are unchanged.
+# fixture book, shown in the HelpBookViewer as the window shows it:
+# scrolling, hovering and resizing run no layout whose inputs are unchanged.
 add_executable(pocket-reference-layout-audit-tests tests/layout_audit_tests.cpp src/reference_document.cpp
-                                                   src/reference_page.cpp)
+                                                   src/reference_index.cpp src/reference_help.cpp)
 target_include_directories(pocket-reference-layout-audit-tests PRIVATE src)
 target_compile_definitions(pocket-reference-layout-audit-tests PRIVATE
                            POCKET_REFERENCE_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
 target_link_libraries(pocket-reference-layout-audit-tests PRIVATE GUIForms::Application stxlib::algorithms
                                                                   pocket_reference_coder)
-add_executable(pocket-reference-nav-button-tests tests/nav_button_tests.cpp)
-target_link_libraries(pocket-reference-nav-button-tests PRIVATE GUIForms::Application)
-target_include_directories(pocket-reference-nav-button-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/gui_forms_themes")
-add_dependencies(pocket-reference-nav-button-tests pocket-reference)
 # The interfaces: --list-interfaces names every one; each but the reference
 # is made, laid out and drawn off screen at its default size; the exhibits'
 # models (plant, signals, claim rules, dataflow, chat) behave.
@@ -227,9 +221,8 @@ gui_forms_use_library_allocator(pocket-reference-plant-tests)
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   enable_testing()
   add_test(NAME pocket_reference_plant_tests COMMAND pocket-reference-plant-tests)
-  add_test(NAME pocket_reference_page_tests COMMAND pocket-reference-page-tests)
+  add_test(NAME pocket_reference_help_tests COMMAND pocket-reference-help-tests)
   add_test(NAME pocket_reference_index_tests COMMAND pocket-reference-index-tests)
-  add_test(NAME pocket_reference_nav_button_tests COMMAND pocket-reference-nav-button-tests)
   add_test(NAME pocket_reference_layout_audit_tests COMMAND pocket-reference-layout-audit-tests)
   add_test(NAME pocket_reference_interface_tests COMMAND pocket-reference-interface-tests)
 endif()
@@ -238,20 +231,15 @@ endif()
 # GUI.Forms' own programs; a sanitizer build keeps the toolchain's operator new.
 gui_forms_use_library_allocator(pocket-reference)
 
-# The forms: the window, and the two panes the browser puts in its split.
-# The page pane names the application's own control, ReferencePage.
+# The form: the window, whose frame the browser fills with the book.
 gui_forms_add_form(pocket-reference forms/reference_window.form CLASS ReferenceWindow NAMESPACE pocket_reference
                    DERIVED)
-gui_forms_add_form(pocket-reference forms/contents_pane.form CLASS ContentsPane NAMESPACE pocket_reference
-                   DERIVED)
-gui_forms_add_form(pocket-reference forms/page_pane.form CLASS PagePane NAMESPACE pocket_reference DERIVED
-                   TYPES "reference_page,pocket_reference::ReferencePage,scrollable_control,reference_page.hpp")
 target_include_directories(pocket-reference PRIVATE src)
 # The version the business card names.
 target_compile_definitions(pocket-reference PRIVATE POCKET_REFERENCE_VERSION="${PROJECT_VERSION}")
 gui_forms_add_theme(pocket-reference themes/pocket_reference FUNCTION pocket_reference_theme
                     NAMESPACE pocket_reference
-                    FORMS forms/reference_window.form forms/contents_pane.form forms/page_pane.form)
+                    FORMS forms/reference_window.form)
 
 # The pack: the page text from the docs, the figures it names, then the
 # coded pack, copied into the bundle's Resources (beside the program

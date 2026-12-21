@@ -1,14 +1,15 @@
 # The lockstep and releases
 
-The devkit does not pin an exact GUI.Forms commit. It pins a major with a
-floor, and its CI proves, for every GUI.Forms advance, that the devkit
-still builds, runs and hits its caches. This page explains that flow and
-what it means for an app.
+The devkit pins GUI.Forms by a major with a floor, not by an exact commit,
+and its CI proves, for every GUI.Forms advance, that the devkit builds,
+runs and hits its caches against that build before publishing for it. This
+page gives the resolution rules, the workflows that do the proving and
+publishing, and what they mean for an app.
 
-The major pin rests on GUI.Forms' promise of no breaking change within a
-major, and that promise begins at the 1.0.9 LTS. The 1.0.x releases before
-it may break apps; until then, build a release at an exact revision
-(`--revision <sha>`) and move it deliberately.
+GUI.Forms does its best not to make breaking changes, it is moving toward a
+stable ABI, and there have been few changes since 1.0. A pin by major takes
+each green build in range; an app that ships builds its release at an exact
+revision (`--revision <sha>`) and moves it by choice.
 
 ## The pin
 
@@ -73,9 +74,10 @@ the commit. `.github/workflows/lockstep.yml` then:
 6. **prune**: keeps the five newest `gf-` pre-releases and any pinned
    (`prune_cache_releases.py --tag-prefix gf- --apply`), in the same
    workflow;
-7. **report**: on failure, nothing is published and one issue,
-   "Lockstep red at GUI.Forms <sha>", names the GUI.Forms commit. A GUI.Forms
-   checkpoint does not merge while the devkit is red at the previous one.
+7. **report**: on failure, nothing is published and one open issue,
+   "Lockstep red at GUI.Forms <sha>", names the GUI.Forms commit (a second
+   failure at the same commit finds the open issue instead of opening
+   another).
 
 Runs never overlap (`concurrency: devkit-lockstep`). To run it by hand, use
 **Run workflow** with a GUI.Forms commit, or leave it empty for the newest
@@ -144,9 +146,9 @@ a draft release instead. Releases carry no harness, toolchain or cache.
 
 ## What this means for your app
 
-- A new app's first build takes the newest green GUI.Forms build in its
-  pin's range. It stays on that build until you run
-  `python3 build.py --resolve`.
+- An app's first build takes the newest green GUI.Forms build in its
+  pin's range. It stays on that build; `python3 build.py --resolve`
+  moves it.
 - The GUI.Forms builds the devkit was proven against are the ones with a
   `gf-<sha>` pre-release in the devkit's releases.
 - The devkit commit your app uses is the one in `harness.lock`; moving it is

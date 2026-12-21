@@ -681,5 +681,36 @@ class HeadWorkflowTests(unittest.TestCase):
         self.assertIn("retention-days: ${{ inputs.artifact-days > 0 && inputs.artifact-days || '' }}", text)
 
 
+class GhUsableTest(unittest.TestCase):
+    """Which way GitHub calls go: gh only when it can authenticate (stop 0 of the outsider study: a signed-out gh
+    failed the first build.py), the public API otherwise."""
+
+    def test_missing_gh_is_never_used(self) -> None:
+        asked: list[bool] = []
+        self.assertFalse(resolver.gh_usable_for(False, True, lambda: asked.append(True) or True))
+        self.assertEqual(asked, [])
+
+    def test_token_uses_gh_without_asking(self) -> None:
+        asked: list[bool] = []
+        self.assertTrue(resolver.gh_usable_for(True, True, lambda: asked.append(True) or False))
+        self.assertEqual(asked, [])
+
+    def test_signed_out_gh_without_token_is_not_used(self) -> None:
+        self.assertFalse(resolver.gh_usable_for(True, False, lambda: False))
+
+    def test_signed_in_gh_is_used(self) -> None:
+        self.assertTrue(resolver.gh_usable_for(True, False, lambda: True))
+
+    def test_signed_out_gh_reads_the_public_api(self) -> None:
+        with unittest.mock.patch.object(resolver, 'gh_usable', return_value=False), \
+                unittest.mock.patch.object(resolver.subprocess, 'run') as run, \
+                unittest.mock.patch.object(resolver.urllib.request, 'urlopen') as urlopen:
+            urlopen.return_value.__enter__.return_value.read.return_value = b'[]'
+            self.assertEqual(resolver.gh_json('repos/a/b/releases'), [])
+        run.assert_not_called()
+        self.assertEqual(urlopen.call_count, 1)
+
+
+
 if __name__ == '__main__':
     unittest.main()

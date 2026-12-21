@@ -5,6 +5,7 @@ import contextlib
 import io
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -58,10 +59,10 @@ class NewLocalAppTests(unittest.TestCase):
         expected: str
         for expected in ('build.py', 'test_build.py', 'devkit.toml', 'harness.toml', 'harness.lock', 'CMakeLists.txt',
                          'README.md', 'AGENTS.md', 'CLAUDE.md', '.gitignore', 'src/main.cpp', 'tests/greeter_tests.cpp',
-                         'tests/interaction_tests.cpp'):
+                         'tests/interaction_tests.cpp', '.github/workflows/ci.yml'):
             self.assertTrue((app / expected).is_file(), expected)
         # No in-house configuration, and no LICENSE unless asked.
-        for absent in ('.claude', '.sushi', '.github', 'LICENSE'):
+        for absent in ('.claude', '.sushi', 'LICENSE'):
             self.assertFalse((app / absent).exists(), absent)
         commit: str = git(new_local_app.DEVKIT_ROOT, 'rev-parse', 'HEAD')
         lock: dict[str, Any] = tomllib.loads((app / 'harness.lock').read_text(encoding='utf-8'))
@@ -88,6 +89,48 @@ class NewLocalAppTests(unittest.TestCase):
             if path.is_file() and '.devkit' not in path.relative_to(app).parts and '.git' not in path.parts:
                 self.assertFalse(new_app.leftover_placeholders(path.read_text(encoding='utf-8')), str(path))
         self.assertIn('nothing pushed', output)
+
+    def test_every_stable_id_of_an_underscored_name_is_a_valid_id(self) -> None:
+        # GUI.Forms ids are dot-separated lowercase dash segments, checked at compile time: an id made from the
+        # snake_case name (paint_box.root) does not compile, so every id in the app must use the dashed name.
+        app: Path = self.root / 'paint_box'
+        self.assertEqual(self.run_new_app('paint_box', str(app), '--no-devkit-clone')[0], 0)
+        segment: str = r'[a-z0-9]+(?:-[a-z0-9]+)*'
+        valid: re.Pattern[str] = re.compile(segment + r'(?:\.' + segment + r')*')
+        found: list[str] = []
+        path: Path
+        for path in sorted(app.rglob('*.cpp')) + sorted(app.rglob('*.hpp')):
+            identifier: str
+            for identifier in re.findall(r'StableId\("([^"]*)"\)', path.read_text(encoding='utf-8')):
+                found.append(identifier)
+                self.assertTrue(valid.fullmatch(identifier), identifier + ' in ' + str(path))
+        self.assertIn('paint-box.root', found)
+
+    def test_the_ci_workflow_is_the_app_s_own(self) -> None:
+        # The outsider's CI: on the app's repository and runners only, Git Bash on Windows (no MSYS2), and Linux
+        # x86-64 on LINUX_X64_RUNNER with GitHub's ubuntu-24.04 when the variable is unset or the pull request
+        # comes from a fork.
+        app: Path = self.root / 'paint_box'
+        self.assertEqual(self.run_new_app('paint_box', str(app), '--no-devkit-clone')[0], 0)
+        workflow: str = (app / '.github' / 'workflows' / 'ci.yml').read_text(encoding='utf-8')
+        self.assertNotIn('msys2', workflow)
+        self.assertNotIn('template_harness/projects', workflow)
+        self.assertNotIn('malkuth-software', workflow)
+        self.assertIn("vars.LINUX_X64_RUNNER || 'ubuntu-24.04'", workflow)
+        self.assertIn('github.event.pull_request.head.repo.full_name == github.repository', workflow)
+        self.assertIn('shell: bash', workflow)
+        # The toolchain comes from the devkit's own devkit-setup action, never a copy of its steps.
+        self.assertIn('uses: ./.devkit/.github/actions/devkit-setup', workflow)
+        self.assertNotIn('install_linux_ci_packages', workflow)
+        self.assertNotIn('pinned_toolchain', workflow)
+        # Every input the workflow passes is one the devkit's action declares.
+        setup: Path = new_local_app.DEVKIT_ROOT / '.github' / 'actions' / 'devkit-setup' / 'action.yml'
+        action: str = setup.read_text(encoding='utf-8')
+        inputs: str = action.split('\ninputs:\n', 1)[1].split('\noutputs:\n', 1)[0]
+        given: str = workflow.split('devkit-setup\n        with:\n', 1)[1].split('\n      - ', 1)[0]
+        line: str
+        for line in given.splitlines():
+            self.assertIn('\n  ' + line.strip().split(':', 1)[0] + ':\n', '\n' + inputs, line)
 
     def test_strict_and_a_license_are_opt_in(self) -> None:
         app: Path = self.root / 'strict_box'
