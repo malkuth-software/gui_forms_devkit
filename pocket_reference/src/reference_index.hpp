@@ -19,7 +19,11 @@
 // - a page's blocks belong to the section last opened in it: the page's own,
 //   then each h2, h3 or signature whose anchor has a row. A page's h1 and its
 //   cards (navigation) are not indexed; a heading without a row is a
-//   paragraph.
+//   paragraph;
+// - a figure is one block, named by the figure the book names (never by the
+//   image the help body draws it with) and read as its caption. The caption
+//   line under it on the page is not indexed: it says the same again, or that
+//   the pack lacks the figure.
 //
 // A word and its plural with "s" are read as one word, the English rule the
 // oracle keeps (the index's plural suffixes are {"s"}).
@@ -102,16 +106,26 @@ class ReferenceRecordIds final {
     std::vector<Pair> by_record_;
 };
 
+// A figure as the help bodies name it: the figure's id (a control's, or a
+// book figure's file), its image name ("<id as a stable ID>.png") and
+// whether the pack holds its pixels.
+struct ReferenceFigureName final {
+    std::string figure;
+    std::string image;
+    bool held{};
+};
+
 // What the index of `book` is built from, once the book is a helpbook
 // section (make_reference_content): its address table as sections, each
 // placed on its page's record, its phrasing table, its generation
 // "<version>+<commit>" and the plural "s"; and every page's blocks, read
 // from its record in `section` as views of the record's text
 // (gui_forms::add_help_index_blocks), each given to the section last opened
-// in its page. Copies the address and phrasing tables; keeps no reference to
+// in its page, and each figure's named by its id in `figures`. Copies the address and phrasing tables; keeps no reference to
 // the book. The index made from it reads `section`'s records in place, so
 // it is `section`'s own (HelpBookSection::index).
 [[nodiscard]] gui_forms::HelpIndexSource reference_index_source(const Book &book, const ReferenceRecordIds &records,
+                                                                const std::vector<ReferenceFigureName> &figures,
                                                                 const gui_forms::HelpBookSection &section);
 
 } // namespace pocket_reference

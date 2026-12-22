@@ -128,6 +128,8 @@ class Book final {
     [[nodiscard]] static Book open(const std::filesystem::path &pack);
     // Reads markup that is not packed (a test, or a pack's own text).
     [[nodiscard]] static Book from_text(std::string text);
+    // The same with the figures a pack would hold beside it.
+    [[nodiscard]] static Book from_text(std::string text, std::vector<FigureImage> figures);
 
     [[nodiscard]] const std::string &version() const noexcept { return version_; }
     [[nodiscard]] const std::string &commit() const noexcept { return commit_; }

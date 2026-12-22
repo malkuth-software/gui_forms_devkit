@@ -12,7 +12,9 @@
 // budget and where its next piece starts, a symbol's overloads, and refused
 // arguments. Every call here goes through the tools' own dispatch
 // (call_reference_tool, after read_tool_arguments), and its reply must equal
-// the oracle's as text and as JSON, byte for byte.
+// the oracle's as text and as JSON, byte for byte, from a pack that lacks
+// the figures the book names and from one that holds them: a reply is the
+// book's text, whatever pixels came with it.
 //
 // Beside the goldens: the reader of the markup (the new block kinds and the
 // two tables), the argument reader's refusals, and that no reply's text holds
@@ -115,7 +117,7 @@ std::vector<GoldenCall> read_golden(const std::string &text) {
     return calls;
 }
 
-void golden_replies(const ReferenceIndex &index, const std::string &golden_path) {
+void golden_replies(const ReferenceIndex &index, const std::string &golden_path, const std::string &pack) {
     const std::vector<GoldenCall> calls = read_golden(read_file(golden_path));
     check(!calls.empty(), "the golden file holds calls");
     for (const GoldenCall &call : calls) {
@@ -129,11 +131,11 @@ void golden_replies(const ReferenceIndex &index, const std::string &golden_path)
         const std::string json = pocket_reference::reply_json(reply);
         if (text != call.text) {
             ++failures;
-            std::cerr << "FAILED: " << call.tool << ' ' << call.arguments << "\n--- oracle\n"
+            std::cerr << "FAILED: " << pack << ": " << call.tool << ' ' << call.arguments << "\n--- oracle\n"
                       << call.text << "\n--- engine\n"
                       << text << "\n---\n";
         }
-        check(json == call.json, "the JSON reply of " + call.tool + ' ' + call.arguments);
+        check(json == call.json, pack + ": the JSON reply of " + call.tool + ' ' + call.arguments);
         // Protocol safety: inside the text, tabs separate fields and
         // newlines rows; no other control byte appears.
         for (const char c : text) {
@@ -239,7 +241,13 @@ int main() {
         const std::shared_ptr<const pocket_reference::ReferenceContent> content =
             pocket_reference::make_reference_content(Book::from_text(markup));
         const ReferenceIndex &index = *(*content).index;
-        golden_replies(index, fixtures + "/reference_golden.txt");
+        golden_replies(index, fixtures + "/reference_golden.txt", "without figures");
+        const std::vector<pocket_reference::FigureImage> figures{
+            pocket_reference::FigureImage{"_static/frame.svg", 1U, {}},
+            pocket_reference::FigureImage{"drawing_surface", 1U, {}}};
+        const std::shared_ptr<const pocket_reference::ReferenceContent> figured =
+            pocket_reference::make_reference_content(Book::from_text(markup, figures));
+        golden_replies(*(*figured).index, fixtures + "/reference_golden.txt", "with figures");
         reads_arguments();
         index_lookups(index);
     } catch (const std::exception &error) {

@@ -7,7 +7,9 @@
 // - the help pass takes every page whole (no rejection), and every page is
 //   a page of the section's contents, the About page too;
 // - every block's text reads back from the record's page as the book has
-//   it (escaping, emphasis, code spans, tables, cards, signatures);
+//   it (escaping, emphasis, code spans, tables, cards, signatures), a
+//   figure's caption whether or not the pack holds the figure, and a page
+//   names each figure the pack lacks;
 // - every address of the index is placed on a record, at an anchor the
 //   record's page has;
 // - every link to a page of the book is a topic link to its record, and
@@ -162,13 +164,14 @@ void imports_the_book(const Book &book, const ReferenceContent &content, const s
         }
         const std::string shown = page_text(model);
         for (const Block &block : page.blocks) {
-            // A figure the pack does not hold is left out, caption and all.
             if (block.kind == BlockKind::figure || block.kind == BlockKind::image) {
                 bool held = false;
-                for (const pocket_reference::ReferenceFigureName &figure : content.figures)
-                    held = held || figure.figure == block.target;
-                if (!held)
-                    continue;
+                for (const pocket_reference::FigureImage &image : content.figure_images)
+                    held = held || image.id == block.target;
+                const std::string missing = "This figure is not in the pack: " + block.target;
+                check((shown.find(missing) == std::string::npos) == held,
+                      name + ": " + page_id +
+                          (held ? " says it lacks the figure " : " does not say it lacks the figure ") + block.target);
             }
             for (const std::string &text : block_texts(block)) {
                 const std::string wanted = squeezed(text);
@@ -246,6 +249,8 @@ std::string marked_book() {
     text += "code\tint main() { return 0; } // ```\n";
     text += "code\t    | indented\n";
     text += "codeend\n";
+    text += "image\tart/[a]_b.svg\tA *figure* with \x03x/Other_Page\x04" "a link\x05\n";
+    text += "fig\tno_caption\t\n";
     text += "@@page\tx/Other_Page\n";
     text += "title\tOther\n";
     text += "crumb\tx/Top\tTop\n";
@@ -282,6 +287,13 @@ int main() {
         const std::shared_ptr<const ReferenceContent> marked =
             pocket_reference::make_reference_content(Book::from_text(marked_book()));
         imports_the_book(Book::from_text(marked_book()), *marked, "marked");
+        // The same book from a pack that holds every figure it names.
+        const std::vector<pocket_reference::FigureImage> figures{
+            pocket_reference::FigureImage{"art/[a]_b.svg", 1U, {}},
+            pocket_reference::FigureImage{"no_caption", 1U, {}}};
+        const std::shared_ptr<const ReferenceContent> figured =
+            pocket_reference::make_reference_content(Book::from_text(marked_book(), figures));
+        imports_the_book(Book::from_text(marked_book()), *figured, "marked, with its figures");
         const gf::HelpBookSection &section = *(*marked).section;
         const std::string unlisted((*marked).records.record_of("x/Unlisted"));
         const std::uint32_t node = section.contents.find(unlisted);

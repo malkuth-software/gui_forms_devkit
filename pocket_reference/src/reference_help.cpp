@@ -203,6 +203,36 @@ std::string inline_runs(const std::vector<Run> &runs, const std::vector<std::str
     return out;
 }
 
+// The image name of a figure that `figures` does not have: its id as a
+// stable ID, with "-2", "-3" and so on when another figure's is the same.
+std::string figure_image_name(const std::vector<ReferenceFigureName> &figures, std::string_view figure) {
+    std::string base = reference_record_id(figure);
+    if (base.empty())
+        base = "figure";
+    std::string name = base + ".png";
+    std::size_t suffix = 2U;
+    bool taken = true;
+    while (taken) {
+        taken = false;
+        for (const ReferenceFigureName &each : figures)
+            taken = taken || each.image == name;
+        if (taken) {
+            name = base + "-" + std::to_string(suffix) + ".png";
+            ++suffix;
+        }
+    }
+    return name;
+}
+
+// Whether any of `runs` is part of a link.
+bool holds_link(const std::vector<Run> &runs) noexcept {
+    for (const Run &run : runs) {
+        if (run.link != no_link)
+            return true;
+    }
+    return false;
+}
+
 const ReferenceFigureName *figure_named(const std::vector<ReferenceFigureName> &figures, std::string_view figure) {
     for (const ReferenceFigureName &each : figures) {
         if (each.figure == figure)
@@ -291,21 +321,23 @@ std::string pipe_table(const std::vector<const Block *> &rows, const std::vector
 
 std::vector<ReferenceFigureName> reference_figure_names(const Book &book) {
     std::vector<ReferenceFigureName> names;
-    std::unordered_set<std::string> figures;
-    std::unordered_set<std::string> taken;
     for (const FigureImage &image : book.figures()) {
-        if (!figures.insert(image.id).second)
+        if (figure_named(names, image.id) != nullptr)
             continue;
-        std::string base = reference_record_id(image.id);
-        if (base.empty())
-            base = "figure";
-        std::string name = base;
-        for (std::size_t suffix = 2U; taken.find(name) != taken.end(); ++suffix)
-            name = base + "-" + std::to_string(suffix);
-        taken.insert(name);
-        names.push_back(ReferenceFigureName{image.id, name + ".png"});
+        std::string name = figure_image_name(names, image.id);
+        names.push_back(ReferenceFigureName{image.id, std::move(name), true});
     }
     return names;
+}
+
+void add_missing_figures(const Page &page, std::vector<ReferenceFigureName> &figures) {
+    for (const Block &block : page.blocks) {
+        const bool shows = block.kind == BlockKind::figure || block.kind == BlockKind::image;
+        if (!shows || figure_named(figures, block.target) != nullptr)
+            continue;
+        std::string name = figure_image_name(figures, block.target);
+        figures.push_back(ReferenceFigureName{block.target, std::move(name), false});
+    }
 }
 
 std::string reference_page_body(const Page &page, const ReferenceRecordIds &records,
@@ -388,14 +420,27 @@ std::string reference_page_body(const Page &page, const ReferenceRecordIds &reco
             const ReferenceFigureName *const figure = figure_named(figures, block.target);
             if (figure == nullptr)
                 break;
+            // An image is its alternative text to the help body's reader: one
+            // without a caption is named by its figure, or it would be no
+            // block at all.
             const std::string caption = runs_text(block.runs);
+            const std::string alternative = caption.empty() ? block.target : caption;
             body.block(attribute_line(block.anchor, {}, block.depth, false),
-                       "![" + escaped(caption) + "](<" + (*figure).image + ">)", false);
-            if (!block.runs.empty()) {
+                       "![" + escaped(alternative) + "](<" + (*figure).image + ">)", false);
+            // The line under it: the caption, or for a figure the pack lacks
+            // (whose alternative text is on the page in its place) that it is
+            // missing, with the caption again only for the links it has.
+            std::string line;
+            if (!(*figure).held)
+                line = "This figure is not in the pack: " + code_span(block.target);
+            if ((*figure).held || holds_link(block.runs)) {
                 const std::string text = inline_runs(block.runs, page.links, records, current);
-                if (!text.empty())
-                    body.block(attribute_line({}, "caption", block.depth, false), text, false);
+                if (!line.empty() && !text.empty())
+                    line += " \xC2\xB7 ";
+                line += text;
             }
+            if (!line.empty())
+                body.block(attribute_line({}, "caption", block.depth, false), line, false);
             break;
         }
         case BlockKind::card: {
@@ -555,6 +600,7 @@ std::shared_ptr<const ReferenceContent> make_reference_content(Book book) {
         for (const Crumb &crumb : page.crumbs)
             trail.push_back(crumb.id);
         const std::string title = page.title.empty() ? page_id : page.title;
+        add_missing_figures(page, content.figures);
         std::string body = reference_page_body(page, content.records, content.figures);
         // Every page of the contents has a body, so it is a page of the
         // section (a record without one is not).
@@ -644,7 +690,7 @@ std::shared_ptr<const ReferenceContent> make_reference_content(Book book) {
     // The index reads the records in place; moving the section keeps them
     // where they are, so it stays the section's own.
     section.index = std::make_shared<const ReferenceIndex>(
-        ReferenceIndex::build(reference_index_source(read, content.records, section)));
+        ReferenceIndex::build(reference_index_source(read, content.records, content.figures, section)));
     content.section = std::make_shared<const gf::HelpBookSection>(std::move(section));
     content.index = gf::help_section_index(content.section);
     std::sort(content.sources.begin(), content.sources.end(), SourceBefore{});

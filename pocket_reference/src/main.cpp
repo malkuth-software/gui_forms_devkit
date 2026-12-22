@@ -359,11 +359,15 @@ int main(int argc, char **argv) {
             content = take_content(content_load, content_worker);
         }
         // A page the help pass refused shows without its body: said, so a
-        // pack that writes such a page is seen.
+        // pack that writes such a page is seen; so is a figure it lacks.
         if (content != nullptr) {
             for (const gf::HelpEntryRejection &refused : (*content).rejections)
                 std::cerr << "Pocket Reference: the help pass refused " << refused.stable_id << ": "
                           << gf::help_entry_refusal_name(refused.reason) << ' ' << refused.detail << '\n';
+            for (const pocket_reference::ReferenceFigureName &figure : (*content).figures) {
+                if (!figure.held)
+                    std::cerr << "Pocket Reference: the pack lacks the figure " << figure.figure << '\n';
+            }
         }
         int exit_code = 1;
         {

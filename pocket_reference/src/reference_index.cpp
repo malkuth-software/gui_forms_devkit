@@ -123,6 +123,7 @@ std::string_view ReferenceRecordIds::page_of(std::string_view record) const noex
 }
 
 gui_forms::HelpIndexSource reference_index_source(const Book &book, const ReferenceRecordIds &records,
+                                                  const std::vector<ReferenceFigureName> &figures,
                                                   const gui_forms::HelpBookSection &section) {
     gui_forms::HelpIndexSource source{};
     source.generation = book.version() + "+" + book.commit();
@@ -150,7 +151,11 @@ gui_forms::HelpIndexSource reference_index_source(const Book &book, const Refere
     // Every page's blocks, read from its record, given to the section last
     // opened in its page: the page's own, then each h2, h3 or signature
     // whose anchor has a row. A page's h1 is not indexed (the oracle's
-    // model; the record's body holds no title heading), nor are its cards.
+    // model; the record's body holds no title heading), nor are its cards,
+    // nor the caption line under a figure, whose text is the figure's.
+    std::unordered_map<std::string, std::string> figure_ids;
+    for (const ReferenceFigureName &figure : figures)
+        figure_ids[figure.image] = figure.figure;
     gui_forms::HelpPageModel page{};
     std::vector<std::size_t> opens;
     for (const std::string &page_id : book.page_order()) {
@@ -162,10 +167,17 @@ gui_forms::HelpIndexSource reference_index_source(const Book &book, const Refere
         const std::unordered_map<std::string, std::size_t>::const_iterator top = places.find(page_id + '\t');
         const std::size_t page_section = top == places.end() ? no_section : (*top).second;
         opens.assign(page.blocks.size(), no_section);
+        bool after_image = false;
         for (std::size_t b = 0U; b < page.blocks.size(); ++b) {
             const gui_forms::HelpPageBlock &block = page.blocks[b];
             const bool heading = block.kind == gui_forms::HelpPageBlockKind::heading;
             if (heading && block.level <= 1U) {
+                opens[b] = gui_forms::help_index_skip_block;
+                continue;
+            }
+            const bool captions = block.kind == gui_forms::HelpPageBlockKind::caption && after_image;
+            after_image = block.kind == gui_forms::HelpPageBlockKind::image;
+            if (captions) {
                 opens[b] = gui_forms::help_index_skip_block;
                 continue;
             }
@@ -177,7 +189,18 @@ gui_forms::HelpIndexSource reference_index_source(const Book &book, const Refere
             if (found != places.end())
                 opens[b] = (*found).second;
         }
+        const std::size_t first_block = source.blocks.size();
         gui_forms::add_help_index_blocks(page, page_section, opens, source);
+        // The body names a figure by its image; the book, and so a reply, by
+        // its id.
+        for (std::size_t b = first_block; b < source.blocks.size(); ++b) {
+            gui_forms::HelpIndexBlock &block = source.blocks[b];
+            if (block.kind != gui_forms::HelpIndexTextKind::figure)
+                continue;
+            const std::unordered_map<std::string, std::string>::const_iterator id = figure_ids.find(block.name);
+            if (id != figure_ids.end())
+                block.name = (*id).second;
+        }
     }
     const std::vector<PhrasingRow> &phrasing = book.phrasing();
     source.phrasing.reserve(phrasing.size());

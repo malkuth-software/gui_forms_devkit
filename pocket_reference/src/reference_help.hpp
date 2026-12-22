@@ -9,7 +9,8 @@
 // address (ReferenceRecordIds), its text the page's title and its help body
 // the page's blocks in the help dialect (gui_forms/help/help_page/
 // help_page.hpp): headings, lists, notes as callouts or quotes, tables as
-// pipe tables, code as fences, figures as images with captions under them,
+// pipe tables, code as fences, figures as images with captions under them
+// (a figure the pack lacks as its caption, with a line saying it is missing),
 // and the reference's own kinds (signatures, terms and definitions, cards)
 // through block attribute lines, each anchor the page has as `{#anchor}`
 // and each block inside a declaration indented by its depth. A link to a
@@ -38,20 +39,21 @@
 
 namespace pocket_reference {
 
-// A figure of the pack as the bodies name it: the figure's id (a control's,
-// or a book figure's file) and its image name ("<id as a stable ID>.png").
-struct ReferenceFigureName final {
-    std::string figure;
-    std::string image;
-};
-
 // The names of the pack's figures, one a figure id, in the pack's order.
 [[nodiscard]] std::vector<ReferenceFigureName> reference_figure_names(const Book &book);
 
+// Adds to `figures` each figure `page` shows that is not among them: the
+// book names it and the pack does not hold it (`held` false). Its image
+// name is no other figure's.
+void add_missing_figures(const Page &page, std::vector<ReferenceFigureName> &figures);
+
 // The help body of `page`: its blocks in the help dialect, with links to
 // the book's pages made topic links to `records`, figures named by
-// `figures` (a figure not among them is left out) and the first heading
-// left out when it is the page's title, which the viewer shows itself.
+// `figures` and the first heading left out when it is the page's title,
+// which the viewer shows itself. A figure the pack does not hold keeps its
+// image, which the viewer shows as its alternative text (the caption), and
+// the line under it says the pack lacks the figure, by name. `figures`
+// names every figure of the page (add_missing_figures).
 [[nodiscard]] std::string reference_page_body(const Page &page, const ReferenceRecordIds &records,
                                               const std::vector<ReferenceFigureName> &figures);
 
@@ -72,6 +74,7 @@ struct ReferencePageSource final {
 // keeps the section alive.
 struct ReferenceContent final {
     ReferenceRecordIds records;
+    // The pack's figures, then those its pages name and it does not hold.
     std::vector<ReferenceFigureName> figures;
     // The figures' PNGs at each density, moved out of the book.
     std::vector<FigureImage> figure_images;
@@ -83,7 +86,7 @@ struct ReferenceContent final {
     std::shared_ptr<const ReferenceIndex> index;
     std::shared_ptr<const gui_forms::HelpBookSection> section;
     // What the help pass refused (a body that does not parse, a link to no
-    // record, an image that is not a figure): empty for a sound pack.
+    // record): empty for a sound pack.
     std::vector<gui_forms::HelpEntryRejection> rejections;
 };
 
