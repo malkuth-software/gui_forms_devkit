@@ -16,7 +16,13 @@
 //   compiles silently without them (the rules naming them are dropped,
 //   W106: the toolkit drops a rule naming an unknown type, it does not
 //   refuse the package);
-// - a tick that lays the equipment out;
+// - a tick that lays the equipment out, and a plant that stands still
+//   because its timer waits for a paint its own tick does not cause;
+// - liquid outside a rounded shell, at any level;
+// - an equipment label lying across a pipe;
+// - a pane that keeps a state its equipment has left (every selectable
+//   symbol, the pointer over it and gone), and an equipment name that says
+//   a word twice running;
 // - a style property a sheet may set out of its range or kind (the package
 //   must be refused), or one product::part_value does not answer from the
 //   theme (the package's value, and the initial value where no rule sets
@@ -32,6 +38,7 @@
 #include <gui_forms/capture/offscreen_raster/offscreen_raster.hpp>
 #include <gui_forms/capture/specimen_states/specimen_states.hpp>
 #include <gui_forms/control/product/resolved_product.hpp>
+#include <gui_forms/controls/label.hpp>
 #include <gui_forms/controls/panel.hpp>
 #include <gui_forms/engine/control_declarations/control_declarations.hpp>
 #include <gui_forms/theme/theme_rules/cascade_facts.hpp>
@@ -41,7 +48,9 @@
 #include <gui_forms/theme/theme_compiler/theme_compiler.hpp>
 #include <gui_forms/window/window.hpp>
 
+#include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -521,6 +530,158 @@ void test_exhibit_ticks_lay_out_nothing(gf::OffscreenRaster &raster) {
     window.reset();
 }
 
+// The pixel of `capture` at `point`, in the window's logical units.
+std::array<std::byte, 4> pixel_at(const gf::WindowCapture &capture, gf::Point point) {
+    const std::size_t column = static_cast<std::size_t>(std::floor(point.x * capture.scale));
+    const std::size_t row = static_cast<std::size_t>(std::floor(point.y * capture.scale));
+    const std::size_t at = (row * capture.pixel_width + column) * 4U;
+    require(column < capture.pixel_width && at + 4U <= capture.bgra.size(), "the point is in the capture");
+    const std::span<const std::byte> bytes = std::span<const std::byte>(capture.bgra).subspan(at, 4U);
+    std::array<std::byte, 4> pixel{};
+    std::copy(bytes.begin(), bytes.end(), pixel.begin());
+    return pixel;
+}
+
+// The daylight room's shells are rounded: what lies outside their corners
+// is the same whatever the level, from empty to full.
+void test_liquid_stays_inside_the_shell(gf::OffscreenRaster &raster, Specimens &specimens) {
+    gf::Window &window = *specimens.window;
+    const gf::ThemeCompileResult compiled =
+        compile_into(window, ex::plant_room_package(ex::PlantRoom::daylight), ex::plant_compile_options());
+    require(compiled.succeeded(), "the daylight room compiles");
+    window.set_theme_override(compiled.theme());
+    gf::OffscreenAttachment attached(raster, window);
+    window.perform_layout();
+    for (const std::shared_ptr<ex::ProcessTank> &tank : {specimens.tank, specimens.plain_tank}) {
+        // The alarms stay out of reach, so the level alone changes.
+        ex::TankReading reading{
+            .level = 0.0, .temperature = 20.0, .low_alarm = -1.0, .high_alarm = 0.0, .heating = false};
+        (*tank).set_reading(reading);
+        const std::optional<gf::WindowCapture> empty = attached.capture_window(gf::OffscreenCaptureOptions{});
+        require(empty.has_value(), "the empty tank is drawn");
+        const gf::Rect shell = (*tank).rectangle_to_window((*tank).parts().shell.drawn_bounds());
+        // Past the wall's thickness from both sides, and outside the arc.
+        const double off = 2.5;
+        const std::array<gf::Point, 4> corners{{
+            gf::Point{shell.x + off, shell.y + off},
+            gf::Point{shell.x + shell.width - off, shell.y + off},
+            gf::Point{shell.x + off, shell.y + shell.height - off},
+            gf::Point{shell.x + shell.width - off, shell.y + shell.height - off},
+        }};
+        for (const double level : {1.0, 5.0, 50.0, 100.0}) {
+            reading.level = level;
+            (*tank).set_reading(reading);
+            const std::optional<gf::WindowCapture> filled = attached.capture_window(gf::OffscreenCaptureOptions{});
+            require(filled.has_value(), "the tank is drawn at a level");
+            for (const gf::Point corner : corners)
+                require(pixel_at(*empty, corner) == pixel_at(*filled, corner),
+                        (*tank).tag() + " at " + std::to_string(level) + " %: no liquid outside the shell's corner");
+        }
+    }
+    window.set_theme_override(nullptr);
+}
+
+constexpr std::array<std::string_view, 9> equipment_ids{{"plant.t101", "plant.t102", "plant.t103", "plant.p101",
+                                                         "plant.p102", "plant.v101", "plant.v102", "plant.v103",
+                                                         "plant.v104"}};
+
+std::shared_ptr<ex::PlantSymbol> symbol_of(gf::Window &window, std::string_view id) {
+    std::shared_ptr<ex::PlantSymbol> symbol = std::dynamic_pointer_cast<ex::PlantSymbol>(window.find(id));
+    require(symbol != nullptr, "the exhibit has " + std::string(id));
+    return symbol;
+}
+
+bool overlap(gf::Rect first, gf::Rect second) noexcept {
+    const bool across = first.x < second.x + second.width && second.x < first.x + first.width;
+    const bool down = first.y < second.y + second.height && second.y < first.y + first.height;
+    return across && down;
+}
+
+void test_labels_are_clear_of_the_pipes_and_say_each_word_once() {
+    const std::unique_ptr<gf::Window> window = ex::make_plant_equipment();
+    (*window).perform_layout();
+    for (const std::string_view id : equipment_ids) {
+        const std::shared_ptr<ex::PlantSymbol> symbol = symbol_of(*window, id);
+        const gf::ControlAnatomy &anatomy = (*symbol).anatomy();
+        const gf::PartGeometryBuffer published = (*symbol).published_parts();
+        for (std::size_t part = 0U; part < anatomy.parts.size() && part < published.count; ++part) {
+            if (anatomy.parts[part].name != "label")
+                continue;
+            const gf::Rect label = (*symbol).rectangle_to_window(published.geometry[part].drawn_bounds());
+            for (std::size_t index = 0U;; ++index) {
+                const std::shared_ptr<gf::Control> pipe = (*window).find("plant.pipe." + std::to_string(index));
+                if (pipe == nullptr) {
+                    require(index > 0U, "the exhibit has pipes");
+                    break;
+                }
+                const gf::Rect run = (*pipe).rectangle_to_window((*pipe).client_rectangle());
+                require(!overlap(label, run), (*symbol).tag() + "'s label is clear of pipe " + std::to_string(index));
+            }
+        }
+        std::istringstream words((*symbol).accessible_name.read());
+        std::string word{};
+        std::string before{};
+        while (words >> word) {
+            require(word != before, (*symbol).tag() + "'s name says \"" + word + "\" once");
+            before = word;
+        }
+    }
+}
+
+// The pane follows the equipment, with no tick between.
+void test_the_pane_leaves_a_state_with_the_equipment() {
+    const std::unique_ptr<gf::Window> window = ex::make_plant_equipment();
+    (*window).perform_layout();
+    const std::shared_ptr<gf::Label> shown =
+        std::dynamic_pointer_cast<gf::Label>((*window).find("plant.selected.states"));
+    require(shown != nullptr, "the pane shows the selected equipment's states");
+    const std::shared_ptr<gf::Control> board = (*window).find("plant.board");
+    const gf::Rect bare = (*board).rectangle_to_window(gf::Rect{300.0, 40.0, 1.0, 1.0});
+    const gf::Point empty_board{bare.x, bare.y};
+    for (const std::string_view id : equipment_ids) {
+        const std::shared_ptr<ex::PlantSymbol> symbol = symbol_of(*window, id);
+        const gf::Rect face = (*symbol).rectangle_to_window((*symbol).client_rectangle());
+        const gf::Point middle{face.x + face.width * 0.5, face.y + face.height * 0.5};
+        static_cast<void>((*window).dispatch_pointer({gf::PointerAction::move, gf::PointerButton::none, middle}));
+        if (!(*symbol).selected()) {
+            static_cast<void>(
+                (*window).dispatch_pointer({gf::PointerAction::down, gf::PointerButton::primary, middle}));
+            static_cast<void>((*window).dispatch_pointer({gf::PointerAction::up, gf::PointerButton::primary, middle}));
+        }
+        require((*symbol).selected(), (*symbol).tag() + " is selected by a press");
+        require(std::string((*shown).text.read()).find("hot") != std::string::npos,
+                "the pane says hot while the pointer is over " + (*symbol).tag());
+        static_cast<void>((*window).dispatch_pointer({gf::PointerAction::move, gf::PointerButton::none, empty_board}));
+        require(std::string((*shown).text.read()).find("hot") == std::string::npos,
+                "the pane drops hot when the pointer leaves " + (*symbol).tag());
+    }
+}
+
+void test_the_plant_keeps_running(gf::OffscreenRaster &raster) {
+    std::unique_ptr<gf::Window> window = ex::make_plant_equipment();
+    {
+        gf::OffscreenAttachment attached(raster, *window);
+        (*window).perform_layout();
+        draw(attached, "the exhibit");
+        const std::shared_ptr<ex::ProcessTank> mix =
+            std::dynamic_pointer_cast<ex::ProcessTank>((*window).find("plant.t102"));
+        gf::FrameTime now = gf::FrameClock::now();
+        double last = (*mix).reading().temperature;
+        std::size_t moved = 0U;
+        for (std::size_t frame = 0U; frame < 10U; ++frame) {
+            now += std::chrono::milliseconds(600);
+            static_cast<void>((*window).poll_frame_schedule(now));
+            (*window).perform_layout();
+            draw(attached, "the running exhibit");
+            const double temperature = (*mix).reading().temperature;
+            moved += temperature != last ? 1U : 0U;
+            last = temperature;
+        }
+        require(moved > 3U, "the heated tank's temperature moves tick after tick");
+    }
+    window.reset();
+}
+
 #if defined(_WIN32)
 void turn_on_published_checking() {
     // std-rules: allow(putenv) the test sets the library's checking switch before anything reads it
@@ -557,8 +718,12 @@ int main() {
             test_parts_painted_with_keys(*raster, specimens);
             test_style_values_out_of_range_refuse(*specimens.window);
             test_part_value_answers(specimens);
+            test_liquid_stays_inside_the_shell(*raster, specimens);
         }
         test_exhibit_ticks_lay_out_nothing(*raster);
+        test_labels_are_clear_of_the_pipes_and_say_each_word_once();
+        test_the_pane_leaves_a_state_with_the_equipment();
+        test_the_plant_keeps_running(*raster);
         raster.reset();
         static_cast<void>(gf::Application::shutdown());
         std::cout << "pocket_reference_plant_tests: all tests passed\n";

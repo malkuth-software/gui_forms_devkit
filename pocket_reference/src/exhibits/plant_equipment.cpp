@@ -269,7 +269,11 @@ class PlantBoard final : public gf::Panel {
             if (!live || (*live).listener_ == nullptr)
                 return gf::AnimationTickResult::unchanged;
             (*(*live).listener_).plant_tick();
-            return gf::AnimationTickResult::damaged;
+            // The tick writes to the equipment and the pane, which mark their
+            // own damage; the board itself is not painted by it. `damaged`
+            // would have the timer wait for a paint of the board that never
+            // comes, and the plant would stand still after one tick.
+            return gf::AnimationTickResult::unchanged;
         }
     };
 
@@ -279,6 +283,31 @@ class PlantBoard final : public gf::Panel {
 
 // -- the exhibit -----------------------------------------------------------------
 
+// "T-102 MIX tank": the tag, the role the model gives it, and the type's
+// word unless the role already ends with it ("Product transfer pump").
+std::string equipment_name(std::string_view tag, std::string_view role, std::string_view type) {
+    std::string name(tag);
+    if (!role.empty())
+        name += " " + std::string(role);
+    const std::string last_word = " " + std::string(type);
+    if (!name.ends_with(last_word))
+        name += last_word;
+    return name;
+}
+
+// Whether a list already shows `rows`.
+bool same_rows(const std::vector<gf::ListViewItem> &shown, const std::vector<gf::ListViewItem> &rows) noexcept {
+    if (shown.size() != rows.size())
+        return false;
+    for (std::size_t index = 0U; index < rows.size(); ++index) {
+        const gf::ListViewItem &left = shown[index];
+        const gf::ListViewItem &right = rows[index];
+        if (left.stable_id != right.stable_id || left.text != right.text || left.sub_items != right.sub_items)
+            return false;
+    }
+    return true;
+}
+
 // Where the equipment stands on the board, in its units.
 struct Placement final {
     std::string_view id{};
@@ -286,9 +315,9 @@ struct Placement final {
 };
 
 constexpr std::array<Placement, 3> tank_places{{
-    {"plant.t101", gf::Rect{88.0, 140.0, 144.0, 322.0}},
-    {"plant.t102", gf::Rect{378.0, 120.0, 174.0, 352.0}},
-    {"plant.t103", gf::Rect{678.0, 140.0, 144.0, 322.0}},
+    {"plant.t101", gf::Rect{88.0, 118.0, 168.0, 330.0}},
+    {"plant.t102", gf::Rect{378.0, 98.0, 198.0, 360.0}},
+    {"plant.t103", gf::Rect{678.0, 118.0, 168.0, 330.0}},
 }};
 constexpr std::array<Placement, 2> pump_places{{
     {"plant.p101", gf::Rect{214.0, 466.0, 72.0, 82.0}},
@@ -433,6 +462,11 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
             act_on(symbol);
     }
 
+    void symbol_states_changed(PlantSymbol &symbol) override {
+        if (&symbol == selected_)
+            refresh();
+    }
+
   protected:
     void on_dispose() noexcept override {
         if (board_)
@@ -489,7 +523,7 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
             const bool heater = index == 1U;
             std::shared_ptr<ProcessTank> tank = gf::make_control<ProcessTank>(
                 gf::StableId(std::string(tank_places[index].id)), std::string(tanks[index].tag), heater);
-            (*tank).accessible_name = std::string(tanks[index].tag) + " " + std::string(tanks[index].role) + " tank";
+            (*tank).accessible_name = equipment_name(tanks[index].tag, tanks[index].role, "tank");
             prepare_symbol(*tank);
             add_at(board, tank, tank_places[index].bounds);
             tanks_[index] = std::move(tank);
@@ -498,7 +532,7 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
         for (std::size_t index = 0U; index < pumps.size(); ++index) {
             std::shared_ptr<PumpSymbol> pump =
                 gf::make_control<PumpSymbol>(gf::StableId(std::string(pump_places[index].id)), std::string(pumps[index].tag));
-            (*pump).accessible_name = std::string(pumps[index].tag) + " " + std::string(pumps[index].role) + " pump";
+            (*pump).accessible_name = equipment_name(pumps[index].tag, pumps[index].role, "pump");
             prepare_symbol(*pump);
             add_at(board, pump, pump_places[index].bounds);
             pumps_[index] = std::move(pump);
@@ -506,7 +540,7 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
         for (std::size_t index = 0U; index < valve_places.size(); ++index) {
             std::shared_ptr<ValveSymbol> valve =
                 gf::make_control<ValveSymbol>(gf::StableId(std::string(valve_places[index].id)), std::string(valve_tags[index]));
-            (*valve).accessible_name = std::string(valve_tags[index]) + " valve";
+            (*valve).accessible_name = equipment_name(valve_tags[index], {}, "valve");
             prepare_symbol(*valve);
             add_at(board, valve, valve_places[index].bounds);
             valves_[index] = std::move(valve);
@@ -759,6 +793,16 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
         }
     }
 
+    // Writes a list's rows when they differ from `shown`, the rows it has: a
+    // pointer crossing the selected equipment changes few of them, or none.
+    static void show_rows(gf::ListView &list, std::vector<gf::ListViewItem> &shown,
+                          std::vector<gf::ListViewItem> rows) {
+        if (same_rows(shown, rows))
+            return;
+        shown = std::move(rows);
+        list.set_items(shown);
+    }
+
     static void set_text(gf::Label &label, const std::string &text) {
         if (label.text.read() != text)
             label.text = text;
@@ -801,7 +845,7 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
             row.sub_items = {kebab(gf::part_role_name(part.role)), present ? std::string("present") : std::string("absent")};
             rows.push_back(std::move(row));
         }
-        (*parts_).set_items(std::move(rows));
+        show_rows(*parts_, shown_parts_, std::move(rows));
     }
 
     void fill_rules() {
@@ -868,7 +912,7 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
                              declared.part.empty() ? std::string("control") : kebab(declared.part)};
             rows.push_back(std::move(row));
         }
-        (*resolved_).set_items(std::move(rows));
+        show_rows(*resolved_, shown_resolved_, std::move(rows));
     }
 
     std::shared_ptr<PlantModel> model_{};
@@ -896,6 +940,8 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
     // Borrowed from the arrays above, which own every symbol.
     PlantSymbol *selected_{};
     gf::AnatomyStateSet shown_states_{};
+    std::vector<gf::ListViewItem> shown_parts_{};
+    std::vector<gf::ListViewItem> shown_resolved_{};
     std::vector<SheetRule> sheet_rules_{};
     std::string plant_status_{};
     double published_mix_{-1000.0};

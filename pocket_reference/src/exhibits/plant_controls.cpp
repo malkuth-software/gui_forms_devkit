@@ -99,6 +99,8 @@ constexpr std::array<std::string_view, 3> head_shapes{{"flat", "dished", "cone"}
 constexpr std::uint32_t flat_head = 0U;
 constexpr std::uint32_t dished_head = 1U;
 constexpr std::uint32_t cone_head = 2U;
+// A flat head's corners, in logical units.
+constexpr double flat_head_radius = 2.0;
 constexpr double initial_wall = 1.5;
 constexpr double initial_level_marks = 4.0;
 constexpr gf::Color initial_liquid = gf::Color::rgba(127, 176, 220);
@@ -262,6 +264,15 @@ constexpr double selection_reach = 4.0;
 // left and the setpoint mark on the right; the marks' length; the shell's
 // wall; the head's depth as a share of the shell's width.
 constexpr double tank_margin = 12.0;
+// The tank's label stands over the shell, right of its middle: a drawing
+// brings the inlet and outlet pipes to the middle of the head and of the
+// foot. `nozzle_clearance` is what the label leaves them, measured from the
+// middle; `label_overhang` how far the label may run past the shell's
+// margin; `tank_foot` the room under the shell, its selection outline's
+// reach and as much again.
+constexpr double nozzle_clearance = 10.0;
+constexpr double label_overhang = 24.0;
+constexpr double tank_foot = selection_reach * 2.0;
 constexpr double mark_length = 8.0;
 constexpr double mark_thickness = 1.5;
 constexpr double setpoint_thickness = 3.0;
@@ -388,7 +399,8 @@ gf::FontSpec PlantSymbol::label_font() noexcept {
     return font;
 }
 
-void PlantSymbol::paint_label(gf::Painter &painter, const gf::PartGeometry &geometry, std::string_view text) const {
+void PlantSymbol::paint_label(gf::Painter &painter, const gf::PartGeometry &geometry, std::string_view text,
+                              gf::PartTextAlignment alignment) const {
     if (!geometry.present || text.empty())
         return;
     gf::PartPaint label{};
@@ -398,7 +410,7 @@ void PlantSymbol::paint_label(gf::Painter &painter, const gf::PartGeometry &geom
     label.states = geometry.drawn_state_set();
     label.text = gf::lend_paint_text(text);
     label.font = effective_font(label_font());
-    label.alignment = gf::PartTextAlignment::center;
+    label.alignment = alignment;
     label.key.set(gf::PartKey{"label", {}, {}});
     gf::paint_part(painter, *this, label);
 }
@@ -437,6 +449,31 @@ void PlantSymbol::paint_selection(gf::Painter &painter, const gf::PartGeometry &
     cue.corner_radius.set(corner_radius);
     cue.key.set(gf::PartKey{"selection_focus", {}, {}});
     gf::paint_part(painter, *this, cue);
+}
+
+void PlantSymbol::tell_states() {
+    if (listener_ != nullptr)
+        (*listener_).symbol_states_changed(*this);
+}
+
+void PlantSymbol::on_mouse_enter() {
+    gf::Control::on_mouse_enter();
+    tell_states();
+}
+
+void PlantSymbol::on_mouse_leave() {
+    gf::Control::on_mouse_leave();
+    tell_states();
+}
+
+void PlantSymbol::on_focus_changed(bool focused) {
+    gf::Control::on_focus_changed(focused);
+    tell_states();
+}
+
+void PlantSymbol::on_focus_cue_changed(bool visible) {
+    gf::Control::on_focus_cue_changed(visible);
+    tell_states();
 }
 
 void PlantSymbol::on_mouse_down(gf::MouseEventArgs &arguments) {
@@ -503,8 +540,9 @@ void ProcessTank::arrange(gf::Rect final_bounds) {
     const gf::Rect client = client_rectangle();
     Layout layout{};
     layout.client = client;
-    layout.label = gf::Rect{client.x, client.y + client.height - label_height, client.width, label_height};
-    layout.shell = inset(client, tank_margin, 0.0, tank_margin, label_height + label_gap);
+    layout.shell = inset(client, tank_margin, label_height + label_gap, tank_margin + label_overhang, tank_foot);
+    const double label_left = layout.shell.x + layout.shell.width * 0.5 + nozzle_clearance;
+    layout.label = gf::Rect{label_left, client.y, std::max(0.0, client.x + client.width - label_left), label_height};
     layout.head = std::floor(layout.shell.width * head_share);
     const double wall = style_number(*this, "shell", "--wall-thickness", initial_wall);
     layout.vessel = inset(layout.shell, wall, layout.head, wall, wall);
@@ -512,9 +550,20 @@ void ProcessTank::arrange(gf::Rect final_bounds) {
     layout_ = layout;
 }
 
-gf::Insets ProcessTank::visual_outsets() const noexcept {
-    const gf::Insets outsets{0.0, selection_reach, 0.0, 0.0};
-    return outsets;
+double ProcessTank::shell_radius(std::uint32_t head) const noexcept {
+    if (head == cone_head)
+        return 0.0;
+    if (head == flat_head)
+        return flat_head_radius;
+    return layout_.head;
+}
+
+ProcessTank::Interior ProcessTank::interior(std::uint32_t head) const noexcept {
+    const double wall = layout_.vessel.x - layout_.shell.x;
+    Interior inside{};
+    inside.bounds = inset(layout_.shell, wall, wall, wall, wall);
+    inside.radius = std::max(0.0, shell_radius(head) - wall);
+    return inside;
 }
 
 double ProcessTank::level_y(double percent) const noexcept {
@@ -542,11 +591,15 @@ void ProcessTank::publish_part_geometry(std::span<gf::PartGeometry> geometry) co
     record.setpoint_mark = gf::PartGeometry::from_bounds(gf::Rect{layout_.shell.x + layout_.shell.width + 2.0,
                                                                   setpoint - setpoint_thickness * 0.5, mark_length,
                                                                   setpoint_thickness});
-    if (heater_)
-        record.heater = gf::PartGeometry::from_bounds(gf::Rect{vessel.x + heater_inset,
-                                                               vessel.y + vessel.height - heater_height - heater_inset,
-                                                               std::max(0.0, vessel.width - heater_inset * 2.0),
-                                                               heater_height});
+    if (heater_) {
+        // The heater keeps heater_inset from the vessel's wall all round, its
+        // rounded foot included: its round ends start where the foot is flat.
+        const double radius = interior(style_choice(*this, "shell", "--head-shape", dished_head)).radius;
+        const double side = std::max(heater_inset, radius - heater_height * 0.5);
+        record.heater = gf::PartGeometry::from_bounds(
+            gf::Rect{vessel.x + side, vessel.y + vessel.height - heater_height - heater_inset,
+                     std::max(0.0, vessel.width - side * 2.0), heater_height});
+    }
     record.label = gf::PartGeometry::from_bounds(layout_.label);
     record.focus = gf::PartGeometry::from_bounds(layout_.client);
     draw_with(record.shell, shown);
@@ -583,6 +636,7 @@ void ProcessTank::on_paint(gf::Painter &painter, gf::Rect local_damage) {
     part.states = declared.shell.drawn_state_set();
     part.key.set(gf::PartKey{"shell", {}, {}});
     const std::uint32_t head = style_choice(*this, "shell", "--head-shape", dished_head);
+    const double radius = shell_radius(head);
     if (head == cone_head) {
         // A cone: the shell's face clipped to the vessel's outline, its
         // apex at the middle of the top.
@@ -598,14 +652,13 @@ void ProcessTank::on_paint(gf::Painter &painter, gf::Rect local_damage) {
             gf::Point{shell.x, shell.y + shell.height},
         }};
         const gf::PaintPathView outline{std::span<const gf::PaintPathVerb>(verbs), std::span<const gf::Point>(points)};
-        paint_selection(painter, declared.selection_focus, 0.0);
-        part.corner_radius.set(0.0);
+        paint_selection(painter, declared.selection_focus, radius);
+        part.corner_radius.set(radius);
         painter.save();
         painter.clip_path(outline, gf::PolygonFillRule::nonzero);
         gf::paint_part(painter, *this, part);
         painter.restore();
     } else {
-        const double radius = head == flat_head ? 2.0 : layout_.head;
         paint_selection(painter, declared.selection_focus, radius);
         part.corner_radius.set(radius);
         gf::paint_part(painter, *this, part);
@@ -630,7 +683,13 @@ void ProcessTank::on_paint(gf::Painter &painter, gf::Rect local_damage) {
         inputs.colour.set(style_colour(*this, "liquid", "--liquid-colour", initial_liquid));
         inputs.shareable = true;
         liquid.generator = &inputs;
+        // The liquid fills the shell's inside: its box is the vessel's width
+        // at every level, clipped to the rounding the shell is drawn with.
+        const Interior inside = interior(head);
+        painter.save();
+        painter.clip_rounded_rect(inside.bounds, inside.radius);
         gf::paint_part(painter, *this, liquid);
+        painter.restore();
     }
 
     if (declared.heater.present) {
@@ -669,7 +728,7 @@ void ProcessTank::on_paint(gf::Painter &painter, gf::Rect local_damage) {
     gf::paint_part(painter, *this, setpoint);
 
     const std::string text = label_text();
-    paint_label(painter, declared.label, text);
+    paint_label(painter, declared.label, text, gf::PartTextAlignment::start);
     paint_focus(painter, declared.focus);
 }
 
@@ -980,7 +1039,7 @@ void PumpSymbol::on_paint(gf::Painter &painter, gf::Rect local_damage) {
     }
 
     const std::string text = label_text();
-    paint_label(painter, declared.label, text);
+    paint_label(painter, declared.label, text, gf::PartTextAlignment::center);
     paint_focus(painter, declared.focus);
 }
 
@@ -1127,7 +1186,7 @@ void ValveSymbol::on_paint(gf::Painter &painter, gf::Rect local_damage) {
     gf::paint_part(painter, *this, actuator);
 
     const std::string text = tag() + (open_ ? "  OPEN" : "  SHUT");
-    paint_label(painter, declared.label, text);
+    paint_label(painter, declared.label, text, gf::PartTextAlignment::center);
     paint_focus(painter, declared.focus);
 }
 

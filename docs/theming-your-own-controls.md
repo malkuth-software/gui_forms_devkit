@@ -311,7 +311,8 @@ lines, with no code in the program for either look.
 ## The side pane
 
 Stock controls, refilled on a change of selection, room or the selected
-symbol's states, never per tick:
+symbol's states, never per tick. A symbol tells the exhibit when the pointer
+crosses it or its focus changes, and the pane writes only what differs:
 
 - the parts: name, role, present;
 - the rules of the active package that name the type or `.equipment`,
