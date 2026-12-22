@@ -3,6 +3,6 @@
   "name": "plant-night",
   "version": "0.1.0",
   "engine": ">=0.3",
-  "sheet": {"path": "plant_night.theme.css", "sha256": "41c92d9d5e32a724a0075b5799bee7c9de2cca6c1d197161a6a5b0cb2946a001"},
+  "sheet": {"path": "plant_night.theme.css", "sha256": "d1903dbd74f9f7d3e5a20d1c0108ce7f87d2cde45710df58b4956ff5d355722e"},
   "published_values": ["mix-temperature"]
 }

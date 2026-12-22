@@ -2,7 +2,7 @@
 #include "plant_primitives.hpp"
 
 #include <gui_forms/engine/part_generator/part_generator.hpp>
-#include <gui_forms/engine/types/engine_types.hpp>
+#include <gui_forms/types/engine_types/engine_types.hpp>
 
 #include <algorithm>
 #include <array>

@@ -34,8 +34,8 @@
 #include <gui_forms/control/product/resolved_product.hpp>
 #include <gui_forms/controls/panel.hpp>
 #include <gui_forms/engine/control_declarations/control_declarations.hpp>
-#include <gui_forms/engine/theme_rules/cascade_facts.hpp>
-#include <gui_forms/theme/part_painting/part_painting.hpp>
+#include <gui_forms/theme/theme_rules/cascade_facts.hpp>
+#include <gui_forms/engine/part_painting/part_painting.hpp>
 #include <gui_forms/theme/stock_anatomies/stock_anatomies.hpp>
 #include <gui_forms/theme/theme/theme.hpp>
 #include <gui_forms/theme/theme_compiler/theme_compiler.hpp>

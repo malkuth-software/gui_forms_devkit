@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from html.parser import HTMLParser
 from pathlib import Path
 
 # A paragraph that is only an image: ![alt](target "title").
@@ -260,6 +261,8 @@ def read_substitutions(root: Path) -> dict[str, str]:
 
 PUNCTUATION = set("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
 ROLE_AT = re.compile(r"\{([a-z][a-z0-9:_-]*)\}(`+)")
+# A link to a page only the site has (its _static/ tools).
+SITE_LINK_AT = re.compile(r'<a href="[^"]*_static/[^"]*">(.*?)</a>')
 AUTOLINK_AT = re.compile(r"<((?:https?|mailto):[^>\s]+)>")
 TITLE_TARGET = re.compile(r"^(.*?)\s*<([^<>]+)>$", re.S)
 STRONG = re.compile(r"\*\*(?!\s)(.+?)(?<!\s)\*\*|__(?!\s)(.+?)(?<!\s)__")
@@ -359,7 +362,7 @@ class Inline:
         found = TITLE_TARGET.match(body)
         label = found.group(1) if found is not None else ""
         target = found.group(2) if found is not None else body
-        if name == "src":
+        if name in ("src", "cpp:class"):
             return self.hold(CODE_ON + clean(label or target) + CODE_OFF)
         if name == "doc":
             made = self.links.resolve(target, self.here, self.page_id, self.source, self.line)
@@ -375,6 +378,9 @@ class Inline:
         if name == "term":
             # A glossary term: its words, as the reader sees them in the sentence.
             return self.hold(clean(label or target))
+        if name == "download":
+            # A file the site serves; the book says where it is.
+            return self.hold(clean(label or target) + " (on the documentation site)")
         raise self.fail(f"the role {{{name}}} is not one the importer understands")
 
     def bracket_end(self, text: str, start: int) -> int:
@@ -464,6 +470,14 @@ class Inline:
                     pieces.append(self.link(target, label))
                     index = close + 1
                     continue
+            if text.startswith("<a ", index):
+                site = SITE_LINK_AT.match(text, index)
+                if site is None:
+                    raise self.fail("a raw HTML link that is not to a page of the site's _static/")
+                pieces.append(self.hold(self.convert(site.group(1).rstrip(" \u2192"), in_link=True)))
+                pieces.append(" (on the documentation site)")
+                index = site.end()
+                continue
             auto = AUTOLINK_AT.match(text, index) if c == "<" else None
             if auto is not None and not in_link:
                 pieces.append(self.link(auto.group(1), clean(auto.group(1))))
@@ -526,6 +540,82 @@ NOTE_KINDS = ("note", "tip", "warning", "caution", "important", "attention", "da
               "admonition", "error")
 CODE_DIRECTIVES = ("code-block", "code", "sourcecode")
 IMAGE_DIRECTIVES = ("image", "figure")
+
+
+HTML_BLOCK = re.compile(r"^<(div|span|table|p|br|img|details|summary|section)\b")
+
+
+class HtmlBlock(HTMLParser):
+    """A block of raw HTML a page may hold: a table (its cells' text, bold,
+    italic, code and line breaks), or MathML, read by its aria-label."""
+
+    MARKS = {"b": "**", "strong": "**", "i": "*", "em": "*"}
+    PLAIN = ("div", "thead", "tbody", "wbr", "span")
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.open: list[str] = []
+        self.tables: list[tuple[list[list[str]], bool]] = []
+        self.formulas: list[str] = []
+        self.cell: list[str] | None = None
+        self.code: list[str] | None = None
+        self.problem = ""
+
+    def wrong(self, problem: str) -> None:
+        self.problem = self.problem or problem
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag not in ("br", "wbr"):
+            self.open.append(tag)
+        if "math" in self.open:
+            if tag == "math":
+                self.formulas.append(dict(attrs).get("aria-label") or "")
+                if not self.formulas[-1]:
+                    self.wrong("a formula with no aria-label")
+        elif tag == "table":
+            self.tables.append(([], False))
+        elif tag == "tr" and self.tables:
+            self.tables[-1][0].append([])
+        elif tag in ("th", "td") and self.tables and self.tables[-1][0]:
+            if dict(attrs).get("colspan") or dict(attrs).get("rowspan"):
+                self.wrong("a table cell that spans others")
+            if tag == "th" and "thead" in self.open:
+                self.tables[-1] = (self.tables[-1][0], True)
+            self.cell = []
+        elif tag == "code" and self.cell is not None:
+            self.code = []
+        elif tag == "br" and self.cell is not None:
+            # The verdict in bold, then how: one line of text here.
+            said = "".join(self.cell).rstrip()
+            self.cell = [said, ": " if said.endswith("**") else "; "]
+        elif tag in self.MARKS and self.cell is not None:
+            self.cell.append(self.MARKS[tag])
+        elif tag not in self.PLAIN:
+            self.wrong(f"the HTML tag <{tag}>")
+
+    def handle_endtag(self, tag: str) -> None:
+        if not self.open or self.open[-1] != tag:
+            self.wrong(f"the HTML tag </{tag}>, which closes nothing")
+            return
+        self.open.pop()
+        if tag == "code" and self.code is not None and self.cell is not None:
+            self.cell.append("`" + "".join(self.code) + "`")
+            self.code = None
+        elif tag in self.MARKS and self.cell is not None:
+            self.cell.append(self.MARKS[tag])
+        elif tag in ("th", "td") and self.cell is not None:
+            self.tables[-1][0][-1].append(re.sub(r"\s+", " ", "".join(self.cell)).strip())
+            self.cell = None
+
+    def handle_data(self, data: str) -> None:
+        if "math" in self.open:
+            return
+        if self.code is not None:
+            self.code.append(data)
+        elif self.cell is not None:
+            self.cell.append(re.sub(r"([\\`*_\[\]{}<])", r"\\\1", data))
+        elif data.strip():
+            self.wrong("text outside a table's cells")
 
 
 def split_cells(row: str, source: str, line: int) -> list[str]:
@@ -750,8 +840,23 @@ def parse_blocks(source: Source) -> list[Raw]:
                     blocks.append(Raw("note", start, text=" ".join(text_lines), name="quote"))
                     text_lines = []
             continue
-        if stripped.startswith("<") and re.match(r"^<(div|span|table|p|br|img|details|summary|section|a)\b", stripped):
-            raise fail(index, "raw HTML, which the importer does not understand")
+        if HTML_BLOCK.match(stripped):
+            flush()
+            start = index
+            html = HtmlBlock()
+            while index < len(lines):
+                html.feed(lines[index] + "\n")
+                index += 1
+                if html.problem or not html.open:
+                    break
+            if html.problem or html.open or not (html.tables or html.formulas):
+                why = html.problem or (f"<{html.open[-1]}> is not closed" if html.open else "no table or formula")
+                raise fail(start, f"raw HTML, which the importer does not understand ({why})")
+            for formula in html.formulas:
+                blocks.append(Raw("note", start, text=re.sub(r"([\\`*_\[\]{}<])", r"\\\1", formula), name="quote"))
+            for rows, head in html.tables:
+                blocks.append(Raw("table", start, rows=rows, head=head))
+            continue
         if not paragraph:
             paragraph_line = index
         paragraph.append(stripped)

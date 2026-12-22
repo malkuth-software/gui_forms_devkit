@@ -55,7 +55,7 @@ publish focus-visible
 publish selected
 publish enabled
 publish disabled
-state open
+state valve-open
 style --symbol-standard - choice use=paint choices=iso,isa initial=iso
 style --line-weight stem length use=paint minimum=0.5 maximum=4 initial=1
 control pipe-run

@@ -21,7 +21,7 @@
 #include <gui_forms/event/event/event.hpp>
 #include <gui_forms/presentation/presentation_types.hpp>
 #include <gui_forms/resources/application_resources/application_resources.hpp>
-#include <gui_forms/theme/part_painting/part_painting.hpp>
+#include <gui_forms/engine/part_painting/part_painting.hpp>
 #include <gui_forms/theme/theme/theme.hpp>
 
 #include <algorithm>

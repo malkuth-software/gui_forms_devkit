@@ -42,7 +42,7 @@
 #include <gui_forms/control/control/control.hpp>
 #include <gui_forms/control/stable_id/stable_id.hpp>
 #include <gui_forms/engine/effect_registry/effect_registry.hpp>
-#include <gui_forms/theme/part_painting/part_painting.hpp>
+#include <gui_forms/engine/part_painting/part_painting.hpp>
 #include <gui_forms/theme/types/control_visual_types.hpp>
 #include <gui_forms/types/geometry/geometry.hpp>
 

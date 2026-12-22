@@ -106,7 +106,7 @@ valve-symbol::part(body) {
   background: #181e18;
   border: 1px solid role(plant-stopped foreground);
 }
-valve-symbol::part(body):state(open) {
+valve-symbol::part(body):state(valve-open) {
   background: color-mix(in oklab, #181e18, role(plant-running foreground) 14%);
   border-color: role(plant-running foreground);
 }

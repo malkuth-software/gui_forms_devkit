@@ -14,7 +14,7 @@
 #include <gui_forms/events/mouse_events/mouse_events.hpp>
 #include <gui_forms/scheduler/types/scheduler_types.hpp>
 #include <gui_forms/semantics/types/semantic_types.hpp>
-#include <gui_forms/theme/part_painting/part_painting.hpp>
+#include <gui_forms/engine/part_painting/part_painting.hpp>
 #include <gui_forms/theme/stock_anatomies/stock_anatomies.hpp>
 #include <gui_forms/theme/types/theme_types.hpp>
 #include <gui_forms/types/painter/painter.hpp>
@@ -197,7 +197,7 @@ constexpr std::array<gf::PartField<ValveSymbol::Parts>, 6> valve_part_fields{{
      .member = &ValveSymbol::Parts::focus},
 }};
 constexpr std::array<gf::PartDeclaration, 6> valve_parts = gf::part_declarations(valve_part_fields);
-constexpr std::array<gf::CustomStateDeclaration, 1> valve_custom_states{{{.name = "open"}}};
+constexpr std::array<gf::CustomStateDeclaration, 1> valve_custom_states{{{.name = "valve_open"}}};
 constexpr gf::CustomStateIndex open_state{0U};
 
 constexpr gf::ControlAnatomy valve_anatomy_record{

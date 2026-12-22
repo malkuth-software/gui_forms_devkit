@@ -439,6 +439,24 @@ class Book(unittest.TestCase):
         self.assertIn("p\tThe settle runs first; Gate stays as text.", lines)
         self.assertIn("note\tnote\tThis view is interactive and is shown on the documentation site.", lines)
 
+    def test_html_tables_and_formulas(self) -> None:
+        (self.root / "docs/user/painting.md").write_text(
+            PAINTING + '\n<div class="c" tabindex="0">\n<table>\n<thead><tr><th scope="col">Task</th><th>A &amp; B</th></tr>'
+            '</thead>\n<tbody>\n<tr><th scope="row">Loads a_b*?</th><td class="cost"><b>Yes</b><br><code>Load<wbr>er</code>'
+            ' runs</td></tr>\n</tbody></table></div>\n\nAfter the table.\n\n'
+            '<div style="x"><math aria-label="One less two."><mn>1</mn></math></div>\n\nThe\n<a href="../_static/x.html">widget list</a> has two.\n\n'
+            'A {cpp:class}`gui_forms::Window` and {download}`the samples <../_static/r.csv>`.\n')
+        lines = self.page(self.write(), "doc/guide/painting")
+        self.assertIn("th\tTask\tA & B", lines)
+        self.assertIn(f"tr\tLoads a_b*?\t{BOLD}Yes{BOLD}: {CODE_ON}Loader{CODE_OFF} runs", lines)
+        self.assertIn("p\tAfter the table.", lines)
+        self.assertIn("note\tquote\tOne less two.", lines)
+        self.assertIn("p\tThe widget list (on the documentation site) has two.", lines)
+        self.assertIn(f"p\tA {CODE_ON}gui_forms::Window{CODE_OFF} and the samples (on the documentation site).", lines)
+
+    def test_html_it_does_not_know_is_an_error(self) -> None:
+        self.refused("painting.md", PAINTING + "\n<details><summary>x</summary></details>\n", "the HTML tag <details>")
+
     def test_a_figure_after_a_short_first_paragraph(self) -> None:
         # A page whose first long paragraph is a lone figure: the figure is an
         # image line, and the page's card takes its words from the paragraphs.
