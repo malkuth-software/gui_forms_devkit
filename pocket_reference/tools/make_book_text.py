@@ -221,7 +221,11 @@ def read_substitutions(root: Path) -> dict[str, str]:
         match = re.search(r"^\s*project\s*\(\s*GUIForms\s+VERSION\s+(\d+)\.(\d+)", cmake.read_text(), re.M)
         if match is not None:
             found["gf_version"] = f"{match.group(1)}.{match.group(2)}"
-    abi = root / "include/gui_forms/c/gf_abi.h"
+    # The header that defines the version: gf_abi_basic.h, or gf_abi.h itself
+    # in a GUI.Forms without it.
+    abi = root / "include/gui_forms/c/gf_abi_basic.h"
+    if not abi.is_file():
+        abi = root / "include/gui_forms/c/gf_abi.h"
     if abi.is_file():
         text = abi.read_text()
         major = re.search(r"^#define\s+GF_ABI_MAJOR\s+(\d+)u?\b", text, re.M)

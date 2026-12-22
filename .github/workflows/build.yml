@@ -192,6 +192,7 @@ jobs:
             /docs/integrity/STXC.md
             /packaging/RELEASE_NOTES.md
             /include/gui_forms/c/gf_abi.h
+            /include/gui_forms/c/gf_abi_basic.h
             /include/gui_forms/drawing_c_api.h
             /include/gui_forms/host/types/host_capabilities/host_capabilities.hpp
             /manifests/controls.json
