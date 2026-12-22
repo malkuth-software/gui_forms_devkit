@@ -158,6 +158,24 @@ if(GUI_FORMS_DEVKIT_REVIEW_THEMES)
     endforeach()
 endif()
 
+# The Gallery's identity (GUI.Forms application identity): its icon, name,
+# version and identifier in the executable and package, and the icon its
+# windows show. An SDK older than the function builds it without them; a
+# review build has its own above.
+if(NOT GUI_FORMS_DEVKIT_REVIEW_THEMES AND COMMAND gui_forms_application_identity)
+    if(APPLE)
+        set(_devkit_gallery gui_forms_gallery)
+    elseif(WIN32)
+        set(_devkit_gallery gui_forms_gallery_windows)
+    else()
+        set(_devkit_gallery gui_forms_gallery_linux)
+    endif()
+    gui_forms_application_identity(${_devkit_gallery}
+        NAME "GUI.Forms Gallery" ID local.guiforms.gallery VERSION "${GUIForms_VERSION_MAJOR}.${GUIForms_VERSION_MINOR}"
+        VENDOR "GUI.Forms" ICON "${CMAKE_CURRENT_SOURCE_DIR}/assets/gallery-icon.svg"
+        DESCRIPTION "Every GUI.Forms control" CATEGORIES "Development;")
+endif()
+
 # Explore (the File Manager demoboard).
 if(APPLE)
     gui_forms_devkit_program(gui_forms_file_manager_demoboard OUTPUT "File Manager Demoboard"
