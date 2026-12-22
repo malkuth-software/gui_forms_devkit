@@ -427,12 +427,18 @@ void test_part_value_answers(Specimens &specimens) {
         compile_into(window, ex::plant_room_package(ex::PlantRoom::night), ex::plant_compile_options());
     require(night.succeeded(), "the night room compiles");
     window.set_theme_override(night.theme());
+    // The night room declares the dark scheme alone, so the window takes it,
+    // as the exhibit's apply_room asks.
+    gf::PresentationOverrides overrides{};
+    overrides.colour_scheme = stxlib::Optional<gf::ColourScheme>::of(gf::ColourScheme::dark);
+    window.set_presentation_overrides(overrides);
     window.perform_layout();
     const gf::StyleValue head = gf::product::part_value(*specimens.tank, "shell", "--head-shape");
     require(head.authored && head.choice == 2U, "the night room's tank has a conical head");
     const gf::StyleValue valve_standard = gf::product::part_value(*specimens.valve, "", "--symbol-standard");
     require(valve_standard.authored && valve_standard.choice == 1U, "the night room draws ISA valves");
     window.set_theme_override(nullptr);
+    window.set_presentation_overrides(gf::PresentationOverrides{});
 }
 
 // -- the declarations file -------------------------------------------------------

@@ -206,11 +206,14 @@ void reads_arguments() {
           "an integer past 64 bits is refused");
 }
 
-void index_lookups(const ReferenceIndex &index) {
+void index_lookups(const pocket_reference::ReferenceContent &content) {
+    const ReferenceIndex &index = *content.index;
     const std::size_t frame = index.section_at("gui.forms.guide.painting-and-damage.the-frame");
     check(frame != pocket_reference::no_section, "an address names its section");
     const pocket_reference::Place place = index.place(frame);
-    check(place.page == "doc/guide/painting-and-damage" && place.anchor == "the-frame", "a section's place");
+    // A place names the page by its help record.
+    check(content.records.page_of(place.page) == "doc/guide/painting-and-damage" && place.anchor == "the-frame",
+          "a section's place");
     check(index.section_at("gui.forms.nowhere") == pocket_reference::no_section, "no section for no address");
     check(index.resolve("LiveSurface") == index.section_at("gui_forms::LiveSurface"), "a name one section has");
     check(index.generation() == "1.0.9+abcdef012345", "the generation is the pack's version and commit");
@@ -249,7 +252,7 @@ int main() {
             pocket_reference::make_reference_content(Book::from_text(markup, figures));
         golden_replies(*(*figured).index, fixtures + "/reference_golden.txt", "with figures");
         reads_arguments();
-        index_lookups(index);
+        index_lookups(*content);
     } catch (const std::exception &error) {
         std::cerr << "reference_index_tests: " << error.what() << '\n';
         return 1;

@@ -795,7 +795,7 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
         for (std::size_t index = 0U; index < anatomy.parts.size(); ++index) {
             const gf::PartDeclaration &part = anatomy.parts[index];
             gf::ListViewItem row{};
-            row.stable_id = "part." + std::string(part.name);
+            row.stable_id = "part." + kebab(part.name);
             row.text = kebab(part.name);
             const bool present = index < published.count && published.geometry[index].present;
             row.sub_items = {kebab(gf::part_role_name(part.role)), present ? std::string("present") : std::string("absent")};
@@ -850,7 +850,7 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
             const gf::ResolvedControlRecipe recipe =
                 gf::product::part_recipe(symbol, part.family, context, states, declared.name);
             gf::ListViewItem row{};
-            row.stable_id = "resolved." + std::string(declared.name);
+            row.stable_id = "resolved." + kebab(declared.name);
             row.text = kebab(declared.name);
             row.sub_items = {drawn, effect, hex_colour(recipe.recipe().text)};
             rows.push_back(std::move(row));
