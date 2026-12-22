@@ -25,12 +25,14 @@ panel.plant-board::part(face) {
   border: none;
 }
 
-/* -- By part role: these reach the three equipment types at once. -------- */
+/* -- By class and part: these reach the three equipment types at once. ---
+   A text colour is a named part's, never a role's; an outline is a focus
+   cue's, so the selected equipment's is its selection-focus part's. */
 
-.equipment::role(label) { color: role(plant-ink); }
-.equipment::role(label):disabled { color: role(plant-disabled); }
+.equipment::part(label) { color: role(plant-ink); }
+.equipment::part(label):disabled { color: role(plant-disabled); }
 .equipment::role(face):hover { border-color: role(plant-ink foreground); }
-.equipment::role(face):state(selected) { outline: 1px solid role(plant-ink foreground); outline-offset: 3px; }
+.equipment::part(selection-focus):state(selected) { outline: 1px solid role(plant-ink foreground); outline-offset: 3px; }
 .equipment::role(face):disabled { opacity: 0.6; }
 
 /* -- process-tank --------------------------------------------------------- */
@@ -65,14 +67,16 @@ process-tank::part(label):state(high-level) { color: role(plant-tripped); }
 process-tank::part(label):state(low-level) { color: role(plant-warning); }
 
 /* The heater lamp: out while off; lit while heating, its glow following
-   the mix temperature the program publishes. */
+   the mix temperature the program publishes, drawn by the program's
+   lamp-glow primitive. */
 process-tank::part(heater) {
   background: #080a08;
   border: 1px solid role(plant-stopped foreground);
 }
 process-tank::part(heater):state(heating) {
   background: linear-gradient(to bottom, #c98a32, #8a4a12);
-  opacity: clamp(0.3, calc((var(--mix-temperature) - 20) / 60), 1);
+  primitive: lamp-glow;
+  strength: clamp(0.3, calc((var(--mix-temperature) - 20) / 60), 1);
 }
 
 /* -- pump-symbol ---------------------------------------------------------- */

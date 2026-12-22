@@ -108,15 +108,21 @@ the rest.
 }
 @media (prefers-color-scheme: dark) { :root { plant-running: #82b361 on #141a14; } }
 
-/* By part role: reaches all three equipment types (each carries the class). */
-.equipment::role(label) { color: role(plant-ink); }
-.equipment::role(face):state(selected) { outline: 2px solid role(plant-ink foreground); }
+/* By class and part: reaches all three equipment types (each carries the class). */
+.equipment::part(label) { color: role(plant-ink); }
+.equipment::part(selection-focus):state(selected) { outline: 2px solid role(plant-ink foreground); outline-offset: 2px; }
 
 /* By type and custom state: each type its own. */
 pump-symbol::part(casing):state(tripped) { border-color: role(plant-tripped foreground); }
 process-tank::part(liquid):state(high-level) { background: ...; }
 ```
 
+- **A text color names a part, and an outline a focus cue.** `color` on a
+  role, or `outline` on a face, is dropped with warning W107. Each
+  equipment type therefore declares a `selection-focus` part, the size of
+  its face: a part whose name ends `-focus` is an inner focus cue, whose
+  outline a sheet may set, and the routine paints it round the face while
+  the equipment is selected.
 - **Application color roles** (`plant-running`, `plant-stopped`,
   `plant-tripped`, `plant-warning`, `plant-liquid`, and `plant-ink`,
   `plant-disabled` for text) replace the palette the operator station
@@ -146,9 +152,16 @@ process-tank::part(liquid):state(high-level) { background: ...; }
 
   ```css
   process-tank::part(heater):state(heating) {
-    opacity: clamp(0.4, calc((var(--mix-temperature) - 20) / 60), 1);
+    background: linear-gradient(to bottom, #ffd27a, #e8841a);
+    primitive: lamp-glow;
+    strength: clamp(0.4, calc((var(--mix-temperature) - 20) / 60), 1);
   }
   ```
+
+  A primitive's parameter takes such an expression; `opacity`, `scale` and
+  `translate` refuse one (E405). `lamp-glow` (`plant_primitives.hpp`) is
+  the program's own primitive: it draws the part's material as the engine
+  does and scales it by `strength`, the look `opacity` gives.
 
   Publishing repaints only the parts whose expressions read the value.
 
@@ -270,7 +283,7 @@ level alarm changes it, the transition's moving value. The primitive states its 
 about six operations a device pixel and forty a row, declared as 48 a
 pixel, a bound that holds for a part one pixel wide.
 
-The types, the primitive, the effect and the published value are also
+The types, the primitives, the effect and the published value are also
 written as a control declarations file,
 `pocket_reference/plant_equipment.controls`, the text
 `write_control_declarations(source)` gives for a `ControlDeclarationsSource`
@@ -285,8 +298,8 @@ gui_forms_add_theme_check(pocket_reference_interfaces themes/plant_night BASE wi
 ```
 
 The check compiles the packages as the program does: the plant's types
-beside the stock ones, a stand-in of `liquid-surface` checked by name and
-parameter, `trip-beacon` beside the built-in effects (checked by name; it
+beside the stock ones, stand-ins of `liquid-surface` and `lamp-glow` checked
+by name and parameter, `trip-beacon` beside the built-in effects (checked by name; it
 registers unverified there, because verification is a record in the
 program's binary, and the tool says so on standard error without a
 finding), and `mix-temperature` as a published value.

@@ -8,6 +8,7 @@ part setpoint-mark marker
 part heater indicator
 part label label
 part focus focus
+part selection-focus focus
 publish normal
 publish hot
 publish focused
@@ -30,6 +31,7 @@ part impeller glyph
 part lamp indicator
 part label label
 part focus focus
+part selection-focus focus
 publish normal
 publish hot
 publish focused
@@ -48,6 +50,7 @@ part stem divider
 part actuator actuator
 part label label
 part focus focus
+part selection-focus focus
 publish normal
 publish hot
 publish focused
@@ -72,5 +75,7 @@ parameter meniscus number minimum=0 maximum=8 default=2
 parameter bands number minimum=0 maximum=8 default=3
 parameter shade number minimum=0 maximum=0.6 default=0.18
 parameter tint colour default=#7fb0dcff
+primitive lamp-glow introduced=0.3 roles=indicator cost=512,64,0 outsets=8,8,8,8
+parameter strength number minimum=0 maximum=1 default=1
 effect trip-beacon parent=pump-symbol version=1 rate=20
 published-value mix-temperature

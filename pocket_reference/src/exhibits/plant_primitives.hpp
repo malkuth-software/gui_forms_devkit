@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-// The plant-equipment exhibit's drawing primitive and the registry its
+// The plant-equipment exhibit's drawing primitives and the registry its
 // themes select primitives from (theme extension, CONTRACT.md section 3).
 //
 // `liquid_surface` (written `liquid-surface` in a sheet) draws a tank's
@@ -20,8 +20,31 @@
 // times the real cost for the exhibit's tanks. No preparation, no
 // outsets, no engine inputs, no states read: the raster changes only with
 // its parameters, its size, its scale and the colour input.
+//
+// `lamp_glow` (written `lamp-glow`) draws a lamp at a strength a published
+// value may drive: the part's own material (the fills, border and corners
+// the sheet's rules give it), as the engine's material primitive draws it,
+// with every pixel scaled by `strength`. That is what `opacity` at the
+// same value gives; `opacity` admits no value read per frame, and a
+// primitive's parameter does. With no value published the strength is its
+// default, 1. A sheet selects it on the heater:
+//
+//   process-tank::part(heater):state(heating) {
+//     background: linear-gradient(to bottom, #ffd27a, #e8841a);
+//     primitive: lamp-glow;
+//     strength: clamp(0.4, calc((var(--mix-temperature) - 20) / 60), 1);
+//   }
+//
+// Its cost is declared as the material primitive's own, the most a load
+// check admits: the scaling adds a table read a byte, and the material's
+// real work is bounded by its bake budget (accepts). Its outsets are the
+// material's, for outer shadows and glows.
 #include <gui_forms/engine/primitive_registry/primitive_registry.hpp>
+#include <gui_forms/theme/types/theme_types.hpp>
 
+#include <stxlib/optional.hpp>
+
+#include <cstddef>
 #include <span>
 
 namespace pocket_reference::exhibits {
@@ -29,6 +52,30 @@ namespace pocket_reference::exhibits {
 class LiquidSurfacePrimitive final : public gui_forms::EnginePrimitive {
   public:
     [[nodiscard]] const gui_forms::PrimitiveDescriptor &descriptor() const noexcept override;
+
+  private:
+    void derive(const gui_forms::PrimitiveParameterBlock &parameters, const gui_forms::PrimitiveTarget &target,
+                std::span<double> values) const noexcept override;
+    void fill(const gui_forms::PrimitiveParameterBlock &parameters, const gui_forms::PrimitiveTarget &target,
+              std::span<const double> prepared, const gui_forms::PartRasterView &destination) const noexcept override;
+};
+
+class LampGlowPrimitive final : public gui_forms::EnginePrimitive {
+  public:
+    [[nodiscard]] const gui_forms::PrimitiveDescriptor &descriptor() const noexcept override;
+    [[nodiscard]] bool blank(const gui_forms::PrimitiveParameterBlock &parameters) const noexcept override;
+    // The material's own answers, for the face it draws.
+    [[nodiscard]] stxlib::Optional<gui_forms::ControlVisualRole>
+    theme_material(const gui_forms::PrimitiveParameterBlock &parameters,
+                   gui_forms::ControlVisualRole family) const noexcept override;
+    [[nodiscard]] std::size_t image_variants(const gui_forms::PrimitiveParameterBlock &parameters,
+                                             const gui_forms::PrimitiveTarget &target,
+                                             std::span<gui_forms::ImageVariantRequest> requests) const noexcept override;
+    [[nodiscard]] bool accepts(const gui_forms::PrimitiveParameterBlock &parameters,
+                               const gui_forms::PrimitiveTarget &target) const noexcept override;
+    [[nodiscard]] gui_forms::MaterialDither
+    affordable_dither(const gui_forms::PrimitiveParameterBlock &parameters,
+                      const gui_forms::PrimitiveTarget &target) const noexcept override;
 
   private:
     void derive(const gui_forms::PrimitiveParameterBlock &parameters, const gui_forms::PrimitiveTarget &target,

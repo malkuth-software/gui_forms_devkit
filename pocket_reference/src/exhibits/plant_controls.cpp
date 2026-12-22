@@ -61,7 +61,7 @@ constexpr std::array<gf::AnatomyState, 4> pipe_states_declared{{
     gf::AnatomyState::disabled,
 }};
 
-constexpr std::array<gf::PartField<ProcessTank::Parts>, 8> tank_part_fields{{
+constexpr std::array<gf::PartField<ProcessTank::Parts>, 9> tank_part_fields{{
     {.declaration = {.name = "region", .role = gf::PartRole::region, .composed_from = {}, .states = {}},
      .member = &ProcessTank::Parts::region},
     {.declaration = {.name = "shell", .role = gf::PartRole::face, .composed_from = {}, .states = {}},
@@ -78,8 +78,10 @@ constexpr std::array<gf::PartField<ProcessTank::Parts>, 8> tank_part_fields{{
      .member = &ProcessTank::Parts::label},
     {.declaration = {.name = "focus", .role = gf::PartRole::focus, .composed_from = {}, .states = {}},
      .member = &ProcessTank::Parts::focus},
+    {.declaration = {.name = "selection_focus", .role = gf::PartRole::focus, .composed_from = {}, .states = {}},
+     .member = &ProcessTank::Parts::selection_focus},
 }};
-constexpr std::array<gf::PartDeclaration, 8> tank_parts = gf::part_declarations(tank_part_fields);
+constexpr std::array<gf::PartDeclaration, 9> tank_parts = gf::part_declarations(tank_part_fields);
 constexpr std::array<gf::CustomStateDeclaration, 3> tank_custom_states{{
     {.name = "high_level"},
     {.name = "low_level"},
@@ -149,7 +151,7 @@ constexpr gf::ControlAnatomy tank_anatomy_record{
     .style_properties = tank_style_properties,
 };
 
-constexpr std::array<gf::PartField<PumpSymbol::Parts>, 7> pump_part_fields{{
+constexpr std::array<gf::PartField<PumpSymbol::Parts>, 8> pump_part_fields{{
     {.declaration = {.name = "region", .role = gf::PartRole::region, .composed_from = {}, .states = {}},
      .member = &PumpSymbol::Parts::region},
     {.declaration = {.name = "casing", .role = gf::PartRole::face, .composed_from = {}, .states = {}},
@@ -164,8 +166,10 @@ constexpr std::array<gf::PartField<PumpSymbol::Parts>, 7> pump_part_fields{{
      .member = &PumpSymbol::Parts::label},
     {.declaration = {.name = "focus", .role = gf::PartRole::focus, .composed_from = {}, .states = {}},
      .member = &PumpSymbol::Parts::focus},
+    {.declaration = {.name = "selection_focus", .role = gf::PartRole::focus, .composed_from = {}, .states = {}},
+     .member = &PumpSymbol::Parts::selection_focus},
 }};
-constexpr std::array<gf::PartDeclaration, 7> pump_parts = gf::part_declarations(pump_part_fields);
+constexpr std::array<gf::PartDeclaration, 8> pump_parts = gf::part_declarations(pump_part_fields);
 constexpr std::array<gf::CustomStateDeclaration, 2> pump_custom_states{{
     {.name = "running"},
     {.name = "tripped"},
@@ -182,7 +186,7 @@ constexpr gf::ControlAnatomy pump_anatomy_record{
     .style_properties = pump_style_properties,
 };
 
-constexpr std::array<gf::PartField<ValveSymbol::Parts>, 6> valve_part_fields{{
+constexpr std::array<gf::PartField<ValveSymbol::Parts>, 7> valve_part_fields{{
     {.declaration = {.name = "region", .role = gf::PartRole::region, .composed_from = {}, .states = {}},
      .member = &ValveSymbol::Parts::region},
     {.declaration = {.name = "body", .role = gf::PartRole::face, .composed_from = {}, .states = {}},
@@ -195,8 +199,10 @@ constexpr std::array<gf::PartField<ValveSymbol::Parts>, 6> valve_part_fields{{
      .member = &ValveSymbol::Parts::label},
     {.declaration = {.name = "focus", .role = gf::PartRole::focus, .composed_from = {}, .states = {}},
      .member = &ValveSymbol::Parts::focus},
+    {.declaration = {.name = "selection_focus", .role = gf::PartRole::focus, .composed_from = {}, .states = {}},
+     .member = &ValveSymbol::Parts::selection_focus},
 }};
-constexpr std::array<gf::PartDeclaration, 6> valve_parts = gf::part_declarations(valve_part_fields);
+constexpr std::array<gf::PartDeclaration, 7> valve_parts = gf::part_declarations(valve_part_fields);
 constexpr std::array<gf::CustomStateDeclaration, 1> valve_custom_states{{{.name = "valve_open"}}};
 constexpr gf::CustomStateIndex open_state{0U};
 
@@ -249,6 +255,9 @@ std::vector<gf::ControlAnatomy> make_stock_and_plant() {
 
 constexpr double label_height = 18.0;
 constexpr double label_gap = 4.0;
+// How far past a face the selection outline reaches: the packages' widths
+// and offsets sum to it (2 + 2 by day, 1 + 3 by night).
+constexpr double selection_reach = 4.0;
 // A tank: the margin either side of its shell, for the level marks on the
 // left and the setpoint mark on the right; the marks' length; the shell's
 // wall; the head's depth as a share of the shell's width.
@@ -407,6 +416,29 @@ void PlantSymbol::paint_focus(gf::Painter &painter, const gf::PartGeometry &geom
     gf::paint_part(painter, *this, focus);
 }
 
+gf::PartGeometry PlantSymbol::selection_cue(gf::Rect face, gf::AnatomyStateSet shown) noexcept {
+    gf::PartGeometry cue = gf::PartGeometry::from_bounds(face);
+    // A cue draws its outline in the focus-visible state.
+    shown.insert(gf::AnatomyState::focus_visible);
+    cue.drawn_states.set(shown);
+    return cue;
+}
+
+void PlantSymbol::paint_selection(gf::Painter &painter, const gf::PartGeometry &geometry,
+                                  double corner_radius) const {
+    const gf::AnatomyStateSet states = geometry.drawn_state_set();
+    if (!geometry.present || !states.contains(gf::AnatomyState::selected))
+        return;
+    gf::PartPaint cue{};
+    cue.role = gf::PartRole::focus;
+    cue.family = gf::ControlVisualRole::panel;
+    cue.bounds = geometry.drawn_bounds();
+    cue.states = states;
+    cue.corner_radius.set(corner_radius);
+    cue.key.set(gf::PartKey{"selection_focus", {}, {}});
+    gf::paint_part(painter, *this, cue);
+}
+
 void PlantSymbol::on_mouse_down(gf::MouseEventArgs &arguments) {
     gf::Control::on_mouse_down(arguments);
     if (arguments.handled || arguments.button != gf::PointerButton::primary || listener_ == nullptr)
@@ -480,6 +512,11 @@ void ProcessTank::arrange(gf::Rect final_bounds) {
     layout_ = layout;
 }
 
+gf::Insets ProcessTank::visual_outsets() const noexcept {
+    const gf::Insets outsets{0.0, selection_reach, 0.0, 0.0};
+    return outsets;
+}
+
 double ProcessTank::level_y(double percent) const noexcept {
     const double fraction = std::clamp(percent, 0.0, 100.0) / 100.0;
     const double y = layout_.vessel.y + layout_.vessel.height * (1.0 - fraction);
@@ -493,7 +530,11 @@ void ProcessTank::publish_part_geometry(std::span<gf::PartGeometry> geometry) co
     record.shell = gf::PartGeometry::from_bounds(layout_.shell);
     const double top = level_y(reading_.level);
     const gf::Rect vessel = layout_.vessel;
-    record.liquid = gf::PartGeometry::from_bounds(gf::Rect{vessel.x, top, vessel.width, vessel.y + vessel.height - top});
+    // The liquid is a part of every tank: an empty one's has no height, and
+    // is present all the same (presence follows the configuration, never a
+    // reading).
+    record.liquid.bounds = gf::Rect{vessel.x, top, vessel.width, vessel.y + vessel.height - top};
+    record.liquid.present = true;
     record.level_marks = gf::PartGeometry::from_bounds(
         gf::Rect{layout_.marks.x, layout_.marks.y - mark_thickness * 0.5, layout_.marks.width,
                  layout_.marks.height + mark_thickness});
@@ -515,6 +556,7 @@ void ProcessTank::publish_part_geometry(std::span<gf::PartGeometry> geometry) co
     draw_with(record.heater, shown);
     draw_with(record.label, shown);
     draw_with(record.focus, shown);
+    record.selection_focus = selection_cue(layout_.shell, shown);
     gf::write_parts(anatomy(), tank_part_fields, record, geometry);
 }
 
@@ -556,13 +598,16 @@ void ProcessTank::on_paint(gf::Painter &painter, gf::Rect local_damage) {
             gf::Point{shell.x, shell.y + shell.height},
         }};
         const gf::PaintPathView outline{std::span<const gf::PaintPathVerb>(verbs), std::span<const gf::Point>(points)};
+        paint_selection(painter, declared.selection_focus, 0.0);
         part.corner_radius.set(0.0);
         painter.save();
         painter.clip_path(outline, gf::PolygonFillRule::nonzero);
         gf::paint_part(painter, *this, part);
         painter.restore();
     } else {
-        part.corner_radius.set(head == flat_head ? 2.0 : layout_.head);
+        const double radius = head == flat_head ? 2.0 : layout_.head;
+        paint_selection(painter, declared.selection_focus, radius);
+        part.corner_radius.set(radius);
         gf::paint_part(painter, *this, part);
     }
 
@@ -739,6 +784,7 @@ void PumpSymbol::publish_part_geometry(std::span<gf::PartGeometry> geometry) con
     draw_with(record.lamp, shown);
     draw_with(record.label, shown);
     draw_with(record.focus, shown);
+    record.selection_focus = selection_cue(layout_.casing, shown);
     gf::write_parts(anatomy(), pump_part_fields, record, geometry);
 }
 
@@ -893,6 +939,7 @@ void PumpSymbol::on_paint(gf::Painter &painter, gf::Rect local_damage) {
     casing.states = declared.casing.drawn_state_set();
     casing.corner_radius.set(casing.bounds.width * 0.5);
     casing.key.set(gf::PartKey{"casing", {}, {}});
+    paint_selection(painter, declared.selection_focus, casing.bounds.width * 0.5);
     gf::paint_part(painter, *this, casing);
     if (style_choice(*this, "", "--symbol-standard", iso_standard) == isa_standard) {
         // ISA: the tangential discharge, a nozzle along the casing's top
@@ -1019,6 +1066,7 @@ void ValveSymbol::publish_part_geometry(std::span<gf::PartGeometry> geometry) co
     draw_with(record.actuator, shown);
     draw_with(record.label, shown);
     draw_with(record.focus, shown);
+    record.selection_focus = selection_cue(layout_.body, shown);
     gf::write_parts(anatomy(), valve_part_fields, record, geometry);
 }
 
@@ -1044,6 +1092,7 @@ void ValveSymbol::on_paint(gf::Painter &painter, gf::Rect local_damage) {
     // The body: two pointed faces meeting at their tips, the drafting
     // symbol of a valve; one piece each, keyed "inlet" and "outlet".
     const gf::Rect body = declared.body.drawn_bounds();
+    paint_selection(painter, declared.selection_focus, 0.0);
     const double half = body.width * 0.5;
     gf::PartPaint face{};
     face.role = gf::PartRole::face;

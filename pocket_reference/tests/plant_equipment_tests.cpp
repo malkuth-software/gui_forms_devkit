@@ -466,6 +466,8 @@ void test_declarations_file_matches_the_code() {
             "the declarations file declares the plant's four types");
     require((*back.declarations).primitives().find("liquid_surface") != nullptr,
             "the declarations file declares the liquid surface");
+    require((*back.declarations).primitives().find("lamp_glow") != nullptr,
+            "the declarations file declares the lamp glow");
     const gf::EffectRegistry &effects = (*back.declarations).effects();
     require(effects.count() == 1U && effects.find("trip_beacon") != nullptr,
             "the declarations file declares the trip beacon and no built-in effect");

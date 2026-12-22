@@ -514,8 +514,8 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
     }
 
     void prepare_symbol(PlantSymbol &symbol) {
-        // One class on every symbol, so a rule by part role reaches the
-        // three types at once (`.equipment::role(label)`).
+        // One class on every symbol, so a rule by the class reaches the
+        // three types at once (`.equipment::part(label)`).
         static_cast<void>(symbol.add_class("equipment"));
         symbol.set_listener(this);
     }

@@ -12,10 +12,14 @@
 //                  high-level, low-level, heating
 //   pump-symbol    a pump: casing, impeller, ports, status lamp; custom
 //                  states running, tripped; Space or Enter toggles it
-//   valve-symbol   a valve: body, stem, actuator; custom state open; Space
-//                  or Enter opens or closes it
+//   valve-symbol   a valve: body, stem, actuator; custom state
+//                  valve-open; Space or Enter opens or closes it
 //   pipe-run       a straight run of pipe: wall and bore; custom state
 //                  flowing
+//
+// The tank, the pump and the valve also declare selection-focus, the size
+// of their face: an inner focus cue, which is what a sheet may outline,
+// painted round the face while the equipment is selected.
 //
 // Every type declares an anatomy (named parts on the shared part roles,
 // the standard states it shows, its custom states), publishes its parts'
@@ -105,6 +109,14 @@ class PlantSymbol : public gui_forms::Control {
     void paint_label(gui_forms::Painter &painter, const gui_forms::PartGeometry &geometry,
                      std::string_view text) const;
     void paint_focus(gui_forms::Painter &painter, const gui_forms::PartGeometry &geometry) const;
+    // The selection_focus part of the face `face` drawn in `shown`: the cue
+    // whose outline marks the selected equipment, in the look of a focus cue.
+    [[nodiscard]] static gui_forms::PartGeometry selection_cue(gui_forms::Rect face,
+                                                               gui_forms::AnatomyStateSet shown) noexcept;
+    // Paints that part round a face of `corner_radius` while the symbol is
+    // selected.
+    void paint_selection(gui_forms::Painter &painter, const gui_forms::PartGeometry &geometry,
+                         double corner_radius) const;
 
     void on_mouse_down(gui_forms::MouseEventArgs &arguments) override;
     void on_key_down(gui_forms::KeyEventArgs &arguments) override;
@@ -152,6 +164,7 @@ class ProcessTank final : public PlantSymbol {
         gui_forms::PartGeometry heater;
         gui_forms::PartGeometry label;
         gui_forms::PartGeometry focus;
+        gui_forms::PartGeometry selection_focus;
     };
     [[nodiscard]] Parts parts() const;
 
@@ -160,6 +173,9 @@ class ProcessTank final : public PlantSymbol {
     [[nodiscard]] gui_forms::SemanticDescriptor semantic_descriptor() const override;
     void arrange(gui_forms::Rect final_bounds) override;
     void on_paint(gui_forms::Painter &painter, gui_forms::Rect local_damage) override;
+    // The shell reaches the control's top edge, so its selection outline
+    // reaches past it.
+    [[nodiscard]] gui_forms::Insets visual_outsets() const noexcept override;
 
   protected:
     void publish_part_geometry(std::span<gui_forms::PartGeometry> geometry) const override;
@@ -219,6 +235,7 @@ class PumpSymbol final : public PlantSymbol {
         gui_forms::PartGeometry lamp;
         gui_forms::PartGeometry label;
         gui_forms::PartGeometry focus;
+        gui_forms::PartGeometry selection_focus;
     };
     [[nodiscard]] Parts parts() const;
 
@@ -288,6 +305,7 @@ class ValveSymbol final : public PlantSymbol {
         gui_forms::PartGeometry actuator;
         gui_forms::PartGeometry label;
         gui_forms::PartGeometry focus;
+        gui_forms::PartGeometry selection_focus;
     };
     [[nodiscard]] Parts parts() const;
 
