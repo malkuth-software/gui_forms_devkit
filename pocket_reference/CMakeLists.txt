@@ -174,7 +174,7 @@ set_target_properties(pocket-reference PROPERTIES OUTPUT_NAME PocketReference)
 if(COMMAND gui_forms_application_identity)
   gui_forms_application_identity(pocket-reference
     NAME "Pocket Reference" ID com.malkuthsoft.pocketreference VERSION ${PROJECT_VERSION}
-    VENDOR "Malkuth Software" ICON assets/app-icon.svg
+    VENDOR "Malkuth Software" ICON assets/app-icon.svg ICNS assets/app-icon.icns
     DESCRIPTION "GUI.Forms API reference" CATEGORIES "Development;Documentation;")
 endif()
 target_link_libraries(pocket-reference PRIVATE pocket_reference_interfaces GUIForms::Application stxlib::algorithms
