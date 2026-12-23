@@ -84,6 +84,10 @@ This does not cover everything. The program still ends, or goes wrong, when a pl
 - writes into memory that is not its own;
 - crashes while it holds a lock of the system, which then stays locked.
 
+A plug-in that hangs on the user interface's thread hangs the whole program: nothing watches
+that thread, and the plug-in is not taken out. Its editor, its parameters and its loading all
+run there, and so does a wait for a lock that its crashed or hanging audio half holds.
+
 ## How it is made
 
 | File | What it holds |
