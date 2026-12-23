@@ -2,8 +2,8 @@
 
 A patch of audio effects, played live from an input device to an output device. It is an
 example shown inside Pocket Reference: the patch is GUI.Forms' `NodeCanvas` over a
-`NodeGraph`, and the sound goes through `GUIForms::Audio`. The view is built only when the
-SDK has the audio component.
+`NodeGraph`, and the sound goes through `GUIForms::Audio`. The devkit's build of
+Pocket Reference requires that component in the SDK.
 
 ## Using it
 
