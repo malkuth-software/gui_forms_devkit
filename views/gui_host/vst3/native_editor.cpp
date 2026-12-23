@@ -93,7 +93,7 @@ NativeEditor::~NativeEditor() {
 
 // The view is made to ask it, and kept for the open that follows.
 bool NativeEditor::offered() {
-    if (phase_ == Phase::left_behind || plug_in_.module().given_up()) {
+    if (phase_ == Phase::detaching || plug_in_.module().given_up()) {
         return false;
     }
     if (view_.present()) {
@@ -201,60 +201,46 @@ void NativeEditor::attach_view() {
 // -- closing ------------------------------------------------------------------------------
 
 void NativeEditor::close() noexcept {
-    if (phase_ == Phase::left_behind) {
-        return;
-    }
-    if (plug_in_.module().given_up()) {
-        leave_behind();
+    // Closed from inside the plug-in's own calls: they end first.
+    if (phase_ == Phase::detaching) {
         return;
     }
     // Ends the loan, in which the view goes; a window that a person closed
     // has none.
-    if (foreign_ != nullptr) {
+    if (foreign_ != nullptr && !plug_in_.module().given_up()) {
         (*foreign_).take_back();
     }
-    // A view that never got as far as a loan.
+    // A view that never got as far as a loan, or is not to be called.
     detach_view();
     destroy_window();
     foreign_.reset();
 }
 
-void NativeEditor::on_loan_ending(void* context) noexcept {
-    NativeEditor& editor = *static_cast<NativeEditor*>(context);
-    if (editor.plug_in_.module().given_up()) {
-        editor.run_loop_.abandon();
-        editor.view_.forget();
-        editor.phase_ = Phase::left_behind;
-        return;
-    }
-    editor.detach_view();
-}
+void NativeEditor::on_loan_ending(void* context) noexcept { (*static_cast<NativeEditor*>(context)).detach_view(); }
 
 // The frame goes first, then the view: no size is asked for on the way out.
+// The plug-in may be given up while it does this, so that is asked each time.
 void NativeEditor::detach_view() noexcept {
-    const bool attached = std::exchange(phase_, Phase::closed) == Phase::attached;
-    if (attached) {
+    const Module& code = plug_in_.module();
+    const bool attached = std::exchange(phase_, Phase::detaching) == Phase::attached;
+    if (attached && !code.given_up()) {
         static_cast<void>((*view_).setFrame(nullptr));
+    }
+    if (attached && !code.given_up()) {
         static_cast<void>((*view_).removed());
     }
-    run_loop_.end();
-    static_cast<void>(view_.let_go());
-}
-
-void NativeEditor::leave_behind() noexcept {
-    phase_ = Phase::left_behind;
-    run_loop_.abandon();
-    view_.forget();
-    if (foreign_ == nullptr || !(*foreign_).lent()) {
-        destroy_window();
-        return;
+    if (code.given_up()) {
+        // The loop before the loan, which it goes with.
+        run_loop_.abandon();
+        view_.forget();
+        if (foreign_ != nullptr) {
+            (*foreign_).abandon();
+        }
+    } else {
+        run_loop_.end();
+        static_cast<void>(view_.let_go());
     }
-    if (disarm((*foreign_).lent_parent())) {
-        (*foreign_).take_back();
-        destroy_window();
-        return;
-    }
-    static_cast<void>((*link_).window.hide());
+    phase_ = Phase::closed;
 }
 
 void NativeEditor::destroy_window() noexcept {

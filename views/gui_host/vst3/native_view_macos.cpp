@@ -16,8 +16,4 @@ void* attachable(const GuestParent& parent) noexcept {
     return view;
 }
 
-// AppKit tells a view that it leaves its window, and its class answers with
-// the plug-in's code. No call takes that away from a live object.
-bool disarm(const GuestParent&) noexcept { return false; }
-
 } // namespace gui_forms::gui_host::vst3

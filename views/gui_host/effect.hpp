@@ -115,9 +115,8 @@ public:
     // Opens the editor, or raises it when it is open.
     [[nodiscard]] virtual Outcome open(const EditorPlace& place) = 0;
     // Takes the effect's view out of the window, then the window away.
-    // Nothing while it is closed. An effect that was given up is not called:
-    // the window goes, or is hidden for good where the system would call the
-    // effect to end it.
+    // Nothing while it is closed. An effect that was given up is not called,
+    // and its view is let lie.
     virtual void close() noexcept = 0;
 
 protected:

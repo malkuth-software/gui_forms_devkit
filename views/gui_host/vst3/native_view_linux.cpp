@@ -19,8 +19,4 @@ void* attachable(const GuestParent& parent) noexcept {
     return window;
 }
 
-// The X server destroys the windows; the plug-in only hears of it through the
-// loop, which no longer calls it.
-bool disarm(const GuestParent&) noexcept { return true; }
-
 } // namespace gui_forms::gui_host::vst3

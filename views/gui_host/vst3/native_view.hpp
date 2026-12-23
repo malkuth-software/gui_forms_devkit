@@ -18,9 +18,4 @@ namespace gui_forms::gui_host::vst3 {
 // The lent parent as a view takes it; null when it is not this system's.
 [[nodiscard]] void* attachable(const GuestParent& parent) noexcept;
 
-// For a plug-in whose code is never called again: takes that code out of the
-// view it left in `parent`, so that the parent can be destroyed without
-// running any. False when it cannot be: the parent must then stay.
-[[nodiscard]] bool disarm(const GuestParent& parent) noexcept;
-
 } // namespace gui_forms::gui_host::vst3

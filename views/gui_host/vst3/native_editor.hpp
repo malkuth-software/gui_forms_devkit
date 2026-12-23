@@ -47,9 +47,10 @@ private:
 // lent to the plug-in's view (ForeignView), and however the window ends, the
 // view is taken out of it first.
 //
-// A plug-in that was given up is not called again. Its window goes where the
-// system lets it go without running the plug-in's code; where it does not,
-// the window is hidden and stays, with everything the view may still use.
+// A plug-in that was given up is not called again: its view is left in the
+// lent parent, which ForeignView gives up with it (ForeignView::abandon). On
+// macOS the native window goes the same way, which is one more reason that an
+// editor never shares its window.
 class NativeEditor final : public EffectEditor {
 public:
     // Made on the UI thread; `plug_in` outlives this.
@@ -71,8 +72,8 @@ private:
         // The window is being made: it takes no size yet.
         opening,
         attached,
-        // The plug-in was given up while its editor was open.
-        left_behind,
+        // The view is being taken out, in calls of the plug-in's.
+        detaching,
     };
     // What the window's callbacks hold: they may outlive the editor.
     struct Link final {
@@ -91,8 +92,8 @@ private:
     void attach_view();
     // ForeignView's closing call: the native parent is about to go.
     static void on_loan_ending(void* context) noexcept;
+    // The one end of a view, whether or not it was attached.
     void detach_view() noexcept;
-    void leave_behind() noexcept;
     void destroy_window() noexcept;
 
     [[nodiscard]] bool may_resize(Size size);

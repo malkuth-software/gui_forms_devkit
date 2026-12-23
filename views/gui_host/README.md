@@ -90,15 +90,14 @@ The run asks the system for the priority of an audio thread and loses it the mom
 given up. Where the system refuses, the effects play at normal priority, and Audio Settings
 says so: it explains late blocks. The first start of the program can take some 200 ms.
 
-The view such an effect leaves in its editor's window is not called to end it:
+The view such an effect leaves in its editor's window is not called again, not even to end
+it. `ForeignView::abandon` gives it up with the place it was lent, and its window closes:
 
-| System | What happens to it |
+| System | What is left of it |
 |---|---|
-| Windows | Every window of the view gets the system's own window procedure, and is then destroyed with the editor's window. A view with windows of another thread or process is hidden instead, as on macOS. |
-| macOS | The editor's window is hidden and stays while GUI_Host is open: AppKit would run the view's code to take it out. It does so when GUI_Host closes, and a crash there ends the program. |
-| X11 | The window is destroyed. The X server ends the view's windows, and the loop no longer calls the plug-in. |
-
-On every system, timers and threads the plug-in has from elsewhere go on.
+| Windows | Nothing: its windows get the system's own window procedure and are destroyed, and only what their own would have freed is lost. A view with windows of another thread or process is kept, hidden, until the program ends. |
+| macOS | The system's window with everything in it, hidden, until the program ends. |
+| X11 | Nothing: the X server destroys its windows. |
 
 The price is delay: the output is at least one block behind the input, and more when the
 device asks for several blocks at once. The status line shows it, and counts the blocks that
@@ -110,6 +109,8 @@ This does not cover everything. The program still ends, or goes wrong, when a pl
 - crashes on a thread it made itself;
 - calls `abort()` or lets a C++ exception escape;
 - writes into memory that is not its own;
+- goes on after its crash: its own threads, timers and hooks keep running, and so do windows
+  it opened beside its editor;
 - crashes while it holds a lock of the system, which then stays locked.
 
 A plug-in that hangs on the user interface's thread hangs the whole program: nothing watches
@@ -172,7 +173,7 @@ callback never waits, locks or allocates.
 17. With the editor open, move a cable, and use a plug-in that changes its latency from its
     editor: the audio restarts and the editor stays.
 18. With the editor open, have the effect crash, then hang: its window goes, the program goes
-    on, and Edit says why there is no editor. On macOS, then close GUI_Host.
+    on, and Edit says why there is no editor. Then close GUI_Host: Pocket Reference goes on.
 19. On X11, watch an editor with moving meters and drop-down lists for a minute, close it, and
     open it again.
 20. Open an effect that has no editor: its parameters are shown.
