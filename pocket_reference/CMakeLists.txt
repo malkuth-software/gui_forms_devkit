@@ -237,7 +237,8 @@ else()
   target_link_libraries(pocket-reference-map-model-tests PRIVATE pocket_reference_map)
   gui_forms_use_library_allocator(pocket-reference-map-model-tests)
 endif()
-# The embedded guest's demonstration host, from the devkit's view library.
+# GUI Host, which plays live audio through a chain of effects, from the
+# devkit's view library.
 # package_parts.txt lists the third-party parts the program holds beyond the
 # SDK's, empty for none: tools/package.py ships their notices.
 set(pocket_reference_parts "")

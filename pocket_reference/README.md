@@ -126,7 +126,10 @@ program remembers the choice.
   through `GUIForms::A661` (`avionics-panel`, `naval-panel`, `radio-panel`,
   `engine-room-panel`), and in the devkit there is `mockup-factory`.
 - **Showcase Views**, in the devkit: `process-control`, `data-workbench`,
-  `touch-start`, `correspondence` and `code-zoom` (with its font sandbox).
+  `touch-start`, `correspondence`, `code-zoom` (with its font sandbox) and,
+  where the SDK has its audio component, `gui-host.window`: live audio
+  through a chain of effects, VST3 plug-ins included
+  (`../views/gui_host/README.md`).
 
 From the command line:
 

@@ -18,6 +18,8 @@
 
 namespace pocket_reference {
 
+struct InterfaceSpec;
+
 class InterfaceLauncher final {
   public:
     // `main_id` is the main window's stable id, the owner of every window
@@ -36,6 +38,7 @@ class InterfaceLauncher final {
     // As open, for a page that opens another; a refusal is written to
     // standard error, since the page has no place of its own to say it.
     void open_from_page(std::string_view id, std::string_view detail);
+    [[nodiscard]] const std::string &main_id() const noexcept { return main_id_; }
     [[nodiscard]] std::size_t opened() const noexcept { return opened_; }
 
   private:
@@ -47,9 +50,21 @@ class InterfaceLauncher final {
     bool tools_registered_{};
 };
 
-// The main window's ready callback: attaches the launcher.
+// The ready callback of an interface's own window: calls the interface's
+// ready hook (InterfaceSpec::ready), when it has one, with the stable id the
+// window was opened with.
+struct InterfaceReady final {
+    const InterfaceSpec *spec{};
+    std::string window_id{};
+    void operator()(gui_forms::Window &window, gui_forms::ApplicationWindowHandle handle) const;
+};
+
+// The main window's ready callback: attaches the launcher, then calls the
+// ready hook of `spec`, the interface --interface opened as the main window
+// (null for the reference).
 struct LauncherReady final {
     InterfaceLauncher *launcher{};
+    const InterfaceSpec *spec{};
     void operator()(gui_forms::Window &window, gui_forms::ApplicationWindowHandle handle) const;
 };
 

@@ -248,9 +248,10 @@ constexpr std::array catalogue{
 #endif
 #ifdef POCKET_REFERENCE_GUI_HOST
     InterfaceSpec{gf::gui_host::gui_host_id, "GUI Host", InterfaceGroup::views,
-                  "The embedded guest's demonstration: a host window that holds guest interfaces in its own frame, "
-                  "as an audio host holds its plug-ins.",
-                  gf::gui_host::gui_host_size, false, &gf::gui_host::make_gui_host},
+                  "Live audio through a chain of effects, VST3 plug-ins included: patched on a node canvas from an "
+                  "input device to an output device, and silent until you start it.",
+                  gf::gui_host::gui_host_size, false, &gf::gui_host::make_gui_host, nullptr, false,
+                  &gf::gui_host::gui_host_ready},
 #endif
 };
 

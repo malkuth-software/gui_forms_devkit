@@ -15,6 +15,7 @@
 // build, which requires the packages they read.
 #include "interface_place.hpp"
 
+#include <gui_forms/application/application.hpp>
 #include <gui_forms/control/control/control.hpp>
 #include <gui_forms/types/geometry/geometry.hpp>
 #include <gui_forms/window/window.hpp>
@@ -48,6 +49,11 @@ struct InterfaceSpec final {
     // The tree scrolls itself when its place is smaller than `size`;
     // otherwise the place scrolls it.
     bool scrolls{};
+    // Called when the interface's own window is ready in the run, with the
+    // stable id it was opened with, for one that opens windows beside it.
+    // Null for the rest.
+    void (*ready)(gui_forms::Window &window, const gui_forms::ApplicationWindowHandle &handle,
+                  std::string_view window_id){};
 };
 
 // The reference first, then the exhibits, the mockups and the views.
