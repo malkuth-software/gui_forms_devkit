@@ -803,11 +803,35 @@ void HostRoot::follow_route() {
     if (!session_.running() || route_keys() == running_route_) {
         return;
     }
-    // No sound starts by itself after an effect was given up.
+    stop_to_restart();
+    run_timer();
+}
+
+// No sound starts by itself after an effect was given up.
+void HostRoot::stop_to_restart() {
     restart_pending_ = stop_session();
     running_route_.clear();
     show_levels(SessionReport{});
-    run_timer();
+}
+
+// Lets the effects that play show what they gave out. One that asks to be
+// prepared again gets it: the sound stops, and the timer starts it.
+void HostRoot::attend_effects() {
+    const Chain chain = document_.chain();
+    if (chain.effects() == nullptr) {
+        return;
+    }
+    bool restart = false;
+    for (const NodeId node : *chain.effects()) {
+        const RackEntry* const entry = rack_.find((*document_.graph().node(node)).key);
+        const bool playing = entry != nullptr && (*entry).effect != nullptr && (*entry).given_up.empty();
+        if (playing && (*(*entry).effect).attend()) {
+            restart = true;
+        }
+    }
+    if (restart) {
+        stop_to_restart();
+    }
 }
 
 void HostRoot::on_tick() {
@@ -837,6 +861,9 @@ void HostRoot::on_tick() {
             (*audio_panel_).show_stream(stream_text(polled));
         }
         set_status(StatusItem::late, late_text(polled));
+        if (session_.running() && polled.progressed) {
+            attend_effects();
+        }
         if (session_.running()) {
             set_status(StatusItem::rate, rate_text(polled.facts.output_rate));
             set_status(StatusItem::latency, "Lag " + std::to_string(polled.latency_frames) + " frames");

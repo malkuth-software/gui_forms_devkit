@@ -1,5 +1,9 @@
 #include "effect.hpp"
 
+#if defined(GUI_HOST_WITH_VST3)
+#include "vst3/plug_in_format.hpp"
+#endif
+
 #include <memory>
 #include <string>
 #include <string_view>
@@ -109,6 +113,9 @@ EffectCreation EffectCatalogue::make(const EffectIdentity& identity) const {
 
 EffectCatalogue built_in_effects() {
     EffectCatalogue catalogue{};
+#if defined(GUI_HOST_WITH_VST3)
+    catalogue.add(vst3::make_format());
+#endif
     return catalogue;
 }
 

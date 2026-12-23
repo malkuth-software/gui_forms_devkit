@@ -102,6 +102,9 @@ private:
     void begin_audio();
     void start_now();
     bool stop_audio();
+    // Stops the sound and has the timer start it again.
+    void stop_to_restart();
+    void attend_effects();
     void follow_route();
     void show_audio_settings();
     void apply_audio_settings();

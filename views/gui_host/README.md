@@ -11,7 +11,9 @@ The patch opens with **Input** linked to **Output**, which passes the sound stra
 through. **Start Audio** (F5) starts it, and nothing else does. With an input chosen, the
 program first warns that a microphone near speakers can howl.
 
-- **Add effect** (Ctrl+E, or a double-click on the canvas) adds an effect. A build with no
+- **Add effect** (Ctrl+E, or a double-click on the canvas) adds an effect. **Look for
+  effects** loads the plug-ins in the system's VST3 folders one by one to see what they hold,
+  and **Choose file** loads one you pick; nothing is loaded before that. A build with no
   effect format says so.
 - Drag from an output to an input to run a cable. The patch is one chain: a port takes one
   cable, nothing is mixed or split, and nothing feeds itself. A cable that is refused says
@@ -38,6 +40,26 @@ the cables and the view. It keeps no effect settings, sound, levels or devices, 
 the path of anything to load. A file is checked whole before it replaces the patch, and a
 patch that was just opened is silent. An effect that is not found stays as a marked
 placeholder with its cables.
+
+## VST3 effects
+
+Mono and stereo effects that take 32-bit samples. A mono effect hears the mean of both
+channels and is heard in both. Side-chain inputs get silence. Instruments, MIDI and saved
+plug-in settings are not supported, and an effect that does not fit is refused with the
+reason. An effect starts with its own default settings each time.
+
+The folders searched are the format's standard ones:
+
+| System | Folders |
+|---|---|
+| Windows | `%LOCALAPPDATA%\Programs\Common\VST3`, `%CommonProgramFiles%\VST3` |
+| macOS | `~/Library/Audio/Plug-Ins/VST3`, `/Library/Audio/Plug-Ins/VST3`, `/Network/Library/Audio/Plug-Ins/VST3` |
+| Linux | `~/.vst3`, `/usr/local/lib64/vst3`, `/usr/local/lib/vst3`, `/usr/lib64/vst3`, `/usr/lib/vst3` |
+
+The adapter in `vst3/` compiles against Steinberg's `vst3_pluginterfaces` headers alone,
+which the build fetches at a fixed commit. `GUI_FORMS_DEVKIT_VST3_PLUGINTERFACES_DIR` names a
+copy to use instead, for a build without a network, and `GUI_FORMS_DEVKIT_VST3=OFF` builds
+without the adapter. VST is a registered trademark of Steinberg Media Technologies GmbH.
 
 ## Effects that crash or hang
 
@@ -72,6 +94,7 @@ This does not cover everything. The program still ends, or goes wrong, when a pl
 | `audio_plan` | the chain as it is played, with all its buffers |
 | `chain_run` | the thread the chain plays on, and the hand-over to the device's callback |
 | `audio_session` | the devices, the open stream and the run |
+| `vst3/` | the VST3 adapter: finding and loading plug-ins, and one as an `Effect` |
 | `patch_canvas`, `patch_theme` | the canvas and its colours |
 | `host_commands`, `host_root` | the commands, and the window they act on |
 
@@ -96,5 +119,11 @@ callback never waits, locks or allocates.
 8. In Audio Settings, apply another device while it plays, and one that does not work.
 9. Do 2 to 5 with the keyboard alone, then with a screen reader: every node, port and cable
    has a name.
-10. Close the window, or leave the entry, while it plays: the sound stops and the program
+10. Look for effects, add one, and play through it. Move its parameters while it plays. Add a
+    second copy, bypass each, and take them out and undo it.
+11. Choose a file that is not a plug-in, an instrument, and a plug-in for another machine:
+    each is refused with its reason.
+12. Play through an effect that crashes, and one that hangs: the sound stops, the node says
+    why, and Start Audio plays the rest. The program goes on.
+13. Close the window, or leave the entry, while it plays: the sound stops and the program
     goes on.
