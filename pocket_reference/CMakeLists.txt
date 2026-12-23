@@ -238,10 +238,18 @@ else()
   gui_forms_use_library_allocator(pocket-reference-map-model-tests)
 endif()
 # The embedded guest's demonstration host, from the devkit's view library.
+# package_parts.txt lists the third-party parts the program holds beyond the
+# SDK's, empty for none: tools/package.py ships their notices.
+set(pocket_reference_parts "")
 if(TARGET gui_forms_devkit_view_gui_host)
+  get_target_property(pocket_reference_gui_host_definitions gui_forms_devkit_view_gui_host COMPILE_DEFINITIONS)
+  if("GUI_HOST_WITH_VST3" IN_LIST pocket_reference_gui_host_definitions)
+    string(APPEND pocket_reference_parts "vst3_pluginterfaces\n")
+  endif()
   target_link_libraries(pocket_reference_interfaces PRIVATE gui_forms_devkit_view_gui_host)
   target_compile_definitions(pocket_reference_interfaces PRIVATE POCKET_REFERENCE_GUI_HOST)
 endif()
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/package_parts.txt" "${pocket_reference_parts}")
 set(pocket_reference_devkit_views process_control data_workbench touch_start correspondence code_zoom mockup_factory)
 set(pocket_reference_has_devkit_views TRUE)
 foreach(view IN LISTS pocket_reference_devkit_views)

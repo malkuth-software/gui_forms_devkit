@@ -153,9 +153,25 @@ class ManifestTests(unittest.TestCase):
             packager = pp.Packager(manifest, "linux-x64", root, "0.1.7", root, "abc", False, None, None, True,
                                    log=lambda *_: None, sdk=sdk)
             licenses = root / "licenses"
-            packager.copy_notices(licenses)
+            with self.assertRaisesRegex(RuntimeError, "configure the build again"):
+                packager.copy_notices(licenses, "plain")
+            (root / "package_parts").mkdir()
+            (root / "package_parts" / "plain.txt").write_text("", encoding="utf-8")
+            packager.copy_notices(licenses, "plain")
             self.assertEqual((licenses / "GUIForms.txt").read_text(encoding="utf-8"), "$GUI_FORMS_SDK/LICENSE")
             self.assertTrue((licenses / "LLVM" / "libunwind-LICENSE.TXT").is_file())
+            # A part's notice ships with the programs whose build record lists
+            # the part, named in their notices file, and with no other.
+            parted = [notice for notice in data["notices"] if notice.get("part")]
+            self.assertTrue(parted)
+            (root / "package_parts" / "full.txt").write_text(
+                "".join(notice["part"] + "\n" for notice in parted), encoding="utf-8")
+            packager.copy_notices(root / "full", "full")
+            named = (root / "full" / pp.NOTICES_NAME).read_text(encoding="utf-8")
+            for notice in parted:
+                self.assertFalse((licenses / notice["name"]).exists(), notice["name"])
+                self.assertTrue((root / "full" / notice["name"]).is_file(), notice["name"])
+                self.assertIn("licenses/" + notice["name"], named)
 
     def test_stx_notices_resolve_from_the_build_checkout(self) -> None:
         # The variable would name a checkout ahead of the build's; this test reads the build's.
