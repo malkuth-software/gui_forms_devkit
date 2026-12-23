@@ -25,6 +25,9 @@ struct RackEntry final {
     bool bypassed{};
     // Whether the effect stopped the audio when it last ran.
     bool failed{};
+    // Why this effect is never called again: it crashed or hung, or another
+    // of the same loaded code did. Empty while it may be.
+    std::string given_up{};
 };
 
 class EffectRack final {
@@ -53,6 +56,9 @@ public:
     // Closes the editors of the effects whose nodes are not in `graph`.
     void close_editors_outside(const NodeGraph& graph) noexcept;
     void close_editors() noexcept;
+    // Marks what a run was given up with: the copy it was in, if any, with
+    // `reason`, and every other copy of the same loaded code as suspect.
+    void mark_given_up(std::uint64_t instance, std::string_view reason);
     // Lets go of every copy; the audio is stopped by then.
     void clear() noexcept;
 

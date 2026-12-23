@@ -18,10 +18,21 @@
 // is added to the catalogue by built_in_effects (effect_catalogue.cpp);
 // nothing here, in the graph or in the audio plan names a format's types.
 //
-// Threads. Everything runs on the UI thread except Effect::process, which
-// runs on the audio thread and only between prepare and release.
-// set_parameter may be called while process runs: the effect hands the value
-// over without a lock.
+// Threads. The chain runs on a thread of its own, the run (chain_run.hpp),
+// which survives an effect that crashes or hangs in it. begin, process and
+// end are called there; everything else is called on the UI thread. An
+// effect's calls come in this order, and each pair may repeat:
+//
+//   prepare (UI) - begin (run) - process, many times (run) - end (run) -
+//   release (UI)
+//
+// When the run was given up inside another effect, the UI thread calls end
+// in its place: nothing else calls this effect any more. set_parameter may be
+// called while process runs: the effect hands the value over without a lock.
+//
+// Giving up. An effect that crashed or hung is never called into again, not
+// even to end, release or destroy it, and neither is any other effect of the
+// same loaded code: that code may be broken or hold a lock.
 namespace gui_forms::gui_host {
 
 // One bus in, one bus out, both stereo: the only layout the patch carries.
@@ -67,14 +78,23 @@ struct EffectParameter final {
     double initial{};
 };
 
-// The effect's own window, owned by the application window it is opened over.
-// Closing it changes neither the effect nor the audio.
+// How an effect shows its own interface. The host asks, and opens each kind
+// the same way.
+enum class EditorKind : std::uint8_t {
+    // The effect draws into a place of the system's own; its format's adapter
+    // makes that place and keeps every native type to itself.
+    native,
+};
+
+// The effect's own interface, opened over an application window. Closing it
+// changes neither the effect nor the audio.
 class EffectEditor {
 public:
     virtual ~EffectEditor() = default;
     EffectEditor(const EffectEditor&) = delete;
     EffectEditor& operator=(const EffectEditor&) = delete;
 
+    [[nodiscard]] virtual EditorKind kind() const noexcept = 0;
     [[nodiscard]] virtual Outcome open(Window& owner) = 0;
     virtual void close() noexcept = 0;
 
@@ -93,8 +113,13 @@ public:
     [[nodiscard]] virtual Outcome prepare(const EffectSetup& setup) = 0;
     // Ends what prepare began. Called while the audio is stopped.
     virtual void release() noexcept = 0;
-    // Fills the output from the input, on the audio thread: no allocation,
-    // wait, lock, log or call into the user interface. False when the effect
+    // The run: switches processing on, before the first block. False when
+    // the effect failed.
+    [[nodiscard]] virtual bool begin() noexcept = 0;
+    // Switches processing off again; only after begin was called.
+    virtual void end() noexcept = 0;
+    // The run: fills the output from the input, with no allocation, wait,
+    // lock, log or call into the user interface. False when the effect
     // failed; its output is then not used and the audio stops.
     [[nodiscard]] virtual bool process(const EffectBlock& block) noexcept = 0;
     // How many frames the output lags the input, once prepared.
@@ -107,6 +132,14 @@ public:
 
     // The effect's editor, owned by the effect; null when it has none.
     [[nodiscard]] virtual EffectEditor* editor() noexcept = 0;
+
+    // Called when this effect crashed or hung. From here on neither it nor
+    // any effect of the same loaded code calls into that code; what they lent
+    // it, and the code itself, stay for the life of the program.
+    virtual void give_up() noexcept = 0;
+    // Whether this effect's code was given up, here or through another
+    // effect of it. Every other call then does nothing.
+    [[nodiscard]] virtual bool given_up() const noexcept = 0;
 
 protected:
     Effect() = default;
@@ -160,8 +193,8 @@ public:
     [[nodiscard]] virtual Outcome add_file(const std::string& path) = 0;
     // The effects found so far that this format can make.
     [[nodiscard]] virtual std::vector<EffectDescription> effects() const = 0;
-    // The effect of `class_id`, among those found. The id comes
-    // from a file: it names an effect and never a path to load.
+    // The effect of `class_id`, among those found and not given up. The id
+    // may come from a file: it names an effect and never a path to load.
     [[nodiscard]] virtual EffectCreation make(std::string_view class_id) = 0;
 
 protected:

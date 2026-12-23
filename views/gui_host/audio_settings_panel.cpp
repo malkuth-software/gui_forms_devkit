@@ -23,7 +23,7 @@ constexpr double caption_width = 130.0;
 constexpr double button_width = 96.0;
 
 constexpr std::array<std::uint32_t, 6> rates{44100U, 48000U, 88200U, 96000U, 176400U, 192000U};
-constexpr std::array<std::uint32_t, 6> blocks{0U, 64U, 128U, 256U, 512U, 1024U};
+constexpr std::array<std::uint32_t, 5> blocks{64U, 128U, 256U, 512U, 1024U};
 constexpr std::array<std::uint32_t, 5> bufferings{10U, 20U, 50U, 100U, 200U};
 
 // The position of `value`, or of `other` when it is not offered.
@@ -134,7 +134,7 @@ AudioSettingsPanel::AudioSettingsPanel(StableId stable_id) : Panel(std::move(sta
     (*rate_).items = std::move(rate_names);
     std::vector<std::string> block_names{};
     for (const std::uint32_t block : blocks) {
-        block_names.push_back(block == 0U ? std::string("The device's own") : std::to_string(block) + " frames");
+        block_names.push_back(std::to_string(block) + " frames");
     }
     (*block_).items = std::move(block_names);
     std::vector<std::string> buffering_names{};
@@ -256,7 +256,7 @@ void AudioSettingsPanel::list_everything(const AudioSettings& settings) {
 void AudioSettingsPanel::show_settings(const AudioSettings& settings, std::string_view stream) {
     list_everything(settings);
     select(*rate_, position_of(rates, settings.rate, 48000U));
-    select(*block_, position_of(blocks, settings.block_frames, 0U));
+    select(*block_, position_of(blocks, settings.block_frames, 256U));
     select(*buffering_, position_of(bufferings, static_cast<std::uint32_t>(settings.buffering.count()), 50U));
     show_stream(stream);
     show_problem({});

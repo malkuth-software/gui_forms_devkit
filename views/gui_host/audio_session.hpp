@@ -9,13 +9,16 @@
 #include <string_view>
 #include <vector>
 
+#include <stxlib/optional.hpp>
+
 #include "audio_plan.hpp"
+#include "chain_run.hpp"
 #include "outcome.hpp"
 
-// The live audio: which devices were chosen, the open stream and the plan it
-// runs. UI thread throughout. A session is open only while it runs: stopping
-// closes the stream first and lets go of the plan after, so a device is held
-// only while it is heard. Nothing here starts audio on its own, and nothing
+// The live audio: which devices were chosen, the open stream and the run it
+// plays. UI thread throughout. A session is open only while it plays: stopping
+// closes the stream first and ends the run after, so a device is held only
+// while it is heard. Nothing here starts audio on its own, and nothing
 // chooses a device in place of one that is gone.
 namespace gui_forms::gui_host {
 
@@ -44,8 +47,9 @@ struct AudioSettings final {
     DeviceChoice output{};
     DeviceChoice input{};
     std::uint32_t rate{48000U};
-    // Frames in each callback; 0 lets the device choose.
-    std::uint32_t block_frames{};
+    // Frames in each callback. Always asked for: the hand-over to the run is
+    // in whole blocks of one size.
+    std::uint32_t block_frames{256U};
     std::chrono::milliseconds buffering{50};
 };
 
@@ -54,6 +58,10 @@ struct SessionReport final {
     AudioStreamFacts facts{};
     AudioStreamCounters counters{};
     PlanReport plan{};
+    // Blocks that were silence because the effects were not done in time.
+    std::uint64_t late_blocks{};
+    // How far the output is behind the input, the devices aside.
+    std::uint64_t latency_frames{};
     // Empty while the audio runs; otherwise the sentence to show.
     std::string ended{};
 };
@@ -77,25 +85,28 @@ public:
     // session is refused.
     [[nodiscard]] Outcome adopt(const AudioSettings& settings);
 
-    [[nodiscard]] bool running() const noexcept { return plan_ != nullptr; }
+    [[nodiscard]] bool running() const noexcept { return run_ != nullptr; }
     // Prepares `steps`, opens the devices and starts. A refusal leaves the
     // session stopped, with nothing held.
     [[nodiscard]] Outcome start(std::vector<PlanStep> steps);
-    // Silence at once: returns when the audio thread is out of the plan and
-    // the devices are closed.
+    // Silence at once: the devices are closed first. Then waits, for a
+    // bounded time, for the run to leave the effects; one that does not is
+    // given up (take_given_up).
     void stop() noexcept;
+    // The effect a stop had to give up since the last call, if any.
+    [[nodiscard]] stxlib::Optional<GivenUp> take_given_up();
 
     bool set_bypassed(std::uint64_t instance, bool bypassed) noexcept;
-    // The running session's state. When the stream has ended (a device gone,
-    // a fault), it is stopped here and `ended` says why.
+    // The running session's state. When the sound has ended (a device gone, a
+    // fault, an effect that crashed or hung), it is stopped here and `ended`
+    // says why.
     [[nodiscard]] SessionReport poll();
-    // The running chain's lag in frames; 0 while stopped.
-    [[nodiscard]] std::uint64_t chain_latency_frames() const noexcept;
 
 private:
     AudioSettings settings_{};
-    PlanPlayer player_{};
-    std::unique_ptr<AudioPlan> plan_{};
+    ChainPlayer player_{};
+    std::unique_ptr<ChainRun> run_{};
+    stxlib::Optional<GivenUp> given_up_{};
     // After what it calls into: it is destroyed first.
     AudioStream stream_{};
 };

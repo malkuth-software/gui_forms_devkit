@@ -85,7 +85,7 @@ target_include_directories(gui_forms_devkit_view_code_zoom PRIVATE "${_devkit_co
 if(TARGET GUIForms::Audio)
     gui_forms_devkit_view(gui_host
         SOURCES gui_host/audio_plan.cpp gui_host/audio_session.cpp gui_host/audio_settings_panel.cpp
-                gui_host/effect_catalogue.cpp gui_host/effect_panels.cpp gui_host/effect_rack.cpp
+                gui_host/chain_run.cpp gui_host/effect_catalogue.cpp gui_host/effect_panels.cpp gui_host/effect_rack.cpp
                 gui_host/gui_host.cpp gui_host/host_commands.cpp gui_host/host_root.cpp
                 gui_host/patch_canvas.cpp gui_host/patch_document.cpp gui_host/patch_theme.cpp
         LINKS GUIForms::Audio)

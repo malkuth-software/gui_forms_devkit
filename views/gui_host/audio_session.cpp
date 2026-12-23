@@ -13,6 +13,7 @@ namespace gui_forms::gui_host {
 namespace {
 
 constexpr std::string_view client_name = "GUI_Host";
+constexpr std::uint32_t minimum_block_frames = 32U;
 
 [[nodiscard]] std::string_view direction_word(AudioDirection direction) noexcept {
     const std::string_view word = direction == AudioDirection::playback ? "output" : "input";
@@ -57,8 +58,8 @@ const AudioDevice* find_device(const AudioDeviceList&& list, AudioDirection dire
     if (settings.rate < audio_minimum_rate || settings.rate > audio_maximum_rate) {
         return Outcome::refused("The sample rate is outside what the audio system takes.");
     }
-    if (settings.block_frames > audio_maximum_block_frames) {
-        return Outcome::refused("The callback size is larger than the audio system takes.");
+    if (settings.block_frames < minimum_block_frames || settings.block_frames > audio_maximum_block_frames) {
+        return Outcome::refused("The callback size is outside what the program can play.");
     }
     if (settings.buffering < audio_minimum_buffering || settings.buffering > audio_maximum_buffering) {
         return Outcome::refused("The buffering is outside what the audio system takes.");
@@ -163,15 +164,21 @@ Outcome AudioSession::start(std::vector<PlanStep> steps) {
 
     EffectSetup setup{};
     setup.rate = settings_.rate;
-    setup.maximum_frames = settings_.block_frames == 0U ? audio_maximum_block_frames : settings_.block_frames;
+    setup.maximum_frames = settings_.block_frames;
     PlanCreation creation = AudioPlan::make(setup, std::move(steps));
     std::unique_ptr<AudioPlan> plan = creation.take();
     if (plan == nullptr) {
         return Outcome::refused(std::string(creation.reason()));
     }
 
-    plan_ = std::move(plan);
-    player_.publish(*plan_);
+    const ChainRun::Shape shape{.rate = settings_.rate, .block_frames = settings_.block_frames};
+    std::unique_ptr<ChainRun> run = std::make_unique<ChainRun>(std::move(plan), shape);
+    Outcome started = (*run).start();
+    if (!started.succeeded()) {
+        return started;
+    }
+    run_ = std::move(run);
+    player_.publish(*run_);
     AudioStatus status = stream_.open(config, player_);
     if (status == AudioStatus::ok) {
         status = stream_.start();
@@ -184,40 +191,52 @@ Outcome AudioSession::start(std::vector<PlanStep> steps) {
     return Outcome::done();
 }
 
-// The stream goes first: close returns once the player is no longer called,
-// and only then may the plan and the effects it holds be let go.
+// The stream goes first: close returns once the player is no longer called.
+// A run that was given up may still use what it was lent, so it is let go of
+// without being destroyed, on purpose: it stays for the life of the program.
 void AudioSession::stop() noexcept {
     stream_.close();
     player_.retire();
-    plan_.reset();
+    if (run_ == nullptr) {
+        return;
+    }
+    GivenUp given_up{};
+    if ((*run_).finish(given_up)) {
+        run_.reset();
+        return;
+    }
+    static_cast<void>(run_.release());
+    given_up_.set(std::move(given_up));
+}
+
+stxlib::Optional<GivenUp> AudioSession::take_given_up() {
+    stxlib::Optional<GivenUp> taken = given_up_;
+    given_up_.reset();
+    return taken;
 }
 
 bool AudioSession::set_bypassed(std::uint64_t instance, bool bypassed) noexcept {
-    if (plan_ == nullptr) {
+    if (run_ == nullptr) {
         return false;
     }
-    const bool set = (*plan_).set_bypassed(instance, bypassed);
+    const bool set = (*run_).set_bypassed(instance, bypassed);
     return set;
-}
-
-std::uint64_t AudioSession::chain_latency_frames() const noexcept {
-    if (plan_ == nullptr) {
-        return 0U;
-    }
-    const std::uint64_t frames = (*plan_).latency_frames();
-    return frames;
 }
 
 SessionReport AudioSession::poll() {
     SessionReport report{};
-    if (plan_ == nullptr) {
+    if (run_ == nullptr) {
         return report;
     }
     report.facts = stream_.facts();
     report.counters = stream_.counters();
-    report.plan = (*plan_).take_report();
+    report.plan = (*run_).take_report();
+    report.late_blocks = (*run_).late_blocks();
+    report.latency_frames = (*run_).latency_frames();
     const AudioStreamState state = stream_.state();
-    if (report.plan.fault != PlanFault::none) {
+    if ((*run_).lost()) {
+        report.ended = "The effects' thread ended. The audio is stopped.";
+    } else if (report.plan.fault != PlanFault::none) {
         report.ended = fault_sentence(report.plan.fault);
     } else if (player_.moved()) {
         report.ended = "The system moved the audio to another device. The audio is stopped; start it again to use "

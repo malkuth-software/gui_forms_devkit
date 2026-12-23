@@ -2,6 +2,8 @@
 
 #include "gui_forms/audio/audio.hpp"
 
+#include <stxlib/threads.hpp>
+
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -14,11 +16,11 @@
 
 #include "effect.hpp"
 
-// What the audio thread runs. An AudioPlan is made on the UI thread from the
-// checked chain while no stream runs, with its steps, its prepared effects
-// and every buffer it will use. It is published once to a PlanPlayer, before
-// the stream starts, and retired after the stream has closed, so the audio
-// thread never makes, waits for or lets go of anything.
+// The serial chain as it is played. An AudioPlan is made on the UI thread
+// from the checked chain while no stream runs, with its steps, its prepared
+// effects and every buffer it will use. A run (chain_run.hpp) then plays it.
+// The plan notes which effect the run is inside, so that a run that crashes
+// or hangs is given up with the effect it was in, and with no other.
 namespace gui_forms::gui_host {
 
 // One effect of the chain, in order. `instance` is the running copy's number.
@@ -50,6 +52,15 @@ struct PlanReport final {
     std::uint64_t fault_instance{};
 };
 
+// What the run does after a call of the plan.
+enum class PlanAnswer : std::uint8_t {
+    carry_on,
+    // A fault: no more sound, but the plan is still the run's to end.
+    faulted,
+    // The run was given up: it is to return without touching the plan.
+    given_up,
+};
+
 class PlanCreation;
 
 class AudioPlan final {
@@ -58,7 +69,8 @@ public:
     // buffers. A refusal releases what was already prepared.
     [[nodiscard]] static PlanCreation make(const EffectSetup& setup, std::vector<PlanStep> steps);
 
-    // An effect prepared for this plan; released with it.
+    // An effect prepared for this plan; released with it, unless its code
+    // was given up.
     class PreparedEffect final {
     public:
         explicit PreparedEffect(PlanStep prepared) noexcept;
@@ -70,6 +82,8 @@ public:
 
         [[nodiscard]] const PlanStep& step() const& noexcept { return step_; }
         const PlanStep& step() const&& = delete;
+        // Releases the effect and lets go of it now.
+        void let_go() noexcept;
 
     private:
         PlanStep step_;
@@ -79,10 +93,24 @@ public:
     AudioPlan(const AudioPlan&) = delete;
     AudioPlan& operator=(const AudioPlan&) = delete;
 
-    // Audio thread. One block of interleaved stereo; an empty `input` is
-    // silence. False when the block is a fault or one came before: `output`
-    // is then to be silent.
-    [[nodiscard]] bool run(std::uint64_t position, std::span<const float> input, std::span<float> output) noexcept;
+    // The run. Switches every effect's processing on. `stop` is the run's
+    // own signal, kept until end or a given_up answer.
+    [[nodiscard]] PlanAnswer begin(const stxlib::StopSignal& stop) noexcept;
+    // The run. One block of interleaved stereo. `output` is whole only when
+    // the answer is carry_on.
+    [[nodiscard]] PlanAnswer play(std::uint64_t position, std::span<const float> input,
+                                  std::span<float> output) noexcept;
+    // The run. Switches processing off again. False when it was given up.
+    [[nodiscard]] bool end() noexcept;
+
+    // UI thread. The run is to stop by itself; its stop signal then means
+    // that, and not that it was condemned.
+    void ask_to_leave() noexcept;
+    // UI thread, once, when the run cannot be waited for. The effect it was
+    // in is given up; the others are ended and released here. Returns that
+    // effect's instance, or 0 when the run was in none. The plan is then to
+    // be kept for the life of the program: its buffers are lent for good.
+    std::uint64_t give_up() noexcept;
 
     // UI thread. Takes effect at the next block. False when no step is
     // `instance`.
@@ -96,7 +124,13 @@ private:
     // One stereo bus of the plan's memory.
     using BusSamples = std::vector<float>;
 
-    [[nodiscard]] bool fail(PlanFault fault, std::uint64_t instance) noexcept;
+    [[nodiscard]] PlanAnswer fail(PlanFault fault, std::uint64_t instance) noexcept;
+    // Notes that the run is about to call effect `index`; false when it was
+    // given up, and must not.
+    [[nodiscard]] bool enter(std::size_t index) noexcept;
+    // After the call came back; false when the run was given up or condemned
+    // meanwhile. The note then stands: this effect took too long.
+    [[nodiscard]] bool leave() noexcept;
     [[nodiscard]] static std::span<float> channel_of(BusSamples& bus, std::size_t channel,
                                                      std::size_t capacity, std::size_t frames) noexcept;
 
@@ -105,6 +139,15 @@ private:
     std::vector<PreparedEffect> effects_{};
     // One flag for each effect. Sized once: an atomic cannot move.
     std::vector<std::atomic<bool>> bypassed_{};
+    // Whether each effect's processing is on.
+    std::vector<std::atomic<bool>> begun_{};
+    // The effect the run is inside, counted from 1; 0 for none. With
+    // given_up_ it decides, in one order both threads see, whether the run
+    // may still call an effect.
+    std::atomic<std::size_t> inside_{0U};
+    std::atomic<bool> given_up_{false};
+    std::atomic<bool> leaving_{false};
+    const stxlib::StopSignal* stop_{};
     // The two buses the steps alternate between, each channel after channel.
     BusSamples front_{};
     BusSamples back_{};
@@ -130,33 +173,6 @@ private:
     explicit PlanCreation(std::variant<std::unique_ptr<AudioPlan>, std::string> state);
 
     std::variant<std::unique_ptr<AudioPlan>, std::string> state_;
-};
-
-// The stream's handler: runs the published plan, or leaves silence. It never
-// answers with sound after a fault, without a plan, or once the system has
-// moved the stream to a device nobody chose.
-class PlanPlayer final : public AudioStreamHandler {
-public:
-    PlanPlayer() = default;
-    ~PlanPlayer() = default;
-    PlanPlayer(const PlanPlayer&) = delete;
-    PlanPlayer& operator=(const PlanPlayer&) = delete;
-
-    // UI thread, while no stream calls this handler. The plan is borrowed
-    // until retire.
-    void publish(AudioPlan& plan) noexcept;
-    // UI thread, after the stream has closed.
-    void retire() noexcept;
-    // Whether the system moved the stream to another device.
-    [[nodiscard]] bool moved() const noexcept;
-
-    AudioBlockAnswer process(const AudioBlock& block, std::span<const float> input,
-                             std::span<float> output) noexcept override;
-    void changed(const AudioStreamNotice& notice) noexcept override;
-
-private:
-    std::atomic<AudioPlan*> plan_{nullptr};
-    std::atomic<bool> moved_{false};
 };
 
 } // namespace gui_forms::gui_host
