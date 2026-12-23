@@ -22,7 +22,10 @@ program first warns that a microphone near speakers can howl.
   Output it opens Audio Settings; on a missing effect, its repair.
 - **Bypass** passes the sound round the selected effects and keeps their cables.
 - **Undo** takes back the last change, to the patch or to an effect's values: a Bypass, or
-  one parameter. A drag of a parameter's control is one change.
+  one parameter. A drag of a parameter's control is one change, and so is a turn of the wheel
+  or a run of arrow keys on it (steps less than 0.6 s apart). Undo and Redo work while an
+  effect's parameters are open; the panel shows the value taken back, and closes when its
+  effect goes. A value an effect refuses is shown as refused beside the one it holds.
 - A change to the route stops the sound at once and starts it again on the new route when
   that is whole. Moving a node changes nothing you hear.
 - **Audio Settings** has separate output and input devices, the rate, the callback size and
@@ -42,7 +45,7 @@ one.
 
 | Tool | What it does |
 |---|---|
-| `gui_host_effects` | the effects that can be placed, and the plug-ins looked at and refused, with the reason |
+| `gui_host_effects` | the effects that can be placed, and the plug-ins looked at and refused, with the kind and the reason, and the last search's summary |
 | `gui_host_patch` | the patch as data: nodes with keys, instances, places, ports, bypass and state (and why), cables, the route, the audio's state, the undo depth |
 | `gui_host_settings` | one effect's parameters by name, with unit, range and value |
 | `gui_host_edit` | a list of changes (place, move, remove, connect, disconnect, bypass, set), applied as one undo step, or none of them when one is refused |
@@ -50,9 +53,11 @@ one.
 A change through `gui_host_edit` goes through the same calls as the same change by hand, so the
 window shows it at once, Undo takes it back, and a refused cable gets the window's own reason.
 Changes by hand and by a model are in one undo list, in the order they were made; a model's
-list, its values with it, is one step. While the window is
-waiting for a person (a question, a panel, a file dialog, a drag), edits are refused and the
-reply says what is in the way.
+list, its values with it, is one step, and a value an effect refuses refuses the whole list.
+While the window is waiting for a person (a question, a panel other than an effect's
+parameters, a file dialog, a drag), edits are refused and the reply says what is in the way,
+in the window's own words. While the effects do not answer, values are neither set nor read,
+with the sentence the window gives for opening an effect then.
 
 ## What a layout keeps
 
@@ -152,7 +157,8 @@ callback never waits, locks or allocates.
    and put it back in the same drag (it plays again).
 4. Drag Input's output, already linked, to another input: refused, with the reason.
 5. Undo and redo each change, by key and by menu. Drag a parameter, bypass an effect, move
-   a node: three undos take them back, newest first.
+   a node: three undos take them back, newest first. With the parameters open, turn the wheel
+   over a parameter: one Ctrl+Z takes the whole turn back, and the panel shows it.
 6. Save, start a new patch, and open the file: the same patch, silent. Open a file that is
    not a layout: refused, and the patch stays.
 7. Unplug the chosen device while it plays: silent, with the reason. Change the system's

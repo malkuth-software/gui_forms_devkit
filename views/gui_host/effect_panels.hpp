@@ -7,6 +7,7 @@
 #include "gui_forms/controls/track_bar.hpp"
 #include "gui_forms/event.hpp"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -22,6 +23,10 @@
 // The two panels about effects, each shown in the window's modal layer: the
 // list an effect is added from, and an effect's parameters.
 namespace gui_forms::gui_host {
+
+// How close together the wheel's or the keys' steps on a parameter must come
+// to be one undo step.
+inline constexpr std::chrono::milliseconds step_join{600};
 
 class AddEffectPanel final : public Panel {
 public:
@@ -72,11 +77,18 @@ public:
     void close_effect() noexcept;
     // Reads the chosen parameter's value again, after a change made elsewhere.
     void refresh();
+    // After refresh: the reading says the effect did not take `asked`.
+    void show_refused(double asked);
+    // The node and the copy shown; empty and null when none.
+    [[nodiscard]] std::string_view key() const noexcept { return key_; }
+    [[nodiscard]] const Effect* effect() const noexcept { return effect_.get(); }
 
     [[nodiscard]] Event<>& close_asked() noexcept { return close_asked_; }
     // A person moved the value: the change asked for, and whether it is a
-    // movement of a drag. The panel sets nothing itself; refresh shows what
-    // was set.
+    // movement of a drag. Steps of the wheel or the arrow keys on one
+    // parameter, each within step_join of the last, are one drag: a whole
+    // turn of the wheel is one undo step. The panel sets nothing itself;
+    // refresh shows what was set.
     [[nodiscard]] Event<const ValueChange&, bool>& value_set() noexcept { return value_set_; }
     // The drag ended, or the pointer was taken from it.
     [[nodiscard]] Event<>& drag_ended() noexcept { return drag_ended_; }
@@ -91,8 +103,15 @@ private:
     void show_value();
     [[nodiscard]] const EffectParameter* chosen() const noexcept;
 
+    void end_steps();
+
     std::string key_{};
     std::shared_ptr<Effect> effect_{};
+    // The steps under way, of the wheel or the keys: the parameter, and when
+    // the last came.
+    bool stepping_{};
+    std::uint32_t stepping_parameter_{};
+    std::chrono::steady_clock::time_point last_step_{};
     std::vector<EffectParameter> parameters_{};
     std::shared_ptr<Label> title_{};
     std::shared_ptr<ListBox> list_{};

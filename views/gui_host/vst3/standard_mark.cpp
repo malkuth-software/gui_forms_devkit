@@ -194,7 +194,11 @@ MarkCheck check_standard_mark(const std::filesystem::path& bundle) {
             }
         }
         const std::string_view id = text_of(*document, *held, "CID");
-        if (mark && class_id_text(id)) {
+        if (mark && !class_id_text(id)) {
+            // A class that claims the mark must name itself.
+            return refusal(RefusalKind::damaged, name);
+        }
+        if (mark) {
             marked.emplace_back(id);
         }
     }

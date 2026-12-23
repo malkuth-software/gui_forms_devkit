@@ -28,8 +28,7 @@ public:
     Trim() = default;
 
     bool prepare(const Setup& setup) override {
-        static_cast<void>(setup);
-        factor_ = factor_of(parameters[0].initial);
+        factor_ = factor_of(setup.values.empty() ? parameters[0].initial : setup.values[0]);
         return true;
     }
 

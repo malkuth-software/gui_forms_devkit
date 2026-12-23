@@ -56,6 +56,9 @@ public:
     // Marks what a run was given up with: the copy it was in, if any, with
     // `reason`, and every other copy of the same loaded code as suspect.
     void mark_given_up(std::uint64_t instance, std::string_view reason);
+    // Lets go of the copy of `key`, made for an edit that was taken back
+    // before it reached the patch; nothing plays it.
+    void forget(std::string_view key) noexcept;
     // Lets go of every copy; the audio is stopped by then.
     void clear() noexcept;
 

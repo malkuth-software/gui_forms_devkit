@@ -89,12 +89,13 @@ const std::array<Declared, 4> declared{{
     {"gui_host_edit", "GUI Host: edit the patch",
      "Applies a list of changes in order, as one step that Undo takes back, or none of them when one is refused "
      "(the reply says which, with the window's own reason). Each change has \"op\": "
-     "place {effect: {format, class_id}, x, y, after?: {node, port?}, as?: a name later changes may use for it}; "
+     "place {effect: {format, class_id}, x, y, as?: a name later changes may use for it, which is no node's key}; "
      "move {node, x, y}; remove {node}; connect {from: {node, port?}, to: {node, port?}}; "
      "disconnect {link} or {node} (every cable of the node); bypass {node, on}; set {node, name, value}. "
      "Nodes are named by key, ports by name; a port left out is the node's first of the kind needed. A change to "
      "the route restarts the audio on the new route, as it does by hand. Bypass and set are part of the step, "
-     "and a layout file keeps neither.",
+     "and a value the effect refuses refuses the list; a layout file keeps neither. Edits are taken while an "
+     "effect's parameters are open in the window, which then shows the change.",
      "{\"type\":\"object\",\"properties\":{\"window\":{\"type\":\"string\"},\"changes\":{\"type\":\"array\","
      "\"items\":{\"type\":\"object\",\"properties\":{\"op\":{\"type\":\"string\",\"enum\":[\"place\",\"move\","
      "\"remove\",\"connect\",\"disconnect\",\"bypass\",\"set\"]}},\"required\":[\"op\"]},\"minItems\":1,"

@@ -3,6 +3,7 @@
 #include "flex_place.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <memory>
 #include <string>
@@ -211,7 +212,24 @@ void ParameterPanel::show_effect(std::string_view name, std::string_view key, st
     show_value();
 }
 
-void ParameterPanel::close_effect() noexcept { effect_.reset(); }
+void ParameterPanel::close_effect() noexcept {
+    end_steps();
+    effect_.reset();
+}
+
+namespace {
+
+// "Gain: -6 dB".
+[[nodiscard]] std::string reading_of(const EffectParameter& parameter, double value) {
+    std::string reading = parameter.name + ": " + value_text(value);
+    if (!parameter.unit.empty()) {
+        reading.push_back(' ');
+        reading.append(parameter.unit);
+    }
+    return reading;
+}
+
+} // namespace
 
 const EffectParameter* ParameterPanel::chosen() const noexcept {
     const stxlib::Optional<std::size_t> selected = (*list_).selected_index();
@@ -235,15 +253,27 @@ void ParameterPanel::show_value() {
     (*value_).large_change = (shown.maximum - shown.minimum) / 10.0;
     (*value_).value = value;
     (*value_).enabled = true;
-    std::string reading = shown.name + ": " + value_text(value);
-    if (!shown.unit.empty()) {
-        reading.push_back(' ');
-        reading.append(shown.unit);
+    (*reading_).text = reading_of(shown, value);
+}
+
+void ParameterPanel::show_refused(double asked) {
+    const EffectParameter* const parameter = chosen();
+    if (parameter == nullptr) {
+        return;
     }
+    std::string reading = reading_of(*parameter, (*effect_).parameter((*parameter).id));
+    reading.append(". The effect refused " + value_text(asked));
+    if (!(*parameter).unit.empty()) {
+        reading.append(" " + (*parameter).unit);
+    }
+    reading.push_back('.');
     (*reading_).text = std::move(reading);
 }
 
-void ParameterPanel::on_selection() { show_value(); }
+void ParameterPanel::on_selection() {
+    end_steps();
+    show_value();
+}
 
 void ParameterPanel::refresh() {
     if (effect_ != nullptr) {
@@ -251,10 +281,36 @@ void ParameterPanel::refresh() {
     }
 }
 
+void ParameterPanel::end_steps() {
+    if (stepping_) {
+        stepping_ = false;
+        drag_ended_.emit();
+    }
+}
+
 // Only a person's input scrolls: a drag tracks the thumb and ends at its
-// position; keys, the wheel and assistive technology make single steps.
+// position; keys, the wheel and assistive technology make single steps,
+// which join while they come close together.
 void ParameterPanel::on_scroll(const RangeScrollEvent& scroll) {
     const EffectParameter* const parameter = chosen();
+    const bool step = scroll.action == RangeAction::small_increment || scroll.action == RangeAction::small_decrement;
+    if (step && parameter != nullptr) {
+        const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+        const bool joins = stepping_ && stepping_parameter_ == (*parameter).id && now - last_step_ <= step_join;
+        if (!joins) {
+            end_steps();
+        }
+        stepping_ = true;
+        stepping_parameter_ = (*parameter).id;
+        last_step_ = now;
+        if (scroll.new_value != scroll.old_value) {
+            const ValueChange change{.key = key_, .kind = ValueKind::parameter, .parameter = (*parameter).id,
+                                     .after = scroll.new_value};
+            value_set_.emit(change, true);
+        }
+        return;
+    }
+    end_steps();
     const bool dragging = scroll.action == RangeAction::thumb_track || scroll.action == RangeAction::thumb_position;
     if (parameter != nullptr && scroll.new_value != scroll.old_value) {
         const ValueChange change{.key = key_, .kind = ValueKind::parameter, .parameter = (*parameter).id,

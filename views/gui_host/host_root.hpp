@@ -55,6 +55,7 @@ public:
     [[nodiscard]] EffectRack& tool_rack() noexcept override { return rack_; }
     [[nodiscard]] PatchHistory& tool_history() noexcept override { return history_; }
     [[nodiscard]] std::string edits_refused() const override;
+    [[nodiscard]] std::string values_refused() const override;
     void patch_edited(bool removed) override;
     void bypass_set(const RackEntry& entry) override;
     void settings_changed() override;
@@ -94,12 +95,13 @@ private:
 
     // -- the patch
     void after_edit();
+    void follow_parameters();
     void refresh_notes();
     [[nodiscard]] NodeNote effect_note(const RackEntry& entry) const;
     void on_graph_edited(const NodeGraphEdited& edited);
     // A hand's change to the graph: its step goes in the undo list, then
     // what every edit's end does.
-    void graph_edited_by_hand(bool changed);
+    void graph_edited_by_hand();
     void on_parameter_set(const ValueChange& change, bool dragging);
     void on_parameter_drag_ended();
     void on_palette(const NodePaletteRequest& request);
@@ -144,7 +146,7 @@ private:
     void run_timer();
 
     // -- the panels and dialogs
-    [[nodiscard]] bool busy() const noexcept;
+    [[nodiscard]] std::string waiting_for(bool beside_parameters, bool gesture_allowed) const;
     void show_layer(const std::shared_ptr<Panel>& panel, std::string_view name);
     void close_layer();
     void on_layer_closed();
