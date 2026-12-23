@@ -228,11 +228,6 @@ bool AudioSession::answering() noexcept {
     return safe;
 }
 
-bool AudioSession::priority_refused() const noexcept {
-    const bool refused = run_ != nullptr && (*run_).priority_refused();
-    return refused;
-}
-
 SessionReport AudioSession::poll() {
     SessionReport report{};
     if (run_ == nullptr) {

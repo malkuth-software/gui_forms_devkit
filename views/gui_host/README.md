@@ -86,9 +86,9 @@ program. There are 8 unless the SDK was
 built with another number, shared with other content; when none is left, starting the audio
 says so.
 
-The run asks the system for the priority of an audio thread and loses it the moment it is
-given up. Where the system refuses, the effects play at normal priority, and Audio Settings
-says so: it explains late blocks. The first start of the program can take some 200 ms.
+The run plays at the system's normal priority, the same on every system. A block it does not
+finish in time is silence, is counted on the status line, and lengthens the delay by one block;
+a larger buffering in Audio Settings makes that rarer.
 
 The view such an effect leaves in its editor's window is not called again, not even to end
 it. `ForeignView::abandon` gives it up with the place it was lent, and its window closes:
@@ -177,5 +177,3 @@ callback never waits, locks or allocates.
 19. On X11, watch an editor with moving meters and drop-down lists for a minute, close it, and
     open it again.
 20. Open an effect that has no editor: its parameters are shown.
-21. In Audio Settings while it plays, look for the line on normal priority: absent where the
-    system gave the audio thread's.

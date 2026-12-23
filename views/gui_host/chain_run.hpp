@@ -61,8 +61,7 @@ public:
     ChainRun& operator=(const ChainRun&) = delete;
 
     // UI thread, before the stream opens. Starts the thread; it waits for
-    // blocks. The first start of the program can take some 200 ms, while the
-    // system is asked for the priority of an audio thread.
+    // blocks.
     [[nodiscard]] Outcome start();
 
     // The callback: hands `input` over (empty for silence) and fills
@@ -80,9 +79,6 @@ public:
     // UI thread. Whether the run finished a block just now, or is about to:
     // false once it is lost or has been quiet for longer than any block.
     [[nodiscard]] bool answering() noexcept;
-    // Whether the system did not give the run an audio thread's priority. It
-    // plays on all the same, and may be late more often.
-    [[nodiscard]] bool priority_refused() const noexcept;
     // UI thread, after the stream has closed: asks the run to leave and waits
     // for that, for a bounded time. True when it left and everything here can
     // be destroyed. False when it was given up: `given_up` says why, and this
@@ -123,8 +119,6 @@ private:
     std::unique_ptr<AudioPlan> plan_;
     std::vector<Block> ring_{};
     std::size_t block_samples_{};
-    // The time between two blocks of the stream.
-    stxlib::Duration period_{};
     // Blocks counted since the start, modulo 2^32.
     std::atomic<std::uint32_t> submitted_{0U};
     std::atomic<std::uint32_t> finished_{0U};

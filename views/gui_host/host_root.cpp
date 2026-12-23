@@ -993,9 +993,6 @@ std::string HostRoot::stream_text(const SessionReport& report) const {
     }
     text.append("\nThe effects' thread adds " + std::to_string(report.latency_frames) + " frames, the effects' own lag "
                 "included.");
-    if (session_.priority_refused()) {
-        text.append("\nEffects run at normal priority: the system refused more.");
-    }
     text.append("\nUnderflows: output " + std::to_string(report.counters.output_underflows) + ", input " +
                 std::to_string(report.counters.input_underflows) + ". Input overflows: " +
                 std::to_string(report.counters.input_overflows) + ".");

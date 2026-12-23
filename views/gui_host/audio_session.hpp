@@ -91,9 +91,6 @@ public:
     // Whether the effects can be called on the UI thread without a risk of
     // waiting for one that hangs in the run: nothing runs, or it answers.
     [[nodiscard]] bool answering() noexcept;
-    // Whether the effects play without an audio thread's priority because the
-    // system gave none.
-    [[nodiscard]] bool priority_refused() const noexcept;
     // Prepares `steps`, opens the devices and starts. A refusal leaves the
     // session stopped, with nothing held.
     [[nodiscard]] Outcome start(std::vector<PlanStep> steps);
