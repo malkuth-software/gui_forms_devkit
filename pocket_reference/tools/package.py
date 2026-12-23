@@ -14,12 +14,14 @@ Linux: the program (its LLVM runtime linked statically) and its pack, as a
 (share/licenses/GUIForms) in licenses/, and on macOS the LLVM runtime's.
 """
 import argparse
+import os
 import platform
 import shutil
 import subprocess
 import sys
 import tarfile
 import zipfile
+from collections.abc import Mapping
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,6 +54,11 @@ def copy_notices(toolkit: Path, destination: Path) -> None:
     destination.mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / "LICENSE", destination.parent / "LICENSE")
     copy_tree_writable(notices, destination / "GUIForms")
+    # The World Map mockup's decoder and map data; an SDK without stx_map
+    # builds the program without them.
+    map_notices = toolkit / "share/licenses/stx_map"
+    if map_notices.is_dir():
+        copy_tree_writable(map_notices, destination / "stx_map")
 
 
 def macos_dependencies(image: Path) -> list[str]:
@@ -156,6 +163,18 @@ def package_linux(build: Path, toolkit: Path, output: Path, stem: str) -> Path:
     return archive
 
 
+def host_architecture(system: str, machine: str, environ: Mapping[str, str]) -> str:
+    """The architecture the download is named by. On Windows the target CI names comes first
+    (HARNESS_WINDOWS_ARCH: x64 or arm64): an x64 Python under emulation on an arm64 host reports
+    AMD64. Then the machine."""
+    if system in ("win32", "cygwin", "msys"):
+        named = environ.get("HARNESS_WINDOWS_ARCH", "").strip().lower()
+        if named in ("x64", "arm64"):
+            return named
+    machine = machine.lower()
+    return {"amd64": "x64", "x86_64": "x64", "arm64": "arm64", "aarch64": "arm64"}.get(machine, machine)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--build", type=Path, required=True)
@@ -165,8 +184,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
     args = parser.parse_args()
     version = args.version or project_version()
-    machine = platform.machine().lower()
-    architecture = {"amd64": "x64", "x86_64": "x64", "arm64": "arm64", "aarch64": "arm64"}.get(machine, machine)
+    architecture = host_architecture(sys.platform, platform.machine(), os.environ)
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     build = args.build.resolve()

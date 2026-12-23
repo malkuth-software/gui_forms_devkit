@@ -7,9 +7,11 @@ schema = 1
 
 [project]
 name = "pocket_reference"
-repository = "malkuth-software/pocket_reference"
-# The product is the workspace root; GUI.Forms is checked out beside its
-# sources at ./gui_forms, as in GUI.Forms' own CI.
+# Pocket Reference is part of the devkit.
+repository = "malkuth-software/gui_forms_devkit"
+# For a build of this folder on its own: it is the workspace root, and
+# GUI.Forms is checked out beside its sources at ./gui_forms. The devkit's
+# CI uses harness/projects/gui_forms_devkit.toml.
 source_dir = "."
 build_name = "pocket_reference"
 env_prefix = "POCKET_REFERENCE"
