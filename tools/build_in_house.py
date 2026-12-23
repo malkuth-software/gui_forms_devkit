@@ -4,7 +4,7 @@
     python3 tools/build_in_house.py --target linux-x64  one target
 
 The in-house build: it links the GUI.Forms SDK that template_harness's
-harness/tapeout.py keeps for the configured GUI.Forms clone's HEAD,
+harness/tapeout.py keeps for the commit gui_forms.lock pins,
 compiles the devkit's own sources alone, and packages them with this
 repository's packagers into dist/<target>. It builds that tapeout first
 when it is missing, and fails when a toolkit source was compiled in its own

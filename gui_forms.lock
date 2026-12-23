@@ -1,0 +1,5 @@
+# The GUI.Forms commit the in-house build (tools/build_in_house.py) takes its
+# tapeout from, read by template_harness's tapeout.app_pin. CI resolves its
+# own build from devkit.toml's floor and does not read this file.
+repository = "malkuth-software/gui_forms"
+commit = "5931abd8eb834a74054abd653c75b49e3ef34a57"
