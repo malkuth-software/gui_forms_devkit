@@ -59,7 +59,7 @@ std::uint64_t mix(std::uint64_t value) noexcept {
 
 bool tile_lit(std::size_t index, double travel) noexcept {
     const double place = static_cast<double>(index) - travel;
-    const auto run = static_cast<std::int64_t>(std::floor(place / static_cast<double>(tile_run_length)));
+    const std::int64_t run = static_cast<std::int64_t>(std::floor(place / static_cast<double>(tile_run_length)));
     return mix(static_cast<std::uint64_t>(run) ^ 0xA5A5A5A5ULL) % lit_one_in == 0U;
 }
 

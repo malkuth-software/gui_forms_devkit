@@ -343,7 +343,7 @@ class CardStage final : public SpeedStage, public CardTextMeasure {
         if (kind == stream_scroll) {
             scrolling_ = value != 0.0;
         } else if (kind == stream_depth) {
-            const auto depth = static_cast<std::uint32_t>(
+            const std::uint32_t depth = static_cast<std::uint32_t>(
                 std::clamp(std::round(value), 0.0, static_cast<double>(card_stream_max_depth)));
             if (depth == depth_)
                 return;
