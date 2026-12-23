@@ -58,7 +58,7 @@ struct GalleryRunReady final {
 [[nodiscard]] inline int run_gallery_application(const demo::ProgramOptions& program, Application& application,
                                                  std::unique_ptr<Window> window) {
     ApplicationWindowOptions options;
-    options.title = std::string(gallery_program_name(this_gallery_program));
+    options.title = std::string(gallery_program_name(this_gallery_program()));
     options.initial_size = program.capture_size.has_value() ? *program.capture_size : gallery_default_size;
     options.minimum_size = gallery_minimum_size;
     std::shared_ptr<demo::SmokeTest> smoke{};

@@ -107,8 +107,8 @@ target_link_libraries(gui_forms_devkit_file_manager_demoboard PUBLIC GUIForms::C
 # [<main>]. The main is host/<os>/<main>_main.*, the id's own when not given.
 # A lab's model is gui_forms_devkit_lab_<id>; a view's is gui_forms_devkit_view_<id>.
 set(_devkit_programs
-    "gallery_controls|GUIForms::GalleryControls|GUI.Forms Controls|controls|gui-forms-controls|gallery"
-    "gallery_graphics|GUIForms::GalleryGraphics|GUI.Forms Graphics|graphics|gui-forms-graphics|gallery"
+    "controls_program|GUIForms::GalleryControls|GUI.Forms Controls|controls|gui-forms-controls|gallery"
+    "graphics_program|GUIForms::GalleryGraphics|GUI.Forms Graphics|graphics|gui-forms-graphics|gallery"
     "process_control|gui_forms_devkit_view_process_control|GUI.Forms Process Control|process-control|gui-forms-process-control"
     "data_workbench|gui_forms_devkit_view_data_workbench|GUI.Forms Data Workbench|data-workbench|gui-forms-data-workbench"
     "mockup|gui_forms_devkit_view_mockup_factory|GUI.Forms Mockup|mockup|gui-forms-mockup"
@@ -152,7 +152,8 @@ endforeach()
 
 # --- The two Gallery programs -----------------------------------------------------
 # One main per host serves both; the definition says which it is
-# (programs/shell/gallery_program.hpp).
+# (programs/shell/gallery_program.hpp). gui_forms_gallery_controls and
+# gui_forms_gallery_graphics are the models' targets in GUI.Forms.
 if(APPLE)
     set(_devkit_host_suffix "")
 elseif(WIN32)
@@ -161,7 +162,7 @@ else()
     set(_devkit_host_suffix "_linux")
 endif()
 foreach(_devkit_gallery IN ITEMS controls graphics)
-    target_compile_definitions(gui_forms_gallery_${_devkit_gallery}${_devkit_host_suffix} PRIVATE
+    target_compile_definitions(gui_forms_${_devkit_gallery}_program${_devkit_host_suffix} PRIVATE
         GUI_FORMS_GALLERY_PROGRAM=${_devkit_gallery})
 endforeach()
 
@@ -172,22 +173,22 @@ endforeach()
 # GUI.Forms Graphics and the other programs are unchanged by it.
 option(GUI_FORMS_DEVKIT_REVIEW_THEMES "Start GUI.Forms Controls in the theme review" OFF)
 if(GUI_FORMS_DEVKIT_REVIEW_THEMES)
-    target_compile_definitions(gui_forms_gallery_controls${_devkit_host_suffix} PRIVATE
+    target_compile_definitions(gui_forms_controls_program${_devkit_host_suffix} PRIVATE
         GUI_FORMS_GALLERY_REVIEW_THEMES=1)
-    gui_forms_application_identity(gui_forms_gallery_controls${_devkit_host_suffix}
+    gui_forms_application_identity(gui_forms_controls_program${_devkit_host_suffix}
         NAME "GUI.Forms Controls" ID local.guiforms.controls.faces
         VERSION "${GUIForms_VERSION}" VENDOR "GUI.Forms"
         ICON assets/gallery-review.svg
         DESCRIPTION "Gui.Prototype and GUI.Theme")
 elseif(COMMAND gui_forms_application_identity)
-    gui_forms_application_identity(gui_forms_gallery_controls${_devkit_host_suffix}
+    gui_forms_application_identity(gui_forms_controls_program${_devkit_host_suffix}
         NAME "GUI.Forms Controls" ID local.guiforms.controls
         VERSION "${GUIForms_VERSION_MAJOR}.${GUIForms_VERSION_MINOR}"
         VENDOR "GUI.Forms" ICON "${CMAKE_CURRENT_SOURCE_DIR}/assets/gallery-icon.svg"
         DESCRIPTION "The stock GUI.Forms controls" CATEGORIES "Development;")
 endif()
 if(COMMAND gui_forms_application_identity)
-    gui_forms_application_identity(gui_forms_gallery_graphics${_devkit_host_suffix}
+    gui_forms_application_identity(gui_forms_graphics_program${_devkit_host_suffix}
         NAME "GUI.Forms Graphics" ID local.guiforms.graphics
         VERSION "${GUIForms_VERSION_MAJOR}.${GUIForms_VERSION_MINOR}"
         VENDOR "GUI.Forms" ICON "${CMAKE_CURRENT_SOURCE_DIR}/assets/graphics-icon.svg"
