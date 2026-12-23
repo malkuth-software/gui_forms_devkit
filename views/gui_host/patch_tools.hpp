@@ -66,10 +66,12 @@ void hold_effects(const PatchDocument& document, EffectRack& rack);
 [[nodiscard]] std::vector<EffectSettings> settings_of(const PatchDocument& document, EffectRack& rack);
 // After a file replaced the patch and every effect node holds its copy, and
 // before any sound: gives each copy what the file kept. One sentence naming
-// the settings that could not be restored, now at their defaults; empty when
-// every one was.
+// the settings that could not be restored, now at their defaults; in a file
+// that `keeps_settings`, an effect it has no line for counts each of its
+// parameters. Empty when every one was restored. Names from the file are
+// cleaned (outside_text).
 [[nodiscard]] std::string restore_settings(const PatchDocument& document, EffectRack& rack,
-                                           const std::vector<EffectSettings>& settings);
+                                           const std::vector<EffectSettings>& settings, bool keeps_settings);
 
 // The kinds of failure, as the tools report them.
 enum class PatchFault : std::uint8_t {

@@ -110,7 +110,8 @@ private:
 
     // -- the layout file
     [[nodiscard]] bool changed();
-    void mark_saved();
+    // The patch as it is now is what a file holds, with these settings.
+    void mark_saved(std::vector<EffectSettings> settings);
     void ask_to_replace(Replacement replacement);
     void replace_patch(Replacement replacement);
     void open_file();
@@ -197,9 +198,14 @@ private:
 
     std::string layout_path_{};
     std::string layout_name_{"Untitled"};
-    // What a file kept of the patch when it was last saved or opened
-    // (PatchDocument::content_text).
-    std::string saved_content_{};
+    // What a file kept of the patch when it was last saved or opened: the
+    // graph's document and the effects' settings. The graph's text is built
+    // again only when its revision moved, so a dragged value compares
+    // values alone.
+    std::string saved_graph_{};
+    std::vector<EffectSettings> saved_settings_{};
+    std::uint64_t compared_revision_{};
+    bool graph_as_saved_{true};
     // Where the next effect goes, and the output that feeds it.
     stxlib::Optional<WorldPoint> add_at_{};
     stxlib::Optional<PortRef> add_from_{};

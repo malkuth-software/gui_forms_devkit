@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -77,6 +78,11 @@ struct SavedValue final {
     std::string name{};
     std::string unit{};
     double value{};
+
+    // The same saved value exactly: the unsaved mark compares these.
+    [[nodiscard]] bool operator==(const SavedValue& other) const noexcept {
+        return name == other.name && unit == other.unit && value == other.value;
+    }
 };
 
 // An effect node's settings as a patch file keeps them: plain values, no
@@ -85,6 +91,10 @@ struct EffectSettings final {
     std::string key{};
     bool bypassed{};
     std::vector<SavedValue> values{};
+
+    [[nodiscard]] bool operator==(const EffectSettings& other) const noexcept {
+        return key == other.key && bypassed == other.bypassed && values == other.values;
+    }
 };
 
 // The most values one effect's settings hold in a file.
@@ -101,6 +111,9 @@ struct CheckedLayout final {
     // The effects' settings, each for an effect node of the graph; none in
     // a file of version 1, which kept none.
     std::vector<EffectSettings> settings{};
+    // Whether the file keeps settings (version 2): an effect node without a
+    // settings line then lost them.
+    bool keeps_settings{};
 };
 
 // What reading a layout came to.
@@ -144,12 +157,12 @@ public:
     // while the graph is mid-edit.
     bool adopt(const CheckedLayout& layout);
     // The patch as a file: `view`, the effects' `settings`, and the graph.
-    [[nodiscard]] std::string layout_text(const SceneViewTransform& view,
-                                          const std::vector<EffectSettings>& settings) const;
-    // What a file keeps of the patch but the view: the settings and the
-    // graph. Equal texts are the same patch, so a patch whose content text
-    // is the one it was saved with has nothing unsaved.
-    [[nodiscard]] std::string content_text(const std::vector<EffectSettings>& settings) const;
+    // Nothing when a setting cannot be written: a file without it would
+    // lose it.
+    [[nodiscard]] std::optional<std::string> layout_text(const SceneViewTransform& view,
+                                                         const std::vector<EffectSettings>& settings) const;
+    // The graph's own document, as the file holds it after the settings.
+    [[nodiscard]] std::string graph_document() const;
 
     // Adds an effect node with its corner at `at`, fed by the output `from`
     // when there is one and it is free; one undo step.

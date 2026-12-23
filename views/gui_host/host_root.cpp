@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -202,7 +203,7 @@ void HostRoot::attach(Window& window) {
     connect();
     shortcuts_ = commands_.bind(window);
     show_patch(nullptr);
-    mark_saved();
+    mark_saved(settings_of(document_, rack_));
     after_edit();
     hold_host_tools();
     tools_held_ = true;
@@ -597,11 +598,20 @@ void HostRoot::on_link_refused(const LinkRefused& refused) {
 // Unsaved while what a file would keep differs from what was saved or
 // opened, so undoing back to it is saved again.
 bool HostRoot::changed() {
-    const bool unsaved = document_.content_text(settings_of(document_, rack_)) != saved_content_;
-    return unsaved;
+    const std::uint64_t revision = document_.graph().revision();
+    if (revision != compared_revision_) {
+        compared_revision_ = revision;
+        graph_as_saved_ = document_.graph_document() == saved_graph_;
+    }
+    return !graph_as_saved_ || settings_of(document_, rack_) != saved_settings_;
 }
 
-void HostRoot::mark_saved() { saved_content_ = document_.content_text(settings_of(document_, rack_)); }
+void HostRoot::mark_saved(std::vector<EffectSettings> settings) {
+    saved_graph_ = document_.graph_document();
+    saved_settings_ = std::move(settings);
+    compared_revision_ = document_.graph().revision();
+    graph_as_saved_ = true;
+}
 
 void HostRoot::update_title() {
     if (window_ != nullptr) {
@@ -644,7 +654,7 @@ void HostRoot::replace_patch(Replacement replacement) {
     rack_.clear();
     layout_path_.clear();
     layout_name_ = "Untitled";
-    mark_saved();
+    mark_saved(settings_of(document_, rack_));
     show_patch(nullptr);
     after_edit();
     (*canvas_).frame_all();
@@ -698,12 +708,8 @@ void HostRoot::open_file() {
     // restored leaves the patch unsaved, as it now differs from its file. A
     // file of version 1 kept no settings: its effects start at their
     // defaults, saved, as they always did.
-    const std::string unrestored = restore_settings(document_, rack_, layout.settings);
-    if (unrestored.empty()) {
-        mark_saved();
-    } else {
-        saved_content_ = document_.content_text(layout.settings);
-    }
+    const std::string unrestored = restore_settings(document_, rack_, layout.settings, layout.keeps_settings);
+    mark_saved(unrestored.empty() ? settings_of(document_, rack_) : layout.settings);
     refresh_notes();
     update_title();
     std::size_t missing = 0U;
@@ -762,15 +768,21 @@ bool HostRoot::save(bool ask_where) {
         }
         path = dialog.file_names().front();
     }
-    const Outcome written =
-        write_layout_file(path, document_.layout_text((*canvas_).view(), settings_of(document_, rack_)));
+    std::vector<EffectSettings> settings = settings_of(document_, rack_);
+    const std::optional<std::string> text = document_.layout_text((*canvas_).view(), settings);
+    if (!text.has_value()) {
+        report(NoticeSeverity::error, "The layout was not saved",
+               "An effect's settings could not be written, and a file without them would lose them.");
+        return false;
+    }
+    const Outcome written = write_layout_file(path, *text);
     if (!written.succeeded()) {
         report(NoticeSeverity::error, "The layout was not saved", std::string(written.reason()));
         return false;
     }
     layout_path_ = path;
     layout_name_ = name_of(path);
-    mark_saved();
+    mark_saved(std::move(settings));
     update_title();
     return true;
 }

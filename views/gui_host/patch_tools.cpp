@@ -492,7 +492,7 @@ std::vector<EffectSettings> settings_of(const PatchDocument& document, EffectRac
 }
 
 std::string restore_settings(const PatchDocument& document, EffectRack& rack,
-                             const std::vector<EffectSettings>& settings) {
+                             const std::vector<EffectSettings>& settings, bool keeps_settings) {
     constexpr std::size_t named_at_most = 8U;
     std::vector<std::string> unrestored{};
     for (const EffectSettings& saved : settings) {
@@ -504,7 +504,21 @@ std::string restore_settings(const PatchDocument& document, EffectRack& rack,
         RackEntry& entry = rack.hold(saved.key, document.identity(node));
         entry.bypassed = saved.bypassed;
         for (const std::string& name : restore_values(entry, saved.values)) {
-            unrestored.push_back(name + " of " + (*record).title);
+            unrestored.push_back(outside_text(name) + " of " + outside_text((*record).title));
+        }
+    }
+    // A file that keeps settings but has no line for an effect lost them:
+    // each of its parameters is one more not restored.
+    for (const NodeRecord& node : document.graph().node_slots()) {
+        bool listed = !keeps_settings || !node.live || node.kind != effect_kind;
+        for (const EffectSettings& saved : settings) {
+            listed = listed || saved.key == node.key;
+        }
+        if (!listed) {
+            RackEntry& entry = rack.hold(node.key, document.identity(document.graph().find_node(node.key)));
+            for (const std::string& name : restore_values(entry, {})) {
+                unrestored.push_back(outside_text(name) + " of " + outside_text(node.title));
+            }
         }
     }
     if (unrestored.empty()) {
