@@ -24,8 +24,8 @@
 // list an effect is added from, and an effect's parameters.
 namespace gui_forms::gui_host {
 
-// How close together the wheel's or the keys' steps on a parameter must come
-// to be one undo step.
+// How close together the wheel's steps on a parameter must come to be one
+// undo step: the wheel has no end of its own.
 inline constexpr std::chrono::milliseconds step_join{600};
 
 class AddEffectPanel final : public Panel {
@@ -85,9 +85,10 @@ public:
 
     [[nodiscard]] Event<>& close_asked() noexcept { return close_asked_; }
     // A person moved the value: the change asked for, and whether it is a
-    // movement of a drag. Steps of the wheel or the arrow keys on one
-    // parameter, each within step_join of the last, are one drag: a whole
-    // turn of the wheel is one undo step. The panel sets nothing itself;
+    // movement of a drag. Steps of the keys on one parameter, while a key is
+    // held, are one drag that ends when it is let go; steps of the wheel,
+    // each within step_join of the last, are one drag: a whole turn of the
+    // wheel is one undo step. The panel sets nothing itself;
     // refresh shows what was set.
     [[nodiscard]] Event<const ValueChange&, bool>& value_set() noexcept { return value_set_; }
     // The drag ended, or the pointer was taken from it.
@@ -104,12 +105,16 @@ private:
     [[nodiscard]] const EffectParameter* chosen() const noexcept;
 
     void end_steps();
+    void on_key_down(KeyEventArgs& key);
+    void on_key_up(KeyEventArgs& key);
 
     std::string key_{};
     std::shared_ptr<Effect> effect_{};
     // The steps under way, of the wheel or the keys: the parameter, and when
     // the last came.
     bool stepping_{};
+    // A key is down on the control: its steps join until it is let go.
+    bool key_held_{};
     std::uint32_t stepping_parameter_{};
     std::chrono::steady_clock::time_point last_step_{};
     std::vector<EffectParameter> parameters_{};

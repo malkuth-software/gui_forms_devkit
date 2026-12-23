@@ -83,6 +83,7 @@ private:
     // -- the commands
     void run(HostAction action);
     void update_commands();
+    void walk_history(bool back);
     void add_effect();
     void edit_selection();
     void edit_effect(NodeId node);
@@ -129,7 +130,6 @@ private:
     void end_audio();
     // Stops the sound and has the timer start it again.
     void stop_to_restart();
-    void attend_effects();
     void follow_route();
     void show_audio_settings();
     void apply_audio_settings();

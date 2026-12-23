@@ -31,7 +31,6 @@ constexpr std::string_view accept_button = "accept";
 constexpr std::string_view cancel_button = "cancel";
 constexpr std::string_view save_button = "save";
 constexpr std::string_view discard_button = "discard";
-constexpr std::string_view look_button = "look";
 constexpr std::string_view remove_button = "remove";
 
 [[nodiscard]] TaskDialogButton make_button(std::string_view id, std::string_view text) {
@@ -258,8 +257,8 @@ void HostRoot::run(HostAction action) {
     case HostAction::open: ask_to_replace(Replacement::file); break;
     case HostAction::save: static_cast<void>(save(false)); break;
     case HostAction::save_as: static_cast<void>(save(true)); break;
-    case HostAction::undo: static_cast<void>(history_.undo(*this)); break;
-    case HostAction::redo: static_cast<void>(history_.redo(*this)); break;
+    case HostAction::undo: walk_history(true); break;
+    case HostAction::redo: walk_history(false); break;
     case HostAction::add_effect: add_effect(); break;
     case HostAction::edit: edit_selection(); break;
     case HostAction::bypass: bypass_selection(); break;
@@ -282,6 +281,17 @@ void HostRoot::run(HostAction action) {
         break;
     default: break;
     }
+}
+
+// Undo or Redo; a value step waits, as setting a value does, while the
+// effects do not answer.
+void HostRoot::walk_history(bool back) {
+    const bool walked = back ? history_.undo(*this) : history_.redo(*this);
+    const std::string waiting = values_refused();
+    if (!walked && !waiting.empty()) {
+        report(NoticeSeverity::warning, back ? "Undo cannot be done now" : "Redo cannot be done now", waiting);
+    }
+    update_commands();
 }
 
 std::vector<NodeId> HostRoot::selected_nodes() const {
@@ -320,7 +330,7 @@ void HostRoot::update_commands() {
 void HostRoot::add_effect() { show_add_panel(); }
 
 // Edit on Input or Output is Audio Settings; on a missing effect, its
-// repair; on an effect, its parameters.
+// reason; on an effect, its parameters.
 void HostRoot::edit_selection() {
     const std::vector<NodeId> nodes = selected_nodes();
     if (nodes.size() != 1U) {
@@ -346,11 +356,13 @@ void HostRoot::edit_effect(NodeId node) {
         TaskDialogPage page{};
         page.caption = "GUI_Host";
         page.heading = title + " is missing";
-        page.text = entry.missing + " Its place and cables are kept, and the audio cannot start through it.";
+        // No search can find it in this version: nothing is opened, and the
+        // built-in effects are all there from the start.
+        page.text = entry.missing + " Its place, cables and settings are kept, and the audio cannot start "
+                                    "through it.";
         page.icon = TaskDialogIcon::warning;
-        page.buttons = {make_button(look_button, "Look for it"), make_button(remove_button, "Remove it"),
-                        make_button(cancel_button, "Keep it")};
-        page.default_button = std::string(look_button);
+        page.buttons = {make_button(remove_button, "Remove it"), make_button(cancel_button, "Keep it")};
+        page.default_button = std::string(cancel_button);
         page.allow_cancel = true;
         ask(Question::repair, std::move(page));
         return;
@@ -704,7 +716,7 @@ void HostRoot::open_file() {
     if (missing > 0U) {
         report(NoticeSeverity::warning, "Some effects are missing",
                std::to_string(missing) + " of this layout's effects are not found yet; their settings are kept. " +
-                   (unrestored.empty() ? std::string("Edit one to look for it.") : unrestored));
+                   (unrestored.empty() ? std::string("Edit one to see why.") : unrestored));
     } else if (!unrestored.empty()) {
         report(NoticeSeverity::warning, "Some settings were not restored", unrestored);
     }
@@ -929,26 +941,6 @@ void HostRoot::stop_to_restart() {
     show_levels(SessionReport{});
 }
 
-// Lets the effects that play show what they gave out. One that asks to be
-// prepared again gets it: the sound stops, and the timer starts it.
-void HostRoot::attend_effects() {
-    const Chain chain = document_.chain();
-    if (chain.effects() == nullptr) {
-        return;
-    }
-    bool restart = false;
-    for (const NodeId node : *chain.effects()) {
-        const RackEntry* const entry = rack_.find((*document_.graph().node(node)).key);
-        const bool playing = entry != nullptr && (*entry).effect != nullptr && (*entry).given_up.empty();
-        if (playing && (*(*entry).effect).attend()) {
-            restart = true;
-        }
-    }
-    if (restart) {
-        stop_to_restart();
-    }
-}
-
 void HostRoot::on_tick() {
     if (searching_) {
         search_step();
@@ -976,9 +968,6 @@ void HostRoot::on_tick() {
             (*audio_panel_).show_stream(stream_text(polled));
         }
         set_status(StatusItem::late, late_text(polled));
-        if (session_.running() && polled.progressed) {
-            attend_effects();
-        }
         if (session_.running()) {
             set_status(StatusItem::rate, rate_text(polled.facts.output_rate));
             set_status(StatusItem::latency, "Lag " + std::to_string(polled.latency_frames) + " frames");
@@ -1170,13 +1159,6 @@ void HostRoot::search_step() {
     (*add_panel_).show_status(rack_.catalogue().search_summary());
     (*add_panel_).show_effects(rack_.catalogue().effects());
     (*add_panel_).show_searching(false);
-    for (const NodeRecord& node : document_.graph().node_slots()) {
-        if (node.live && node.kind == effect_kind) {
-            const NodeId id = document_.graph().find_node(node.key);
-            static_cast<void>(rack_.repair(node.key, document_.identity(id)));
-        }
-    }
-    refresh_notes();
 }
 
 void HostRoot::choose_effect_file() {
@@ -1260,22 +1242,7 @@ void HostRoot::repair_answered(std::string_view button) {
     if (button == remove_button) {
         (*canvas_).select_only(node);
         remove_selection();
-        return;
     }
-    if (button != look_button) {
-        return;
-    }
-    if (rack_.repair((*record).key, document_.identity(node))) {
-        refresh_notes();
-        return;
-    }
-    if (rack_.catalogue().file_filter().empty()) {
-        report(NoticeSeverity::warning, (*record).title + " is still missing",
-               std::string((*rack_.find(repair_key_)).missing));
-        return;
-    }
-    show_add_panel();
-    toggle_search();
 }
 
 void HostRoot::report(NoticeSeverity severity, std::string title, std::string message) {

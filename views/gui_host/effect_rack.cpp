@@ -84,18 +84,6 @@ RackEntry& EffectRack::hold(std::string_view key, const EffectIdentity& identity
     return kept;
 }
 
-bool EffectRack::repair(std::string_view key, const EffectIdentity& identity) {
-    RackEntry& entry = hold(key, identity);
-    if (entry.effect == nullptr) {
-        fill(entry, catalogue_, identity);
-        if (entry.effect != nullptr) {
-            static_cast<void>(restore_values(entry, std::move(entry.kept)));
-        }
-    }
-    const bool there = entry.effect != nullptr;
-    return there;
-}
-
 void EffectRack::mark_given_up(std::uint64_t instance, std::string_view reason) {
     for (EntryMap::value_type& entry : entries_) {
         RackEntry& copy = entry.second;

@@ -12,7 +12,6 @@
 #include <string_view>
 #include <system_error>
 #include <utility>
-#include <vector>
 
 namespace gui_forms::gui_host::vst3 {
 namespace {
@@ -26,8 +25,6 @@ constexpr std::string_view effect_category = "Audio Module Class";
 
 // The most bytes of a plug-in's name a sentence quotes.
 constexpr std::size_t maximum_name_bytes = 64U;
-// A CID: 16 bytes as 32 hexadecimal digits.
-constexpr std::size_t class_id_digits = 32U;
 
 [[nodiscard]] std::string quoted(std::string_view name) {
     std::string text("\xE2\x80\x9C");
@@ -83,20 +80,6 @@ constexpr std::size_t class_id_digits = 32U;
     }
     check.sentence.append(" Nothing of it was loaded.");
     return check;
-}
-
-[[nodiscard]] bool class_id_text(std::string_view text) noexcept {
-    if (text.size() != class_id_digits) {
-        return false;
-    }
-    for (const char digit : text) {
-        const bool hex = (digit >= '0' && digit <= '9') || (digit >= 'A' && digit <= 'F') ||
-                         (digit >= 'a' && digit <= 'f');
-        if (!hex) {
-            return false;
-        }
-    }
-    return true;
 }
 
 // A member's text, or empty.
@@ -174,43 +157,32 @@ MarkCheck check_standard_mark(const std::filesystem::path& bundle) {
         return refusal(RefusalKind::damaged, name);
     }
     bool effects = false;
+    bool marked = false;
     bool another_version = false;
-    std::vector<std::string> marked{};
     for (std::optional<stx_json::ValueRef> held = (*document).first(*classes); held.has_value();
          held = (*document).next(*held)) {
         if (text_of(*document, *held, "Category") != effect_category) {
             continue;
         }
         effects = true;
-        bool mark = false;
         const std::optional<stx_json::ValueRef> kinds = (*document).member(*held, "Sub Categories");
         for (std::optional<stx_json::ValueRef> kind = kinds.has_value() ? (*document).first(*kinds) : std::nullopt;
              kind.has_value(); kind = (*document).next(*kind)) {
             const std::string_view seen = (*document).string(*kind).value_or(std::string_view{});
             if (seen == standard_mark) {
-                mark = true;
+                marked = true;
             } else if (seen.starts_with(mark_family)) {
                 another_version = true;
             }
-        }
-        const std::string_view id = text_of(*document, *held, "CID");
-        if (mark && !class_id_text(id)) {
-            // A class that claims the mark must name itself.
-            return refusal(RefusalKind::damaged, name);
-        }
-        if (mark) {
-            marked.emplace_back(id);
         }
     }
     if (!effects) {
         return refusal(RefusalKind::no_effect, name);
     }
-    if (!marked.empty()) {
+    if (marked) {
         // The port is not asked for yet, so nothing is opened (DESIGN.md,
         // section 3, step 2).
-        MarkCheck check = refusal(RefusalKind::not_yet, name);
-        check.class_ids = std::move(marked);
-        return check;
+        return refusal(RefusalKind::not_yet, name);
     }
     return refusal(another_version ? RefusalKind::other_version : RefusalKind::ordinary, name);
 }

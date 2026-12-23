@@ -61,9 +61,6 @@ public:
     // or its missing reason.
     RackEntry& hold(std::string_view key, const EffectIdentity& identity) &;
     RackEntry& hold(std::string_view key, const EffectIdentity& identity) && = delete;
-    // Tries again to make a missing effect, which then takes the values it
-    // kept. True when it is there now.
-    bool repair(std::string_view key, const EffectIdentity& identity);
 
     // Marks what a run was given up with: the copy it was in, if any, with
     // `reason`, and every other copy of the same loaded code as suspect.

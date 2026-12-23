@@ -112,11 +112,6 @@ public:
     // False for an unknown parameter or a value outside its range.
     virtual bool set_parameter(std::uint32_t id, double value) noexcept = 0;
 
-    // Called often while the audio runs: brings what the run left, such as
-    // values the effect gave out, to its interface. True when the effect asks
-    // to be released and prepared again; the caller stops the audio for it.
-    [[nodiscard]] virtual bool attend() noexcept = 0;
-
     // Called when this effect crashed or hung. From here on neither it nor
     // any effect of the same loaded code calls into that code; what they lent
     // it, and the code itself, stay for the life of the program.
