@@ -120,7 +120,9 @@ program remembers the choice.
   `print-workshop`, `open-file`, `mail-desk`, `picture-properties`,
   `editor-preferences`, `lookups-and-pickers`, `media-and-motion`,
   `navigation-patterns`, `dashboard-pieces`, `authoring-pieces`,
-  `workspaces-and-themes` and `ui-templates`. With a GUI.Forms that has
+  `workspaces-and-themes` and `ui-templates`. `world-map` shows the world's
+  capitals on `stx_map`'s built-in Natural Earth map, where the SDK carries
+  that package (see [The world map](#the-world-map)). With a GUI.Forms that has
   `GUIForms::A661` there are four bridge panels too (`avionics-panel`,
   `naval-panel`, `radio-panel`, `engine-room-panel`), and in the devkit
   `mockup-factory`.
@@ -146,6 +148,17 @@ content.
 
 The program's MCP lists and opens them too: `interface_list` and
 `interface_open {"id": "node-graph"}`.
+
+## The world map
+
+`world-map` gives each region its own mark and joins nearby capitals into
+numbered discs that split as the map zooms in; a click on a mark opens a fan
+of cards, one per capital, turned on a dial. Drag or scroll to pan, use the
+wheel or a pinch to zoom; a touch screen pans, pinches and flings. Two
+controls of the program's own draw it, `MapView` and `FanOut` (`src/map/`):
+the map's lines are cut into tiles of shared paths once, every pan, zoom or
+data change lays the view out once, and painting replays that layout.
+`tests/map_model_tests.cpp` checks its geometry without a window.
 
 ## Download
 
