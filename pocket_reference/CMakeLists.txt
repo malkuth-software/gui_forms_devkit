@@ -238,11 +238,18 @@ else()
   gui_forms_use_library_allocator(pocket-reference-map-model-tests)
 endif()
 # GUI Host, which plays live audio through a chain of effects, from the
-# devkit's view library.
+# devkit's view library, which needs GUIForms::Audio. As with GUIForms::A661,
+# the devkit's build requires it.
 # package_parts.txt lists the third-party parts the program holds beyond the
 # SDK's, empty for none: tools/package.py ships their notices.
 set(pocket_reference_parts "")
-if(TARGET gui_forms_devkit_view_gui_host)
+if(NOT TARGET gui_forms_devkit_view_gui_host)
+  if(NOT PROJECT_IS_TOP_LEVEL)
+    message(FATAL_ERROR "The GUI.Forms SDK at ${pocket_reference_sdk_prefix} has no GUIForms::Audio, which Pocket "
+                        "Reference's GUI Host needs: use an SDK built with GUI_FORMS_BUILD_AUDIO")
+  endif()
+  message(STATUS "Pocket Reference: no GUI Host view library here, so no GUI Host")
+else()
   get_target_property(pocket_reference_gui_host_definitions gui_forms_devkit_view_gui_host COMPILE_DEFINITIONS)
   if("GUI_HOST_WITH_VST3" IN_LIST pocket_reference_gui_host_definitions)
     string(APPEND pocket_reference_parts "vst3_pluginterfaces\n")

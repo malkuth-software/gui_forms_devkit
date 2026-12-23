@@ -126,9 +126,8 @@ program remembers the choice.
   through `GUIForms::A661` (`avionics-panel`, `naval-panel`, `radio-panel`,
   `engine-room-panel`), and in the devkit there is `mockup-factory`.
 - **Showcase Views**, in the devkit: `process-control`, `data-workbench`,
-  `touch-start`, `correspondence`, `code-zoom` (with its font sandbox) and,
-  where the SDK has its audio component, `gui-host.window`: live audio
-  through a chain of effects, VST3 plug-ins included
+  `touch-start`, `correspondence`, `code-zoom` (with its font sandbox) and
+  `gui-host`: live audio through a chain of effects, VST3 plug-ins included
   (`../views/gui_host/README.md`).
 
 From the command line:
@@ -182,10 +181,11 @@ cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=<sdk> \
 cmake --build build --target pocket-reference
 ```
 
-The devkit's build requires `stx_map` and `GUIForms::A661` in the SDK and
-stops at configure when either is missing. Built on its own against an SDK
-without one, the program leaves out the world map or the bridge panels, and
-without the devkit's view libraries it leaves out the views.
+The devkit's build requires `stx_map`, `GUIForms::A661` and
+`GUIForms::Audio` in the SDK and stops at configure when one is missing.
+Built on its own against an SDK without `stx_map` or `GUIForms::A661`, the
+program leaves out the world map or the bridge panels, and without the
+devkit's view libraries it leaves out the views, GUI Host among them.
 
 The pages name the GUI.Forms build the program links. The reference docs come from the SDK itself when it ships them
 (`share/GUIForms/docs/api` and `share/GUIForms/ledgers/controls.json`), and

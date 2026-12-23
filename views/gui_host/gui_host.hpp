@@ -12,7 +12,7 @@
 // starts it, and stops before the window lets go of anything it uses.
 namespace gui_forms::gui_host {
 
-inline constexpr std::string_view gui_host_id = "gui-host.window";
+inline constexpr std::string_view gui_host_id = "gui-host";
 inline constexpr Size gui_host_size{1120.0, 720.0};
 
 // The window, laid out, silent, with Input linked to Output.
