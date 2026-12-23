@@ -39,6 +39,29 @@ the path of anything to load. A file is checked whole before it replaces the pat
 patch that was just opened is silent. An effect that is not found stays as a marked
 placeholder with its cables.
 
+## Effects that crash or hang
+
+Effects are code this program did not write, so their audio runs on an STXlib
+`ManagedThread`, one for the whole chain, and not in the audio device's callback. An effect
+that crashes there, or does not answer for two seconds, is taken out of the chain: the audio
+stops, its node says what happened, and Start Audio plays the rest without it. It is not
+called again while the program runs, and neither is any other effect of the same plug-in
+file. Each crash keeps a thread for the life of the program. There are 8 unless the SDK was
+built with another number, shared with other content; when none is left, starting the audio
+says so.
+
+The price is delay: the output is at least one block behind the input, and more when the
+device asks for several blocks at once. The status line shows it, and counts the blocks that
+were not ready in time.
+
+This does not cover everything. The program still ends, or goes wrong, when a plug-in
+
+- crashes on the user interface's thread: while it loads, in its parameters or in its editor;
+- crashes on a thread it made itself;
+- calls `abort()` or lets a C++ exception escape;
+- writes into memory that is not its own;
+- crashes while it holds a lock of the system, which then stays locked.
+
 ## How it is made
 
 | File | What it holds |
@@ -46,14 +69,16 @@ placeholder with its cables.
 | `effect.hpp` | the effect interface, and the formats a build has |
 | `patch_document` | the graph, its rules, its undo and the layout file |
 | `effect_rack` | the running copy behind each effect node |
-| `audio_plan` | what the audio thread runs, with all its buffers |
-| `audio_session` | the devices, the open stream and the plan |
+| `audio_plan` | the chain as it is played, with all its buffers |
+| `chain_run` | the thread the chain plays on, and the hand-over to the device's callback |
+| `audio_session` | the devices, the open stream and the run |
 | `patch_canvas`, `patch_theme` | the canvas and its colours |
 | `host_commands`, `host_root` | the commands, and the window they act on |
 
-A plan is made on the UI thread while no stream is open, handed to the stream's handler
-once, and let go after the stream has closed. A fault while it runs is silence from that
-block on.
+A plan is made on the UI thread while no stream is open, and its run is handed to the
+stream's handler once. To stop, the stream closes first, then the run leaves the effects, and
+only then is the plan let go. A fault while it plays is silence from that block on. The
+callback never waits, locks or allocates.
 
 ## Testing by hand
 

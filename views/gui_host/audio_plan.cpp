@@ -17,12 +17,12 @@
 namespace gui_forms::gui_host {
 namespace {
 
-// The audio thread uses these without a lock, or not at all.
+// The run uses these without a lock, or not at all.
 static_assert(std::atomic<float>::is_always_lock_free);
 static_assert(std::atomic<bool>::is_always_lock_free);
 static_assert(std::atomic<PlanFault>::is_always_lock_free);
 static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
-static_assert(std::atomic<AudioPlan*>::is_always_lock_free);
+static_assert(std::atomic<std::size_t>::is_always_lock_free);
 
 // -- sample kernels -----------------------------------------------------------------------
 //
@@ -80,10 +80,13 @@ AudioPlan::PreparedEffect::PreparedEffect(PreparedEffect&& other) noexcept : ste
     other.step_.effect.reset();
 }
 
-AudioPlan::PreparedEffect::~PreparedEffect() {
-    if (step_.effect != nullptr) {
+AudioPlan::PreparedEffect::~PreparedEffect() { let_go(); }
+
+void AudioPlan::PreparedEffect::let_go() noexcept {
+    if (step_.effect != nullptr && !(*step_.effect).given_up()) {
         (*step_.effect).release();
     }
+    step_.effect.reset();
 }
 
 // -- the plan -----------------------------------------------------------------------------
@@ -110,7 +113,8 @@ PlanCreation AudioPlan::make(const EffectSetup& setup, std::vector<PlanStep> ste
 
 AudioPlan::AudioPlan(const EffectSetup& setup, std::vector<PreparedEffect> effects)
     : maximum_frames_(setup.maximum_frames), effects_(std::move(effects)), bypassed_(effects_.size()),
-      front_(maximum_frames_ * bus_channels, 0.0F), back_(maximum_frames_ * bus_channels, 0.0F) {
+      begun_(effects_.size()), front_(maximum_frames_ * bus_channels, 0.0F),
+      back_(maximum_frames_ * bus_channels, 0.0F) {
     for (std::size_t index = 0U; index < effects_.size(); ++index) {
         const PlanStep& step = effects_[index].step();
         bypassed_[index].store(step.bypassed, std::memory_order_relaxed);
@@ -125,52 +129,131 @@ std::span<float> AudioPlan::channel_of(BusSamples& bus, std::size_t channel, std
 }
 
 // The first fault stands; its instance is written before it is seen.
-bool AudioPlan::fail(PlanFault fault, std::uint64_t instance) noexcept {
+PlanAnswer AudioPlan::fail(PlanFault fault, std::uint64_t instance) noexcept {
     fault_instance_.store(instance, std::memory_order_relaxed);
     fault_.store(fault, std::memory_order_release);
-    return false;
+    return PlanAnswer::faulted;
 }
 
-bool AudioPlan::run(std::uint64_t position, std::span<const float> input, std::span<float> output) noexcept {
-    if (fault_.load(std::memory_order_relaxed) != PlanFault::none) {
+// Both this and give_up write one flag and then read the other's, in the one
+// total order of sequentially consistent operations: either the run sees that
+// it was given up and does not call the effect, or give_up sees which effect
+// it is in.
+bool AudioPlan::enter(std::size_t index) noexcept {
+    inside_.store(index + 1U, std::memory_order_seq_cst);
+    const bool allowed = !given_up_.load(std::memory_order_seq_cst);
+    return allowed;
+}
+
+bool AudioPlan::leave() noexcept {
+    const bool condemned = (*stop_).requested() && !leaving_.load(std::memory_order_acquire);
+    if (condemned || given_up_.load(std::memory_order_seq_cst)) {
         return false;
     }
+    inside_.store(0U, std::memory_order_seq_cst);
+    return true;
+}
+
+PlanAnswer AudioPlan::begin(const stxlib::StopSignal& stop) noexcept {
+    stop_ = &stop;
+    for (std::size_t index = 0U; index < effects_.size(); ++index) {
+        if (!enter(index)) {
+            return PlanAnswer::given_up;
+        }
+        const PlanStep& step = effects_[index].step();
+        begun_[index].store(true, std::memory_order_release);
+        const bool begun = (*step.effect).begin();
+        if (!leave()) {
+            return PlanAnswer::given_up;
+        }
+        if (!begun) {
+            return fail(PlanFault::effect_failed, step.instance);
+        }
+    }
+    return PlanAnswer::carry_on;
+}
+
+bool AudioPlan::end() noexcept {
+    for (std::size_t index = 0U; index < effects_.size(); ++index) {
+        if (!begun_[index].load(std::memory_order_relaxed)) {
+            continue;
+        }
+        if (!enter(index)) {
+            return false;
+        }
+        (*effects_[index].step().effect).end();
+        begun_[index].store(false, std::memory_order_release);
+        if (!leave()) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void AudioPlan::ask_to_leave() noexcept { leaving_.store(true, std::memory_order_release); }
+
+std::uint64_t AudioPlan::give_up() noexcept {
+    given_up_.store(true, std::memory_order_seq_cst);
+    const std::size_t inside = inside_.load(std::memory_order_seq_cst);
+    std::uint64_t instance = 0U;
+    if (inside > 0U) {
+        const PlanStep& culprit = effects_[inside - 1U].step();
+        instance = culprit.instance;
+        (*culprit.effect).give_up();
+    }
+    for (std::size_t index = 0U; index < effects_.size(); ++index) {
+        // The one the run may still be in is left as it is.
+        if (index + 1U == inside) {
+            continue;
+        }
+        Effect& effect = *effects_[index].step().effect;
+        if (!effect.given_up() && begun_[index].load(std::memory_order_acquire)) {
+            effect.end();
+        }
+        effects_[index].let_go();
+    }
+    return instance;
+}
+
+PlanAnswer AudioPlan::play(std::uint64_t position, std::span<const float> input, std::span<float> output) noexcept {
+    if (fault_.load(std::memory_order_relaxed) != PlanFault::none) {
+        return PlanAnswer::faulted;
+    }
     const std::size_t frames = output.size() / bus_channels;
-    const bool whole = output.size() == frames * bus_channels && frames <= maximum_frames_;
-    const bool matched = input.empty() || input.size() == output.size();
-    if (!whole || !matched) {
+    if (output.size() != frames * bus_channels || frames > maximum_frames_ || input.size() != output.size()) {
         return fail(PlanFault::bad_block, 0U);
+    }
+    if (!all_finite(input)) {
+        return fail(PlanFault::not_finite, 0U);
     }
 
     // The bus the next step reads, and the one it writes; each step swaps
     // them.
     BusSamples* source = &front_;
     BusSamples* target = &back_;
-    const std::span<float> first_left = channel_of(*source, 0U, maximum_frames_, frames);
-    const std::span<float> first_right = channel_of(*source, 1U, maximum_frames_, frames);
-    if (input.empty()) {
-        std::fill(first_left.begin(), first_left.end(), 0.0F);
-        std::fill(first_right.begin(), first_right.end(), 0.0F);
-    } else {
-        if (!all_finite(input)) {
-            return fail(PlanFault::not_finite, 0U);
-        }
-        split_frames(input, first_left, first_right);
-        hold_peak(input_peak_, peak_of(input));
-    }
+    split_frames(input, channel_of(*source, 0U, maximum_frames_, frames),
+                 channel_of(*source, 1U, maximum_frames_, frames));
+    hold_peak(input_peak_, peak_of(input));
 
     for (std::size_t index = 0U; index < effects_.size(); ++index) {
         // A bypassed step leaves its input where the next step reads it.
         if (bypassed_[index].load(std::memory_order_relaxed)) {
             continue;
         }
-        const PlanStep& step = effects_[index].step();
         const std::array<std::span<const float>, bus_channels> read{
             channel_of(*source, 0U, maximum_frames_, frames), channel_of(*source, 1U, maximum_frames_, frames)};
         const std::array<std::span<float>, bus_channels> written{
             channel_of(*target, 0U, maximum_frames_, frames), channel_of(*target, 1U, maximum_frames_, frames)};
         const EffectBlock block{.input = read, .output = written, .position = position};
-        if (!(*step.effect).process(block)) {
+        if (!enter(index)) {
+            return PlanAnswer::given_up;
+        }
+        const PlanStep& step = effects_[index].step();
+        const bool processed = (*step.effect).process(block);
+        if (!leave()) {
+            return PlanAnswer::given_up;
+        }
+        if (!processed) {
             return fail(PlanFault::effect_failed, step.instance);
         }
         if (!all_finite(written[0]) || !all_finite(written[1])) {
@@ -182,7 +265,7 @@ bool AudioPlan::run(std::uint64_t position, std::span<const float> input, std::s
     join_frames(channel_of(*source, 0U, maximum_frames_, frames), channel_of(*source, 1U, maximum_frames_, frames),
                 output);
     hold_peak(output_peak_, peak_of(output));
-    return true;
+    return PlanAnswer::carry_on;
 }
 
 bool AudioPlan::set_bypassed(std::uint64_t instance, bool bypassed) noexcept {
@@ -232,37 +315,6 @@ std::string_view PlanCreation::reason() const& noexcept {
     }
     const std::string_view text(*why);
     return text;
-}
-
-// -- the player ---------------------------------------------------------------------------
-
-void PlanPlayer::publish(AudioPlan& plan) noexcept {
-    moved_.store(false, std::memory_order_relaxed);
-    plan_.store(&plan, std::memory_order_release);
-}
-
-void PlanPlayer::retire() noexcept { plan_.store(nullptr, std::memory_order_release); }
-
-bool PlanPlayer::moved() const noexcept {
-    const bool moved = moved_.load(std::memory_order_relaxed);
-    return moved;
-}
-
-AudioBlockAnswer PlanPlayer::process(const AudioBlock& block, std::span<const float> input,
-                                     std::span<float> output) noexcept {
-    AudioPlan* const plan = plan_.load(std::memory_order_acquire);
-    const bool allowed = plan != nullptr && !moved_.load(std::memory_order_relaxed);
-    if (allowed && (*plan).run(block.position, input, output)) {
-        return AudioBlockAnswer::carry_on;
-    }
-    std::fill(output.begin(), output.end(), 0.0F);
-    return AudioBlockAnswer::abort;
-}
-
-void PlanPlayer::changed(const AudioStreamNotice& notice) noexcept {
-    if (notice.kind == AudioNoticeKind::device_changed) {
-        moved_.store(true, std::memory_order_relaxed);
-    }
 }
 
 } // namespace gui_forms::gui_host

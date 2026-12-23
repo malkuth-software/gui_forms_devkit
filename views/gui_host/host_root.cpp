@@ -74,6 +74,14 @@ void show_lamp(IndicatorLamp& lamp, IndicatorLampState state) {
     return text;
 }
 
+// The gaps heard so far: the device ran dry, or the effects were late.
+[[nodiscard]] std::string late_text(const SessionReport& report) {
+    std::string text = "Underflows " + std::to_string(report.counters.output_underflows);
+    text.append(", late blocks ");
+    text.append(std::to_string(report.late_blocks));
+    return text;
+}
+
 // "12.3 ms", or "Unknown" when the system gave none.
 [[nodiscard]] std::string latency_text(std::chrono::nanoseconds latency) {
     if (latency.count() <= 0) {
@@ -137,7 +145,7 @@ void HostRoot::build_status() {
     (*status_).dock = DockStyle::bottom;
     constexpr std::array<std::string_view, status_item_count> ids{
         "gui-host.status.state",  "gui-host.status.rate",    "gui-host.status.input",
-        "gui-host.status.output", "gui-host.status.latency", "gui-host.status.underflows"};
+        "gui-host.status.output", "gui-host.status.latency", "gui-host.status.late"};
     std::vector<ToolStripItemSpec> items{};
     for (const std::string_view id : ids) {
         items.push_back(ToolStripItemSpec{.stable_id = std::string(id), .kind = ToolStripItemKind::label});
@@ -355,6 +363,12 @@ void HostRoot::edit_effect(NodeId node) {
         ask(Question::repair, std::move(page));
         return;
     }
+    if (!entry.given_up.empty()) {
+        tell(title + " is out of the chain", entry.given_up + " It is not called again while the program runs, and "
+                                                              "the sound passes it by. Restart the program to try it "
+                                                              "again.");
+        return;
+    }
     EffectEditor* const editor = (*entry.effect).editor();
     if (editor == nullptr) {
         (*parameter_panel_).show_effect(title, entry.effect);
@@ -437,6 +451,9 @@ NodeNote HostRoot::effect_note(const RackEntry& entry) const {
     if (entry.effect == nullptr) {
         return NodeNote{NodeNoteKind::missing, "Missing: " + entry.missing};
     }
+    if (!entry.given_up.empty()) {
+        return NodeNote{NodeNoteKind::failed, entry.given_up};
+    }
     if (entry.failed) {
         return NodeNote{NodeNoteKind::failed, "Failed, and stopped the audio"};
     }
@@ -511,14 +528,14 @@ void HostRoot::replace_patch(Replacement replacement) {
     if (replacement != Replacement::opening_patch) {
         return;
     }
-    stop_audio();
+    clear_report();
+    static_cast<void>(stop_audio());
     (*canvas_).detach();
     static_cast<void>(document_.reset());
     rack_.clear();
     layout_path_.clear();
     layout_name_ = "Untitled";
     saved_revision_ = document_.graph().revision();
-    clear_report();
     show_patch(nullptr);
     after_edit();
     (*canvas_).frame_all();
@@ -554,7 +571,8 @@ void HostRoot::open_file() {
         return;
     }
     const CheckedLayout& layout = *check.layout();
-    stop_audio();
+    clear_report();
+    static_cast<void>(stop_audio());
     (*canvas_).detach();
     if (!document_.adopt(layout)) {
         show_patch(nullptr);
@@ -565,7 +583,6 @@ void HostRoot::open_file() {
     layout_path_ = path;
     layout_name_ = name_of(path);
     saved_revision_ = document_.graph().revision();
-    clear_report();
     show_patch(&layout.view);
     after_edit();
     std::size_t missing = 0U;
@@ -661,6 +678,10 @@ Outcome HostRoot::chain_steps(std::vector<PlanStep>& steps) {
             return Outcome::refused(record.title + " is missing, and the sound is not sent round it. Edit it to look "
                                                    "for it, or remove it and link its neighbours.");
         }
+        // An effect that was given up is passed by, as its node says.
+        if (!entry.given_up.empty()) {
+            continue;
+        }
         steps.push_back(PlanStep{entry.instance, entry.effect, entry.bypassed});
     }
     return Outcome::done();
@@ -668,8 +689,8 @@ Outcome HostRoot::chain_steps(std::vector<PlanStep>& steps) {
 
 void HostRoot::toggle_audio() {
     if (session_.running() || restart_pending_) {
-        stop_audio();
         clear_report();
+        static_cast<void>(stop_audio());
         show_status();
         update_commands();
         return;
@@ -724,7 +745,10 @@ void HostRoot::start_now() {
         }
         running_route_ = route_keys();
     }
-    if (started.succeeded()) {
+    const std::string loss = settle_given_up();
+    if (!loss.empty()) {
+        report(NoticeSeverity::error, "An effect did not stop", loss);
+    } else if (started.succeeded()) {
         clear_report();
     } else {
         report(NoticeSeverity::error, session_.running() ? "The new settings did not start" : "The audio is stopped",
@@ -736,12 +760,41 @@ void HostRoot::start_now() {
     update_commands();
 }
 
-void HostRoot::stop_audio() {
+std::string HostRoot::settle_given_up() {
+    const stxlib::Optional<GivenUp> given_up = session_.take_given_up();
+    if (!given_up.present()) {
+        return std::string{};
+    }
+    const GivenUp& loss = *given_up.value();
+    rack_.mark_given_up(loss.instance, loss.reason);
+    std::string sentence = "The thread the effects run on was given up. " + loss.reason;
+    for (const NodeRecord& node : document_.graph().node_slots()) {
+        const RackEntry* const entry = node.live ? rack_.find(node.key) : nullptr;
+        if (entry != nullptr && loss.instance != 0U && (*entry).instance == loss.instance) {
+            sentence = node.title + " was taken out of the chain. " + loss.reason +
+                       " Start the audio again to play without it.";
+        }
+    }
+    refresh_notes();
+    return sentence;
+}
+
+bool HostRoot::stop_session() {
+    session_.stop();
+    const std::string loss = settle_given_up();
+    if (!loss.empty()) {
+        report(NoticeSeverity::error, "An effect did not stop", loss);
+    }
+    return loss.empty();
+}
+
+bool HostRoot::stop_audio() {
     restart_pending_ = false;
     fallback_.reset();
-    session_.stop();
+    const bool whole = stop_session();
     running_route_.clear();
     show_levels(SessionReport{});
+    return whole;
 }
 
 // An edit that changes what is heard stops the sound at once. The new route
@@ -750,10 +803,10 @@ void HostRoot::follow_route() {
     if (!session_.running() || route_keys() == running_route_) {
         return;
     }
-    session_.stop();
+    // No sound starts by itself after an effect was given up.
+    restart_pending_ = stop_session();
     running_route_.clear();
     show_levels(SessionReport{});
-    restart_pending_ = true;
     run_timer();
 }
 
@@ -776,15 +829,17 @@ void HostRoot::on_tick() {
             show_levels(SessionReport{});
             refresh_notes();
             update_commands();
-            report(NoticeSeverity::error, "The audio stopped", polled.ended);
+            const std::string loss = settle_given_up();
+            report(NoticeSeverity::error, "The audio stopped", loss.empty() ? polled.ended : loss);
         }
         const bool settings_shown = (*layer_).content() == audio_panel_;
         if (settings_shown) {
             (*audio_panel_).show_stream(stream_text(polled));
         }
-        set_status(StatusItem::underflows, "Underflows " + std::to_string(polled.counters.output_underflows));
+        set_status(StatusItem::late, late_text(polled));
         if (session_.running()) {
             set_status(StatusItem::rate, rate_text(polled.facts.output_rate));
+            set_status(StatusItem::latency, "Lag " + std::to_string(polled.latency_frames) + " frames");
         } else {
             show_status();
         }
@@ -832,11 +887,11 @@ void HostRoot::show_status() {
     const bool heard = settings.input.kind != DeviceChoiceKind::none;
     set_status(StatusItem::input, heard ? channels_text("Input", bus_channels) : std::string("No input"));
     set_status(StatusItem::output, channels_text("Output", bus_channels));
-    set_status(StatusItem::latency, running && session_.chain_latency_frames() > 0U
-                                        ? "Effects lag " + std::to_string(session_.chain_latency_frames()) + " frames"
-                                        : std::string{});
-    if (!running && status_texts_[static_cast<std::size_t>(StatusItem::underflows)].empty()) {
-        set_status(StatusItem::underflows, "Underflows 0");
+    if (!running) {
+        set_status(StatusItem::latency, std::string{});
+        if (status_texts_[static_cast<std::size_t>(StatusItem::late)].empty()) {
+            set_status(StatusItem::late, late_text(SessionReport{}));
+        }
     }
 }
 
@@ -855,6 +910,8 @@ std::string HostRoot::stream_text(const SessionReport& report) const {
         text.append(rate_text(facts.input_rate) + ", " + std::to_string(facts.input_channels) + " ch, latency " +
                     latency_text(facts.input_latency) + ".");
     }
+    text.append("\nThe effects' thread adds " + std::to_string(report.latency_frames) + " frames, the effects' own lag "
+                "included.");
     text.append("\nUnderflows: output " + std::to_string(report.counters.output_underflows) + ", input " +
                 std::to_string(report.counters.input_underflows) + ". Input overflows: " +
                 std::to_string(report.counters.input_overflows) + ".");
@@ -869,8 +926,8 @@ void HostRoot::show_audio_settings() {
 }
 
 // What cannot be used is refused while the audio plays on. Then the audio
-// stops, takes the new settings and starts again if it was running; if they
-// do not start, it goes back to the ones before.
+// stops, takes the new settings and starts again if it was running and
+// stopped whole; if they do not start, it goes back to the ones before.
 void HostRoot::apply_audio_settings() {
     const AudioSettings wanted = (*audio_panel_).edited();
     const Outcome usable = session_.check(wanted);
@@ -879,9 +936,9 @@ void HostRoot::apply_audio_settings() {
         return;
     }
     const AudioSettings before = session_.settings();
-    const bool was_running = session_.running() || restart_pending_;
+    bool starts_again = session_.running() || restart_pending_;
     const bool same_devices = wanted.input == before.input && wanted.output == before.output;
-    stop_audio();
+    starts_again = stop_audio() && starts_again;
     const Outcome adopted = session_.adopt(wanted);
     if (!adopted.succeeded()) {
         (*audio_panel_).show_problem(adopted.reason());
@@ -892,7 +949,7 @@ void HostRoot::apply_audio_settings() {
     refresh_notes();
     show_status();
     update_commands();
-    if (was_running) {
+    if (starts_again) {
         fallback_.set(before);
         begin_audio();
     }

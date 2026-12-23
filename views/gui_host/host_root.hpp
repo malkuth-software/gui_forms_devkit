@@ -56,7 +56,7 @@ private:
     // What replaces the patch once its changes are dealt with.
     enum class Replacement : std::uint8_t { none, opening_patch, file };
     // The status line's items, in order.
-    enum class StatusItem : std::uint8_t { state, rate, input, output, latency, underflows, count };
+    enum class StatusItem : std::uint8_t { state, rate, input, output, latency, late, count };
     static constexpr std::size_t status_item_count = static_cast<std::size_t>(StatusItem::count);
 
     // -- building
@@ -101,13 +101,19 @@ private:
     void toggle_audio();
     void begin_audio();
     void start_now();
-    void stop_audio();
+    bool stop_audio();
     void follow_route();
     void show_audio_settings();
     void apply_audio_settings();
     [[nodiscard]] std::string stream_text(const SessionReport& report) const;
     void show_levels(const SessionReport& report);
     void show_status();
+    // Marks the effect a stop had to give up, if one was. Returns the
+    // sentence that says so, or an empty one.
+    [[nodiscard]] std::string settle_given_up();
+    // Each returns whether the effects all stopped: false when one had to be
+    // given up, which is then on show.
+    bool stop_session();
     void set_status(StatusItem item, std::string text);
     void on_tick();
     void run_timer();

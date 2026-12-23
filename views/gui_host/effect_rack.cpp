@@ -83,6 +83,18 @@ void EffectRack::close_editors() noexcept {
     }
 }
 
+void EffectRack::mark_given_up(std::uint64_t instance, std::string_view reason) {
+    for (EntryMap::value_type& entry : entries_) {
+        RackEntry& copy = entry.second;
+        if (copy.effect == nullptr || !copy.given_up.empty() || !(*copy.effect).given_up()) {
+            continue;
+        }
+        copy.given_up = copy.instance == instance ? std::string(reason)
+                                                  : std::string("Set aside: another effect of the same plug-in "
+                                                                "crashed or stopped answering.");
+    }
+}
+
 void EffectRack::clear() noexcept {
     close_editors();
     entries_.clear();
