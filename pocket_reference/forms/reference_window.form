@@ -3,7 +3,10 @@
 <!-- Pocket Reference's window: the menus and the status bar around the
      frame, which the browser (src/reference_browser.cpp) fills with GUI.Forms'
      HelpBookViewer (its bar, its Contents, Index and Search, the page) and
-     the About page's column. The look is the pocket_reference theme package
+     the About page's column. showcase.panel is the window's other layout, the
+     Showcase (src/showcase_view.cpp): every exhibit, mockup and view in a
+     list, and the chosen one beside it; it stands in the book's place while
+     it is shown. The look is the pocket_reference theme package
      over the program's theme; behaviour is program code. -->
 <form xmlns="urn:gui-forms:form:1" id="reference.window"
     text="Pocket Reference"
@@ -12,5 +15,22 @@
   <panel id="reference.frame" classes="frame" dock="fill">
     <menu-strip id="reference.menu" dock="top"/>
     <status-strip id="reference.status" dock="bottom"/>
+    <panel id="showcase.panel" dock="fill" visible="false">
+      <panel id="showcase.side" bounds="0 0 304 10" dock="left" padding="8">
+        <list-view id="showcase.entries" accessible-name="Exhibits, mockups and views" dock="fill"/>
+      </panel>
+      <flex-panel id="showcase.place" dock="fill" margin="0" auto-scroll="false" style="flex-direction: column">
+        <flex-panel id="showcase.head" margin="0" padding="8 14" auto-scroll="false"
+            style="flex-direction: row; align-items: center; column-gap: 16px">
+          <flex-panel id="showcase.words" margin="0" auto-scroll="false"
+              style="flex-direction: column; row-gap: 2px" item-style="flex-grow: 1; flex-basis: 0px">
+            <label id="showcase.title" text="Showcase" classes="showcase-title"/>
+            <label id="showcase.summary" text="Choose an entry of the list to show it here." text-wrapping="word"/>
+          </flex-panel>
+          <button id="showcase.open" text="Open in Its Own Window" enabled="false" item-style="min-width: 176px"/>
+        </flex-panel>
+        <panel id="showcase.stage" margin="0" item-style="flex-grow: 1; flex-basis: 0px; min-height: 0px"/>
+      </flex-panel>
+    </panel>
   </panel>
 </form>

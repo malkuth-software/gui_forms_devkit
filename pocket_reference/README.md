@@ -95,7 +95,10 @@ tests/fixtures/reference_fixture.txt tests/fixtures/reference_golden.txt`).
 ## Exhibits, mockups and views
 
 The reference is the window Pocket Reference opens. Its **Mockups** menu
-opens the other interfaces, each in its own window:
+opens the other interfaces, each in its own window. **View > Showcase**
+gives the window its other layout: the same interfaces in a list, and the
+chosen one beside it. **View > Reference** brings the book back, and the
+program remembers the choice.
 
 - **Exhibits**, light programs with real behaviour: `operator-station` (a
   simulated batch-blending line: plant mimic, a tripped pump, valves, trend
@@ -111,7 +114,16 @@ opens the other interfaces, each in its own window:
   VirtualRowsView), three speed mockups that repaint every frame and show
   their frame rate (`market-board`, a trading dashboard; `card-stream`,
   100,000 cards from one card sub-form; `tile-sweep`, 10,000 flowed boxes
-  recoloured every frame); each shows the window's own frame cost and, in the devkit, `mockup-factory`.
+  recoloured every frame), each showing the window's own frame cost, and
+  the page mockups (`src/mockups/mockup_pages.hpp`), composed from stock
+  controls over sample data in memory: `snapshot-studio`, `playback-desk`,
+  `print-workshop`, `open-file`, `mail-desk`, `picture-properties`,
+  `editor-preferences`, `lookups-and-pickers`, `media-and-motion`,
+  `navigation-patterns`, `dashboard-pieces`, `authoring-pieces`,
+  `workspaces-and-themes` and `ui-templates`. With a GUI.Forms that has
+  `GUIForms::A661` there are four bridge panels too (`avionics-panel`,
+  `naval-panel`, `radio-panel`, `engine-room-panel`), and in the devkit
+  `mockup-factory`.
 - **Showcase Views**, in the devkit: `process-control`, `data-workbench`,
   `touch-start`, `correspondence` and `code-zoom` (with its font sandbox).
 
@@ -120,8 +132,17 @@ From the command line:
 ```sh
 PocketReference --list-interfaces              # the catalogue as JSON
 PocketReference --interface=operator-station   # open one as the main window
+PocketReference --layout showcase              # the Showcase, for this run
 PocketReference --screenshots shots            # shots/<id>.png for each
 ```
+
+An interface that is a control tree (`InterfaceSpec::show` in
+`src/interfaces/interface_catalogue.hpp`) is shown in place in the
+Showcase; it is made when chosen and disposed when another replaces it. One
+that is a whole window opens in its own: the devkit's views, the mockup
+factory, and `plant-equipment`, which themes its window. The page mockups
+are examples to look at and copy from; no automated test covers their
+content.
 
 The program's MCP lists and opens them too: `interface_list` and
 `interface_open {"id": "node-graph"}`.

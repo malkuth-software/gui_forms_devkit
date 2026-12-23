@@ -2,13 +2,13 @@
 // Pocket Reference: the book of GUI.Forms, read from a pack, and the
 // exhibits, mockups and showcase views its Mockups menu opens.
 //
-//   PocketReference [--pack <file>] [--page <id>]
+//   PocketReference [--pack <file>] [--page <id>] [--layout reference|showcase]
 //   PocketReference --interface=<id>        (or --interface <id>)
 //   PocketReference --list-interfaces
 //   PocketReference --screenshots <dir> [--scale <s>]
 //   PocketReference --capture <file.png> [--size <w>x<h>] [--scale <s>]
 //                   [--page <place>] [--find <text>] [--index <keyword>]
-//                   [--search <query>]
+//                   [--search <query>] [--layout reference|showcase]
 //
 // The reference is the default window; with it come the book's agent tools
 // (reference_outline, reference_read, reference_search, reference_symbol;
@@ -24,6 +24,12 @@
 // reads them from the process; the program's MCP adds interface_list and
 // interface_open.
 //
+// --layout shows the window as the reference (the default) or as the
+// Showcase (src/showcase_view.hpp) for this run; the View menu's choice is
+// the one remembered. A run that names a place of the book (--page, --find,
+// --index, --search) shows the reference, and --capture draws it, unless
+// --layout says otherwise.
+//
 // --page opens a place: a record's stable ID, a page id of the book or an
 // address of its index (src/reference_browser.hpp). --index types a keyword
 // in the Index tab; --search opens the results of a query.
@@ -35,6 +41,7 @@
 #include "exhibits/plant_primitives.hpp"
 #include "interfaces/interface_catalogue.hpp"
 #include "interfaces/interface_launcher.hpp"
+#include "layout_setting.hpp"
 #include "pocket_reference_theme.hpp"  // generated from themes/pocket_reference
 #include "reference_browser.hpp"
 #include "reference_help.hpp"
@@ -71,6 +78,9 @@ struct Options final {
     std::filesystem::path pack;
     std::filesystem::path capture;
     std::string page{"home"};
+    std::optional<pocket_reference::WindowLayout> layout;
+    // The command line names a place of the book.
+    bool names_place{};
     std::string find;
     std::string index;
     std::string search;
@@ -89,6 +99,8 @@ constexpr std::string_view main_window_id = "pocket-reference.main";
 constexpr std::array<std::string_view, 5> library_flags{
     {"--mcp", "--mcp-shared", "--mcp-fcfs", "--mcp-appearance-review", "--model-directed"}};
 constexpr std::array<std::string_view, 2> library_options{{"--mcp-socket", "--mcp-script"}};
+// The options that name a place of the book.
+constexpr std::array<std::string_view, 4> place_options{{"--page", "--find", "--index", "--search"}};
 
 bool listed(std::span<const std::string_view> names, std::string_view name) noexcept {
     for (const std::string_view each : names) {
@@ -139,6 +151,7 @@ Options read_options(int argc, char **argv) {
         if (index + 1 >= argc)
             throw std::runtime_error("Missing a value after " + std::string(name) + ".");
         const std::string value(argv[++index]);
+        options.names_place = options.names_place || listed(place_options, name);
         if (listed(library_options, name))
             continue;
         if (name == "--pack")
@@ -151,6 +164,11 @@ Options read_options(int argc, char **argv) {
             options.capture = value;
         else if (name == "--page")
             options.page = value;
+        else if (name == "--layout") {
+            options.layout = pocket_reference::layout_named(value);
+            if (!options.layout.has_value())
+                throw std::runtime_error("--layout takes reference or showcase.");
+        }
         else if (name == "--find")
             options.find = value;
         else if (name == "--index")
@@ -216,8 +234,8 @@ int capture_interfaces(gf::Application &application,
     std::filesystem::create_directories(options.screenshots);
     for (const pocket_reference::InterfaceSpec &spec : pocket_reference::interfaces()) {
         const std::filesystem::path path = options.screenshots / (std::string(spec.id) + ".png");
-        if (spec.make != nullptr) {
-            std::unique_ptr<gf::Window> window = spec.make();
+        if (!spec.uses_pack) {
+            std::unique_ptr<gf::Window> window = pocket_reference::make_interface_window(spec);
             capture_window(*window, spec.size, options.scale, path);
             continue;
         }
@@ -296,7 +314,7 @@ int main(int argc, char **argv) {
         }
         const pocket_reference::InterfaceSpec *chosen =
             options.interface_id.empty() ? nullptr : pocket_reference::find_interface(options.interface_id);
-        const bool reference_main = chosen == nullptr || (*chosen).make == nullptr;
+        const bool reference_main = chosen == nullptr || (*chosen).uses_pack;
         // The identity the business card shows (the About page, Help >
         // About): Malkuthsoft's, as Plan Paint and PlaySuite give it, with
         // Pocket Reference's own licence line.
@@ -380,7 +398,10 @@ int main(int argc, char **argv) {
             } else if (!reference_main) {
                 gf::ApplicationWindow entry{};
                 entry.stable_id = std::string(main_window_id);
-                entry.model = (*chosen).make();
+                entry.model = pocket_reference::make_interface_window(
+                    *chosen, pocket_reference::InterfaceOpener::bind<
+                                 pocket_reference::InterfaceLauncher,
+                                 &pocket_reference::InterfaceLauncher::open_from_page>(launcher));
                 entry.options.title = std::string((*chosen).title) + " \u2014 Pocket Reference";
                 entry.options.initial_size = (*chosen).size;
                 entry.options.minimum_size = gf::Size{480.0, 320.0};
@@ -402,6 +423,19 @@ int main(int argc, char **argv) {
                     (*browser).show_index(options.index);
                 if (!options.find.empty())
                     (*browser).show_find(options.find);
+                // The remembered layout, for a window the user opened without
+                // naming a layout or a place; a capture neither reads the
+                // setting nor changes it.
+                pocket_reference::LayoutSetting setting{};
+                pocket_reference::WindowLayout layout =
+                    options.layout.value_or(pocket_reference::WindowLayout::reference);
+                if (options.capture.empty()) {
+                    setting = pocket_reference::LayoutSetting::open();
+                    (*browser).set_layout_setting(&setting);
+                    if (!options.layout.has_value() && !options.names_place)
+                        layout = setting.kept();
+                }
+                (*browser).set_layout(layout);
                 if (!options.capture.empty()) {
                     capture_window(*window, options.size, options.scale, options.capture);
                     exit_code = 0;

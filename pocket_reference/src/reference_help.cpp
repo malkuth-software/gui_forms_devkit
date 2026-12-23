@@ -506,7 +506,7 @@ std::string reference_about_body(const Book &book, std::size_t addresses) {
             "publishes the GUI.Forms family as `malkuth-software` on GitHub:\n\n"
             "- `gui_forms`: the toolkit: controls, hosts, the CPU renderer, the C ABI and the SDK.\n"
             "- `gui_forms_devkit`: where applications are built: the devkit harness and app template, Pocket "
-            "Reference, the Gallery and the demonstrators.\n"
+            "Reference, the two Gallery programs and the demonstrators.\n"
             "- `stxlib`: the boundary library between GUI.Forms and the host: platform services, algorithms and the "
             "allocator.\n"
             "- `stx`: small self-contained C++20 packages: zlib, PNG, the CPU Skia derivative and others.\n"

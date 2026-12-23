@@ -17,6 +17,7 @@
 // changes. Nothing is laid out per tick.
 #include "plant_model.hpp"
 
+#include <gui_forms/control/control/control.hpp>
 #include <gui_forms/types/geometry/geometry.hpp>
 #include <gui_forms/window/window.hpp>
 
@@ -28,6 +29,8 @@ namespace pocket_reference::exhibits {
 inline constexpr std::string_view operator_station_id = "operator-station";
 inline constexpr gui_forms::Size operator_station_size{1120.0, 740.0};
 
+// The exhibit's control tree, for the window or place it is shown in.
+[[nodiscard]] std::shared_ptr<gui_forms::Control> make_operator_station_root();
 // The exhibit's window, laid out at its size.
 [[nodiscard]] std::unique_ptr<gui_forms::Window> make_operator_station();
 

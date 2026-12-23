@@ -13,6 +13,7 @@
 // boxes changed colour and damages only those, so the window rasterises a
 // few dozen boxes, not the wall; "Repaint every box" repaints all of them
 // every frame instead, as an immediate-mode wall would, for comparison.
+#include <gui_forms/control/control/control.hpp>
 #include <gui_forms/types/geometry/geometry.hpp>
 #include <gui_forms/types/paint_types/paint_types.hpp>
 #include <gui_forms/window/window.hpp>
@@ -36,6 +37,8 @@ inline constexpr std::size_t tile_run_length = 4U;
 // Box `index`'s colour, lit or not.
 [[nodiscard]] gui_forms::Color tile_colour(std::size_t index, bool lit) noexcept;
 
+// The mockup's control tree, for the window or place it is shown in.
+[[nodiscard]] std::shared_ptr<gui_forms::Control> make_tile_sweep_root();
 // The mockup's window, laid out at its size, its frame clock running.
 [[nodiscard]] std::unique_ptr<gui_forms::Window> make_tile_sweep();
 

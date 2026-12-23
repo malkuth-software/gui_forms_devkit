@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Pocket Reference's interfaces (src/interfaces/interface_catalogue.hpp):
 // --list-interfaces lists every interface once with its group and default
-// size; every interface but the reference (which needs the pack) is made,
+// size; every interface with a window of its own is made,
 // attached to an off-screen raster, laid out at its default size and drawn
 // without error; the exhibits open in the state they show (the claim
 // form's banner counts its two issues, the operator station lists its
@@ -68,7 +68,8 @@ void test_list_names_every_interface() {
                 "the list names " + std::string(spec.id));
         require(spec.size.width >= 640.0 && spec.size.height >= 400.0, std::string(spec.id) + ": a default size");
         require(!spec.title.empty() && !spec.summary.empty(), std::string(spec.id) + ": a title and a summary");
-        require((spec.make == nullptr) == spec.uses_pack, std::string(spec.id) + ": only the reference reads the pack");
+        require((spec.make == nullptr && spec.show == nullptr) == spec.uses_pack,
+                std::string(spec.id) + ": only the reference reads the pack");
         require(pr::find_interface(spec.id) == &spec, std::string(spec.id) + ": found by its id");
     }
     for (const std::string_view id :

@@ -512,9 +512,14 @@ class CardStream final : public gf::Panel, public FrameStep {
 
 } // namespace
 
-std::unique_ptr<gf::Window> make_card_stream() {
+std::shared_ptr<gf::Control> make_card_stream_root() {
     std::shared_ptr<CardStream> root = gf::make_control<CardStream>(gf::StableId("cards.root"));
     (*root).build();
+    return root;
+}
+
+std::unique_ptr<gf::Window> make_card_stream() {
+    const std::shared_ptr<gf::Control> root = make_card_stream_root();
     std::unique_ptr<gf::Window> window = std::make_unique<gf::Window>(root, card_stream_size);
     (*window).perform_layout();
     return window;

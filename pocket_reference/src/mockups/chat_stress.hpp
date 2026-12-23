@@ -13,6 +13,9 @@
 // on a gui_forms::Timer; Send appends the composer's text. The statistics
 // line follows each settled scroll and each append. Nothing is laid out
 // per message beyond the view's own measuring of the rows it shows.
+#include "../interfaces/interface_place.hpp"
+
+#include <gui_forms/control/control/control.hpp>
 #include <gui_forms/types/geometry/geometry.hpp>
 #include <gui_forms/window/window.hpp>
 
@@ -51,6 +54,8 @@ struct ChatLine final {
 };
 void wrap_chat_text(std::string_view text, std::size_t columns, std::vector<ChatLine> &lines);
 
+// The mockup's control tree for `place`, its timer on the place's window.
+[[nodiscard]] std::shared_ptr<gui_forms::Control> show_chat_stress(const InterfacePlace &place);
 // The mockup's window, laid out at its size, its timer attached.
 [[nodiscard]] std::unique_ptr<gui_forms::Window> make_chat_stress();
 
