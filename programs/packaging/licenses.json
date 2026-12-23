@@ -36,7 +36,6 @@
     {"name": "LLVM/libcxx-LICENSE.TXT", "source": "packaging/licenses/llvm/libcxx-LICENSE.TXT", "component": "LLVM libc++ and libc++abi", "platforms": ["windows-x64"]},
     {"name": "LLVM/libcxx-LICENSE.TXT", "source": "packaging/licenses/llvm/libcxx-LICENSE.TXT", "component": "LLVM libc++ and libc++abi", "platforms": ["linux-x64", "linux-arm64"]},
     {"name": "LLVM/libcxxabi-LICENSE.TXT", "source": "packaging/licenses/llvm/libcxxabi-LICENSE.TXT", "component": "LLVM libc++ and libc++abi", "platforms": ["linux-x64", "linux-arm64"]},
-    {"name": "LLVM/libunwind-LICENSE.TXT", "source": "packaging/licenses/llvm/libunwind-LICENSE.TXT", "component": "LLVM libunwind", "platforms": ["linux-x64", "linux-arm64"]},
-    {"name": "vst3_pluginterfaces.txt", "source": "packaging/licenses/vst3/vst3_pluginterfaces-LICENSE.txt", "part": "vst3_pluginterfaces", "title": "VST3 interface headers (vst3_pluginterfaces v3.8.1_build_84, MIT)"}
+    {"name": "LLVM/libunwind-LICENSE.TXT", "source": "packaging/licenses/llvm/libunwind-LICENSE.TXT", "component": "LLVM libunwind", "platforms": ["linux-x64", "linux-arm64"]}
   ]
 }

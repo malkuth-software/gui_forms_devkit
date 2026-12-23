@@ -11,8 +11,7 @@ GUI_FORMS_LLVM_RUNTIME the program was built against). Windows: the program
 (linked statically, so it imports only system DLLs) and its pack, zipped.
 Linux: the program (its LLVM runtime linked statically) and its pack, as a
 .tar.gz. Each carries LICENSE and the GUI.Forms SDK's notices
-(share/licenses/GUIForms) in licenses/, and on macOS the LLVM runtime's; a
-build with GUI_Host's VST3 adapter also carries vst3_pluginterfaces' licence.
+(share/licenses/GUIForms) in licenses/, and on macOS the LLVM runtime's.
 """
 import argparse
 import os
@@ -28,9 +27,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 # The licence of each third-party part a build can hold beyond the SDK's, by
 # the name <build>/package_parts.txt lists it under (CMakeLists.txt).
-PART_LICENCES = {
-    "vst3_pluginterfaces": ROOT.parent / "programs/packaging/licenses/vst3/vst3_pluginterfaces-LICENSE.txt",
-}
+# None now.
+PART_LICENCES: dict[str, Path] = {}
 
 
 def run(command: list[str]) -> str:
