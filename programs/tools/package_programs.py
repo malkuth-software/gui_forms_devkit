@@ -952,7 +952,7 @@ class Packager:
         archive.unlink(missing_ok=True)
         # --sequesterRsrc keeps AppleDouble sidecars in __MACOSX/ instead of beside the files.
         self.run(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", str(app), str(archive)])
-        self.produced.append(archive)
+        self.add_macos_product(archive)
         if self.installer:
             installer_root = stage / "installer-root"
             shutil.copytree(app, installer_root / app.name, symlinks=True)
@@ -968,8 +968,16 @@ class Packager:
                       "--install-location", "/Applications",
                       "--identifier", f"{self.manifest.vendor['bundle_prefix']}.{program.id}",
                       "--version", self.version, str(installer)])
-            self.produced.append(installer)
+            self.add_macos_product(installer)
         return names
+
+    def add_macos_product(self, product: Path) -> None:
+        """Count a package among the products, unless ditto or pkgbuild left it to the packaging worker: an in-house
+        build (tools/build_in_house.py) only writes their calls down, and the worker records the SHA-256."""
+        if product.is_file():
+            self.produced.append(product)
+        else:
+            self.log(f"  {product.name} is made by the packaging worker")
 
     # -- Windows ---------------------------------------------------------------
 
