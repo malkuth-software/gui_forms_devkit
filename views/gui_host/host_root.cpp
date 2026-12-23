@@ -4,6 +4,7 @@
 #include "gui_forms/components/save_file_dialog/save_file_dialog.hpp"
 
 #include "flex_place.hpp"
+#include "host_tools.hpp"
 
 #include <array>
 #include <chrono>
@@ -202,12 +203,18 @@ void HostRoot::attach(Window& window) {
     show_patch(nullptr);
     saved_revision_ = document_.graph().revision();
     after_edit();
+    hold_host_tools();
+    tools_held_ = true;
 }
 
 void HostRoot::show_opening() { (*canvas_).frame_all(); }
 
 // The stream first, which runs the effects, then what listens to the window.
 void HostRoot::let_go() noexcept {
+    if (tools_held_) {
+        tools_held_ = false;
+        release_host_tools();
+    }
     restart_pending_ = false;
     searching_ = false;
     session_.stop();
@@ -380,6 +387,7 @@ void HostRoot::show_parameters(const std::string& title, const RackEntry& entry)
     show_layer(parameter_panel_, title + " parameters");
 }
 
+// Bypass on when any of them plays, off when all are bypassed.
 void HostRoot::bypass_selection() {
     const std::vector<NodeId> nodes = selected_effects();
     bool any_active = false;
@@ -387,14 +395,62 @@ void HostRoot::bypass_selection() {
         const RackEntry* const entry = rack_.find((*document_.graph().node(node)).key);
         any_active = any_active || (entry != nullptr && !(*entry).bypassed);
     }
+    set_bypassed(nodes, any_active);
+}
+
+void HostRoot::set_bypassed(const std::vector<NodeId>& nodes, bool bypassed) {
     for (const NodeId node : nodes) {
-        RackEntry* const entry = rack_.find((*document_.graph().node(node)).key);
+        const NodeRecord* const record = document_.graph().node(node);
+        RackEntry* const entry = record != nullptr ? rack_.find((*record).key) : nullptr;
         if (entry != nullptr) {
-            (*entry).bypassed = any_active;
-            static_cast<void>(session_.set_bypassed((*entry).instance, any_active));
+            (*entry).bypassed = bypassed;
+            static_cast<void>(session_.set_bypassed((*entry).instance, bypassed));
         }
     }
     refresh_notes();
+}
+
+// -- the tools ----------------------------------------------------------------------------
+
+// What a person would find in the way, in the window's own words.
+std::string HostRoot::edits_refused() const {
+    if (window_ == nullptr) {
+        return "The GUI Host window is closing.";
+    }
+    if (file_dialog_) {
+        return "A file dialog of GUI Host is open.";
+    }
+    if (dialog_ != nullptr && (*dialog_).shown()) {
+        return "GUI Host is asking a question in its window.";
+    }
+    if (layer_ != nullptr && (*layer_).is_shown()) {
+        return "A panel is open in the GUI Host window.";
+    }
+    if ((*canvas_).gesture() != NodeCanvasGesture::none) {
+        return "Someone is dragging on the patch.";
+    }
+    return std::string{};
+}
+
+// What a command's end does after a change to the graph.
+void HostRoot::patch_edited(bool removed) {
+    if (removed) {
+        (*canvas_).clear_selection();
+    }
+    (*canvas_).refresh();
+    after_edit();
+}
+
+void HostRoot::settings_changed() { (*parameter_panel_).refresh(); }
+
+std::string_view HostRoot::audio_state() const noexcept {
+    if (session_.running()) {
+        return "playing";
+    }
+    if (restart_pending_) {
+        return "restarting";
+    }
+    return "stopped";
 }
 
 void HostRoot::disconnect_selection() {
@@ -429,12 +485,7 @@ void HostRoot::on_graph_edited() { after_edit(); }
 // After every change to the graph: each effect node has its copy; then the
 // audio, the notes and the commands follow.
 void HostRoot::after_edit() {
-    for (const NodeRecord& node : document_.graph().node_slots()) {
-        if (node.live && node.kind == effect_kind) {
-            const NodeId id = document_.graph().find_node(node.key);
-            static_cast<void>(rack_.hold(node.key, document_.identity(id)));
-        }
-    }
+    hold_effects(document_, rack_);
     (*hint_).visible = document_.effect_count() == 0U;
     follow_route();
     refresh_notes();

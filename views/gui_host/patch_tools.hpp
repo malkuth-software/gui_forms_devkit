@@ -1,0 +1,91 @@
+#pragma once
+
+#include "gui_forms/controls/node_graph.hpp"
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "effect_rack.hpp"
+#include "patch_document.hpp"
+
+// What a model reads and changes of the patch through GUI_Host's MCP tools
+// (host_tools.hpp registers them; fix-5-6/plugin/DESIGN.md, section 5). The
+// replies are JSON text; no GUI.Forms automation type is named here, so a
+// test drives the same functions the tools do.
+//
+// Every change goes through the calls the window's own gestures and commands
+// use: PatchDocument's add_effect, remove_effects and disconnect, the rule
+// link_refusal states for a cable, NodeGraph::move_nodes for a move, the
+// host's set_bypassed for Bypass and Effect::set_parameter for a parameter.
+// A list of changes is one undo step, and is applied whole or not at all.
+// UI thread.
+namespace gui_forms::gui_host {
+
+// What the tools need of the window they act on: HostRoot, or a test's
+// stand-in.
+class PatchToolHost {
+public:
+    virtual ~PatchToolHost() = default;
+    PatchToolHost(const PatchToolHost&) = delete;
+    PatchToolHost& operator=(const PatchToolHost&) = delete;
+
+    [[nodiscard]] virtual PatchDocument& tool_document() noexcept = 0;
+    [[nodiscard]] virtual EffectRack& tool_rack() noexcept = 0;
+    // Empty while the patch takes edits; otherwise the sentence that says
+    // what the window is waiting for, as a person would find it.
+    [[nodiscard]] virtual std::string edits_refused() const = 0;
+    // After a list of changes reached the graph: what a gesture's end does
+    // (each effect node gets its copy, the audio follows the route, the
+    // notes, commands and title are shown again). `removed` says nodes went.
+    virtual void patch_edited(bool removed) = 0;
+    // Bypass, as the window's command sets it.
+    virtual void set_bypassed(const std::vector<NodeId>& nodes, bool bypassed) = 0;
+    // A parameter changed: whatever shows it reads it again.
+    virtual void settings_changed() = 0;
+    // "stopped", "playing" or "restarting".
+    [[nodiscard]] virtual std::string_view audio_state() const noexcept = 0;
+
+protected:
+    PatchToolHost() = default;
+};
+
+// Each effect node gets its copy in the rack, made now if it has none, in
+// slot order. What the window does after every edit.
+void hold_effects(const PatchDocument& document, EffectRack& rack);
+
+// The kinds of failure, as the tools report them.
+enum class PatchFault : std::uint8_t {
+    none,
+    // The arguments are not what the tool takes.
+    invalid,
+    // A node, port, link, effect or parameter that is not there.
+    not_found,
+    // The patch's own rules refused the change; the message is the window's.
+    refused,
+    // The window is waiting for a person.
+    busy,
+};
+
+struct PatchReply final {
+    PatchFault fault{PatchFault::none};
+    // The structured reply when fault is none.
+    std::string json{};
+    std::string message{};
+    std::string hint{};
+};
+
+// gui_host_effects: the effects that can be placed, and the plug-ins that
+// were looked at and refused, with the reason a person reads.
+[[nodiscard]] PatchReply effects_reply(EffectRack& rack);
+// gui_host_patch: the nodes with their instances, ports, places, bypass
+// and state, the cables, the route, the audio and the undo depth.
+[[nodiscard]] PatchReply patch_reply(PatchToolHost& host);
+// gui_host_settings: one effect's parameters by name, with unit, range and
+// value. `arguments` is {"node": key}.
+[[nodiscard]] PatchReply settings_reply(PatchToolHost& host, std::string_view arguments);
+// gui_host_edit: {"changes": [...]}, applied in order as one undo step.
+[[nodiscard]] PatchReply edit_reply(PatchToolHost& host, std::string_view arguments);
+
+} // namespace gui_forms::gui_host

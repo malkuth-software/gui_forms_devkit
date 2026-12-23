@@ -65,6 +65,12 @@ if(TARGET gui_forms_devkit_view_code_zoom)
     gui_forms_use_library_allocator(gui_forms_code_zoom_font_tests)
 endif()
 
+# GUI_Host's MCP tools make the changes the window's gestures make (a class
+# test over seeded sequences; no window, no audio device).
+if(TARGET gui_forms_devkit_view_gui_host)
+    gui_forms_devkit_suite(gui_forms_gui_host_tools_tests gui_host_tools_tests.cpp gui_forms_devkit_view_gui_host)
+endif()
+
 if(TARGET gui_forms_devkit_view_correspondence)
     gui_forms_devkit_suite(gui_forms_correspondence_tests correspondence_tests.cpp gui_forms_devkit_view_correspondence)
     gui_forms_devkit_suite(gui_forms_correspondence_interaction_tests correspondence_interaction_tests.cpp

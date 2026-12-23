@@ -31,11 +31,13 @@
 #include "host_commands.hpp"
 #include "patch_canvas.hpp"
 #include "patch_document.hpp"
+#include "patch_tools.hpp"
 
-// The window's whole content and what its commands do. UI thread.
+// The window's whole content and what its commands do, and the patch its
+// MCP tools act on (host_tools.hpp). UI thread.
 namespace gui_forms::gui_host {
 
-class HostRoot final : public Panel {
+class HostRoot final : public Panel, public PatchToolHost {
 public:
     explicit HostRoot(StableId stable_id);
     ~HostRoot() override;
@@ -46,6 +48,15 @@ public:
     void attach(Window& window);
     // Shows the whole patch; once the window has laid out.
     void show_opening();
+
+    // -- what the tools act on (patch_tools.hpp)
+    [[nodiscard]] PatchDocument& tool_document() noexcept override { return document_; }
+    [[nodiscard]] EffectRack& tool_rack() noexcept override { return rack_; }
+    [[nodiscard]] std::string edits_refused() const override;
+    void patch_edited(bool removed) override;
+    void set_bypassed(const std::vector<NodeId>& nodes, bool bypassed) override;
+    void settings_changed() override;
+    [[nodiscard]] std::string_view audio_state() const noexcept override;
 
 protected:
     void on_detaching_from_window(SurfaceRoot& former_window) noexcept override;
@@ -193,6 +204,8 @@ private:
     bool searching_{};
     // Whether the system's own file dialog is on show.
     bool file_dialog_{};
+    // Whether this window holds the MCP tools (host_tools.hpp).
+    bool tools_held_{};
 };
 
 } // namespace gui_forms::gui_host

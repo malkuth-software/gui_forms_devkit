@@ -67,6 +67,8 @@ public:
     // Shows the parameters of `effect`, which is kept until close_effect.
     void show_effect(std::string_view name, std::shared_ptr<Effect> effect);
     void close_effect() noexcept;
+    // Reads the chosen parameter's value again, after a change made elsewhere.
+    void refresh();
 
     [[nodiscard]] Event<>& close_asked() noexcept { return close_asked_; }
 

@@ -180,6 +180,16 @@ protected:
     EffectFormat() = default;
 };
 
+// A plug-in that was looked at and is not offered, and why, as a person
+// reads it.
+struct EffectRefusal final {
+    std::string looked_at{};
+    std::string reason{};
+};
+
+// The most refusals a catalogue keeps; the oldest go first.
+inline constexpr std::size_t maximum_effect_refusals = 512U;
+
 // The formats this build has.
 class EffectCatalogue final {
 public:
@@ -196,9 +206,16 @@ public:
     [[nodiscard]] std::vector<EffectDescription> effects() const;
     // A new effect for `identity`; a refusal says what is missing.
     [[nodiscard]] EffectCreation make(const EffectIdentity& identity) const;
+    // What searches and picked files refused, one entry for each plug-in
+    // looked at, the latest reason kept.
+    [[nodiscard]] const std::vector<EffectRefusal>& refusals() const& noexcept { return refusals_; }
+    const std::vector<EffectRefusal>& refusals() const&& = delete;
 
 private:
+    void note(std::string looked_at, std::string_view reason);
+
     std::vector<std::unique_ptr<EffectFormat>> formats_{};
+    std::vector<EffectRefusal> refusals_{};
     // The format whose search is under way; formats_.size() for none.
     std::size_t searching_{};
 };

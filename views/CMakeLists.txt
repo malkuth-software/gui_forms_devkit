@@ -86,9 +86,10 @@ if(TARGET GUIForms::Audio)
     gui_forms_devkit_view(gui_host
         SOURCES gui_host/audio_plan.cpp gui_host/audio_session.cpp gui_host/audio_settings_panel.cpp
                 gui_host/chain_run.cpp gui_host/effect_catalogue.cpp gui_host/effect_panels.cpp gui_host/effect_rack.cpp
-                gui_host/gui_host.cpp gui_host/host_commands.cpp gui_host/host_root.cpp
+                gui_host/gui_host.cpp gui_host/host_commands.cpp gui_host/host_root.cpp gui_host/host_tools.cpp
                 gui_host/patch_canvas.cpp gui_host/patch_document.cpp gui_host/patch_theme.cpp
-        LINKS GUIForms::Audio)
+                gui_host/patch_tools.cpp
+        LINKS GUIForms::Audio stxlib::algorithms)
 
     # Its VST3 effects, on the systems the format has. They need the headers
     # of Steinberg's vst3_pluginterfaces (MIT), and none of its sources.
@@ -118,8 +119,6 @@ if(TARGET GUIForms::Audio)
             gui_host/vst3/host_objects.cpp gui_host/vst3/interfaces.cpp gui_host/vst3/module.cpp
             gui_host/vst3/parameter_flow.cpp gui_host/vst3/plug_in.cpp gui_host/vst3/plug_in_format.cpp
             gui_host/vst3/standard_mark.cpp)
-        # standard_mark reads the bundle's moduleinfo.json with STXlib's JSON reader.
-        target_link_libraries(gui_forms_devkit_view_gui_host PRIVATE stxlib::algorithms)
         if(WIN32)
             target_sources(gui_forms_devkit_view_gui_host PRIVATE gui_host/vst3/native_module_windows.cpp)
         elseif(APPLE)

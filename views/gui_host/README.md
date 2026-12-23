@@ -32,6 +32,25 @@ On a Mac, Command works for Control.
 If a device goes, or the system moves the sound to another one, the audio stops and says
 so. It never goes on with a device nobody chose.
 
+## Through the MCP
+
+While a GUI_Host window is open, Pocket Reference's MCP has four tools of GUI_Host's own, beside
+the ones every GUI.Forms program has. Each acts on the GUI_Host window it names, else the active
+one.
+
+| Tool | What it does |
+|---|---|
+| `gui_host_effects` | the effects that can be placed, and the plug-ins looked at and refused, with the reason |
+| `gui_host_patch` | the patch as data: nodes with keys, instances, places, ports, bypass and state (and why), cables, the route, the audio's state, the undo depth |
+| `gui_host_settings` | one effect's parameters by name, with unit, range and value |
+| `gui_host_edit` | a list of changes (place, move, remove, connect, disconnect, bypass, set), applied as one undo step, or none of them when one is refused |
+
+A change through `gui_host_edit` goes through the same calls as the same change by hand, so the
+window shows it at once, Undo takes it back, and a refused cable gets the window's own reason.
+Bypass and parameter values are not undo steps, by hand or by a model. While the window is
+waiting for a person (a question, a panel, a file dialog, a drag), edits are refused and the
+reply says what is in the way.
+
 ## What a layout keeps
 
 A `.guihost` file keeps the nodes with their places and names, which effect each stands for,
@@ -117,6 +136,7 @@ there, and so does a wait for a lock that its crashed or hanging audio half hold
 | `vst3/` | the VST3 adapter: finding and loading plug-ins, and one as an `Effect` |
 | `vst3/standard_mark` | whether a bundle says it was made with the GUI.Forms kit, read from its files alone |
 | `patch_canvas`, `patch_theme` | the canvas and its colours |
+| `patch_tools`, `host_tools` | the MCP tools' replies and edits, and their registration |
 | `host_commands`, `host_root` | the commands, and the window they act on |
 
 A plan is made on the UI thread while no stream is open, and its run is handed to the
