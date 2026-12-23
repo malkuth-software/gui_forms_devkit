@@ -259,6 +259,12 @@ void ParameterPanel::show_value() {
 
 void ParameterPanel::on_selection() { show_value(); }
 
+void ParameterPanel::refresh() {
+    if (effect_ != nullptr) {
+        show_value();
+    }
+}
+
 void ParameterPanel::on_value(double value) {
     const EffectParameter* const parameter = chosen();
     if (filling_ || parameter == nullptr) {

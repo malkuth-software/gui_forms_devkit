@@ -61,6 +61,7 @@ SearchStep EffectCatalogue::search_next() {
     while (searching_ < formats_.size()) {
         SearchStep step = (*formats_[searching_]).search_next();
         if (!step.finished) {
+            note(step.looked_at, step.problem);
             return step;
         }
         ++searching_;
@@ -84,10 +85,30 @@ Outcome EffectCatalogue::add_file(const std::string& path) {
     for (const std::unique_ptr<EffectFormat>& format : formats_) {
         last = (*format).add_file(path);
         if (last.succeeded()) {
+            note(path, std::string_view{});
             return last;
         }
     }
+    note(path, last.reason());
     return last;
+}
+
+// An empty reason takes a refusal back: the plug-in is offered now.
+void EffectCatalogue::note(std::string looked_at, std::string_view reason) {
+    std::vector<EffectRefusal>::iterator same = refusals_.begin();
+    while (same != refusals_.end() && (*same).looked_at != looked_at) {
+        ++same;
+    }
+    if (same != refusals_.end()) {
+        refusals_.erase(same);
+    }
+    if (reason.empty()) {
+        return;
+    }
+    if (refusals_.size() >= maximum_effect_refusals) {
+        refusals_.erase(refusals_.begin());
+    }
+    refusals_.push_back(EffectRefusal{.looked_at = std::move(looked_at), .reason = std::string(reason)});
 }
 
 std::vector<EffectDescription> EffectCatalogue::effects() const {

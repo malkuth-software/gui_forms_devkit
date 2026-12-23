@@ -1,0 +1,409 @@
+// GUI_Host's MCP tools against the window's own gestures (views/gui_host/
+// patch_tools.hpp). The class hunted: a change a model makes through the
+// tools that is not the change a person makes by hand. Seeded sequences of
+// places, moves, removals, cables, disconnections, bypasses and settings,
+// some of them refused, are applied twice, to two patches: once as one
+// gui_host_edit change each, once through the calls the canvas, the commands
+// and the parameter panel make. After every change, and through undo and redo
+// to both ends, the two patches have the same document, the same undo depth,
+// the same bypasses and the same values, and a change refused by hand is
+// refused by the tool with the window's own reason.
+#include "gui_host/effect.hpp"
+#include "gui_host/effect_rack.hpp"
+#include "gui_host/patch_document.hpp"
+#include "gui_host/patch_tools.hpp"
+
+#include <cstdint>
+#include <cstdlib>
+#include <iostream>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+using namespace gui_forms;
+using namespace gui_forms::gui_host;
+
+void require(bool condition, const std::string& message) {
+    if (condition) return;
+    std::cerr << message << '\n';
+    std::exit(1);
+}
+
+constexpr std::string_view test_format = "Test";
+constexpr std::string_view trim_class = "trim";
+constexpr std::uint32_t gain_id = 7U;
+
+// An effect that is only its parameter.
+class TrimEffect final : public Effect {
+public:
+    TrimEffect() = default;
+
+    Outcome prepare(const EffectSetup& setup) override {
+        static_cast<void>(setup);
+        return Outcome::done();
+    }
+    void release() noexcept override {}
+    bool begin() noexcept override { return true; }
+    void end() noexcept override {}
+    bool process(const EffectBlock& block) noexcept override {
+        static_cast<void>(block);
+        return true;
+    }
+    std::uint32_t latency_frames() const noexcept override { return 0U; }
+    std::vector<EffectParameter> parameters() const override {
+        return {EffectParameter{.id = gain_id, .name = "Gain", .unit = "dB", .minimum = -60.0, .maximum = 12.0,
+                                .initial = 0.0}};
+    }
+    double parameter(std::uint32_t id) const noexcept override { return id == gain_id ? gain_ : 0.0; }
+    bool set_parameter(std::uint32_t id, double value) noexcept override {
+        if (id != gain_id || value < -60.0 || value > 12.0) return false;
+        gain_ = value;
+        return true;
+    }
+    bool attend() noexcept override { return false; }
+    void give_up() noexcept override {}
+    bool given_up() const noexcept override { return false; }
+
+private:
+    double gain_{};
+};
+
+class TestFormat final : public EffectFormat {
+public:
+    TestFormat() = default;
+
+    std::string_view id() const noexcept override { return test_format; }
+    void begin_search() override {}
+    SearchStep search_next() override { return SearchStep{.finished = true}; }
+    std::string_view file_filter() const noexcept override { return "Test|*.test"; }
+    Outcome add_file(const std::string& path) override {
+        static_cast<void>(path);
+        return Outcome::refused("Not a test effect.");
+    }
+    std::vector<EffectDescription> effects() const override {
+        EffectDescription trim{};
+        trim.identity = EffectIdentity{.format = std::string(test_format), .class_id = std::string(trim_class),
+                                       .name = "Trim"};
+        trim.vendor = "Tests";
+        return {trim};
+    }
+    EffectCreation make(std::string_view class_id) override {
+        if (class_id != trim_class) return EffectCreation::refused("No such test effect.");
+        return EffectCreation::made(std::make_shared<TrimEffect>());
+    }
+};
+
+[[nodiscard]] EffectCatalogue test_catalogue() {
+    EffectCatalogue catalogue{};
+    catalogue.add(std::make_unique<TestFormat>());
+    return catalogue;
+}
+
+// The window, as far as the tools see it.
+class TestHost final : public PatchToolHost {
+public:
+    TestHost() : rack_(test_catalogue()) { hold_effects(document_, rack_); }
+
+    PatchDocument& tool_document() noexcept override { return document_; }
+    EffectRack& tool_rack() noexcept override { return rack_; }
+    std::string edits_refused() const override { return std::string{}; }
+    void patch_edited(bool removed) override {
+        static_cast<void>(removed);
+        hold_effects(document_, rack_);
+    }
+    void set_bypassed(const std::vector<NodeId>& nodes, bool bypassed) override {
+        for (const NodeId node : nodes) {
+            const NodeRecord* const record = document_.graph().node(node);
+            RackEntry* const entry = record != nullptr ? rack_.find((*record).key) : nullptr;
+            if (entry != nullptr) (*entry).bypassed = bypassed;
+        }
+    }
+    void settings_changed() override {}
+    std::string_view audio_state() const noexcept override { return "stopped"; }
+
+private:
+    PatchDocument document_{};
+    EffectRack rack_;
+};
+
+// A small generator of its own, so a seed gives the same sequence on every
+// system.
+class Sequence final {
+public:
+    explicit Sequence(std::uint64_t seed) : state_(seed * 2862933555777941757ULL + 3037000493ULL) {}
+    std::uint32_t below(std::uint32_t bound) {
+        state_ = state_ * 6364136223846793005ULL + 1442695040888963407ULL;
+        return static_cast<std::uint32_t>((state_ >> 33U) % bound);
+    }
+
+private:
+    std::uint64_t state_;
+};
+
+[[nodiscard]] std::vector<std::string> live_keys(const PatchDocument& document, bool effects_only) {
+    std::vector<std::string> keys{};
+    for (const NodeRecord& node : document.graph().node_slots()) {
+        if (node.live && (!effects_only || node.kind == effect_kind)) keys.push_back(node.key);
+    }
+    return keys;
+}
+
+[[nodiscard]] std::vector<std::string> live_links(const PatchDocument& document) {
+    std::vector<std::string> keys{};
+    for (const LinkRecord& link : document.graph().link_slots()) {
+        if (link.live) keys.push_back(link.key);
+    }
+    return keys;
+}
+
+// What both patches must agree on.
+[[nodiscard]] std::string state_of(TestHost& host) {
+    PatchDocument& document = host.tool_document();
+    std::string state = document.layout_text(SceneViewTransform{});
+    state.append("undo " + std::to_string(document.graph().undo_steps()) + " redo " +
+                 std::to_string(document.graph().redo_steps()) + "\n");
+    for (const std::string& key : live_keys(document, true)) {
+        const RackEntry* const entry = host.tool_rack().find(key);
+        require(entry != nullptr && (*entry).effect != nullptr, "every effect node has its copy");
+        state.append(key + " #" + std::to_string((*entry).instance) + ((*entry).bypassed ? " bypassed" : " playing") +
+                     " gain " + std::to_string((*(*entry).effect).parameter(gain_id)) + "\n");
+    }
+    return state;
+}
+
+[[nodiscard]] std::string port_json(std::string_view node, std::string_view port) {
+    return "{\"node\":\"" + std::string(node) + "\",\"port\":\"" + std::string(port) + "\"}";
+}
+
+[[nodiscard]] PortRef port_of(const PatchDocument& document, std::string_view key, std::string_view name) {
+    const NodeId node = document.graph().find_node(key);
+    const NodeRecord& record = *document.graph().node(node);
+    for (std::size_t index = 0U; index < record.ports.size(); ++index) {
+        if (record.ports[index].name == name) return PortRef{node, PortIndex{static_cast<std::uint32_t>(index)}};
+    }
+    require(false, "the port is there");
+    return PortRef{};
+}
+
+// Applies one change both ways. `hand` and `tool` hold the same patch.
+void apply_both(TestHost& hand, TestHost& tool, Sequence& sequence, int step) {
+    PatchDocument& patch = hand.tool_document();
+    NodeGraph& graph = patch.graph();
+    const std::vector<std::string> nodes = live_keys(patch, false);
+    const std::vector<std::string> effects = live_keys(patch, true);
+    const std::string where = "step " + std::to_string(step) + ": ";
+    std::string change{};
+    // Empty when the hand made the change, else the window's reason.
+    std::string hand_refusal{};
+    switch (sequence.below(7U)) {
+    case 0: {
+        const int x = static_cast<int>(sequence.below(800U));
+        const int y = static_cast<int>(sequence.below(500U));
+        change = "{\"op\":\"place\",\"effect\":{\"format\":\"Test\",\"class_id\":\"trim\"},\"x\":" +
+                 std::to_string(x) + ",\"y\":" + std::to_string(y) + "}";
+        // The add panel's Add.
+        NodeId added{};
+        const Outcome outcome = patch.add_effect((*hand.tool_rack().catalogue().effects().begin()),
+                                                 WorldPoint{static_cast<double>(x), static_cast<double>(y)},
+                                                 stxlib::Optional<PortRef>{}, added);
+        require(outcome.succeeded(), where + "a place by hand is taken");
+        hand.patch_edited(false);
+        break;
+    }
+    case 1: {
+        const std::string& key = nodes[sequence.below(static_cast<std::uint32_t>(nodes.size()))];
+        const NodeId node = graph.find_node(key);
+        const WorldRect bounds = (*graph.node(node)).bounds;
+        const int x = static_cast<int>(sequence.below(800U));
+        const int y = static_cast<int>(sequence.below(500U));
+        change = "{\"op\":\"move\",\"node\":\"" + key + "\",\"x\":" + std::to_string(x) + ",\"y\":" +
+                 std::to_string(y) + "}";
+        // The canvas's drag: two frames in one group.
+        const double dx = static_cast<double>(x) - bounds.x;
+        const double dy = static_cast<double>(y) - bounds.y;
+        const double half_x = static_cast<double>(static_cast<int>(dx) / 2);
+        const double half_y = static_cast<double>(static_cast<int>(dy) / 2);
+        const std::span<const NodeId> moved(&node, 1U);
+        graph.begin_undo_group();
+        require(graph.move_nodes(moved, WorldPoint{half_x, half_y}).status == GraphStatus::ok, where + "drag frame");
+        require(graph.move_nodes(moved, WorldPoint{dx - half_x, dy - half_y}).status == GraphStatus::ok,
+                where + "drag frame");
+        static_cast<void>(graph.end_undo_group());
+        hand.patch_edited(false);
+        break;
+    }
+    case 2: {
+        const std::string& key = nodes[sequence.below(static_cast<std::uint32_t>(nodes.size()))];
+        change = "{\"op\":\"remove\",\"node\":\"" + key + "\"}";
+        // Delete, as the command does: it removes only effects.
+        if ((*graph.node(graph.find_node(key))).kind != effect_kind) {
+            hand_refusal = "Input and Output stay in the patch.";
+        } else {
+            static_cast<void>(patch.remove_effects({graph.find_node(key)}));
+            hand.patch_edited(true);
+        }
+        break;
+    }
+    case 3: {
+        // From an output to an input, chosen blindly, so that the patch's
+        // rules refuse some.
+        std::vector<std::pair<std::string, std::string>> outputs{};
+        std::vector<std::pair<std::string, std::string>> inputs{};
+        for (const std::string& key : nodes) {
+            for (const PortRecord& port : (*graph.node(graph.find_node(key))).ports) {
+                (port.direction == PortDirection::output ? outputs : inputs).emplace_back(key, port.name);
+            }
+        }
+        const std::pair<std::string, std::string> from = outputs[sequence.below(static_cast<std::uint32_t>(outputs.size()))];
+        const std::pair<std::string, std::string> to = inputs[sequence.below(static_cast<std::uint32_t>(inputs.size()))];
+        change = "{\"op\":\"connect\",\"from\":" + port_json(from.first, from.second) +
+                 ",\"to\":" + port_json(to.first, to.second) + "}";
+        // The canvas asks check_link, then links.
+        const PortRef out = port_of(patch, from.first, from.second);
+        const PortRef in = port_of(patch, to.first, to.second);
+        const LinkRefusal refusal = patch.link_refusal(out, in);
+        if (refusal != LinkRefusal::none) {
+            hand_refusal = std::string(link_refusal_text(refusal));
+        } else {
+            require(graph.connect(out, in).status == GraphStatus::ok, where + "a cable by hand is taken");
+            hand.patch_edited(false);
+        }
+        break;
+    }
+    case 4: {
+        const std::vector<std::string> links = live_links(patch);
+        if (!links.empty() && sequence.below(2U) == 0U) {
+            const std::string& key = links[sequence.below(static_cast<std::uint32_t>(links.size()))];
+            change = "{\"op\":\"disconnect\",\"link\":\"" + key + "\"}";
+            // A chosen cable's Remove.
+            static_cast<void>(patch.disconnect(graph.find_link(key)));
+            hand.patch_edited(false);
+        } else {
+            const std::string& key = nodes[sequence.below(static_cast<std::uint32_t>(nodes.size()))];
+            change = "{\"op\":\"disconnect\",\"node\":\"" + key + "\"}";
+            // Disconnect on a chosen node.
+            if (patch.disconnect(std::vector<NodeId>{graph.find_node(key)}) == 0U) {
+                hand_refusal = "has no cable.";
+            } else {
+                hand.patch_edited(false);
+            }
+        }
+        break;
+    }
+    case 5: {
+        if (effects.empty()) return;
+        const std::string& key = effects[sequence.below(static_cast<std::uint32_t>(effects.size()))];
+        const bool on = sequence.below(2U) == 0U;
+        change = "{\"op\":\"bypass\",\"node\":\"" + key + "\",\"on\":" + (on ? "true" : "false") + "}";
+        hand.set_bypassed({graph.find_node(key)}, on);
+        break;
+    }
+    default: {
+        if (effects.empty()) return;
+        const std::string& key = effects[sequence.below(static_cast<std::uint32_t>(effects.size()))];
+        // Now and then outside the range, which both refuse.
+        const int value = static_cast<int>(sequence.below(90U)) - 70;
+        change = "{\"op\":\"set\",\"node\":\"" + key + "\",\"name\":\"Gain\",\"value\":" + std::to_string(value) + "}";
+        // The parameter panel's track bar is held to the range.
+        if (value < -60) {
+            hand_refusal = "Gain takes";
+        } else {
+            RackEntry& entry = *hand.tool_rack().find(key);
+            require((*entry.effect).set_parameter(gain_id, static_cast<double>(value)), where + "a value by hand");
+            hand.settings_changed();
+        }
+        break;
+    }
+    }
+    const PatchReply reply = edit_reply(tool, "{\"changes\":[" + change + "]}");
+    if (hand_refusal.empty()) {
+        require(reply.fault == PatchFault::none, where + "the tool refused what the hand did: " + change + " (" +
+                                                     reply.message + ")");
+    } else {
+        require(reply.fault == PatchFault::refused, where + "the tool took what the hand could not: " + change);
+        require(reply.message.find(hand_refusal) != std::string::npos,
+                where + "the tool's reason is not the window's: " + reply.message);
+        require(reply.message.ends_with("Nothing was changed."), where + "a refusal says nothing changed");
+    }
+    require(state_of(hand) == state_of(tool), where + "the patches differ after " + change + "\nby hand:\n" +
+                                                  state_of(hand) + "by tool:\n" + state_of(tool));
+}
+
+// Undo to the start and redo to the end, the two patches together.
+void walk_history(TestHost& hand, TestHost& tool) {
+    NodeGraph& left = hand.tool_document().graph();
+    NodeGraph& right = tool.tool_document().graph();
+    while (left.undo_steps() > 0U) {
+        require(right.undo_steps() == left.undo_steps(), "the same undo depth");
+        require(left.undo().status == GraphStatus::ok && right.undo().status == GraphStatus::ok, "undo");
+        hand.patch_edited(false);
+        tool.patch_edited(false);
+        require(state_of(hand) == state_of(tool), "the patches differ on undo");
+    }
+    require(right.undo_steps() == 0U, "the tool's patch has no more to undo");
+    while (left.redo_steps() > 0U) {
+        require(left.redo().status == GraphStatus::ok && right.redo().status == GraphStatus::ok, "redo");
+        hand.patch_edited(false);
+        tool.patch_edited(false);
+        require(state_of(hand) == state_of(tool), "the patches differ on redo");
+    }
+    require(right.redo_steps() == 0U, "the tool's patch has no more to redo");
+}
+
+void test_tools_make_the_hands_changes() {
+    for (std::uint64_t seed = 1U; seed <= 24U; ++seed) {
+        TestHost hand{};
+        TestHost tool{};
+        Sequence sequence(seed);
+        for (int step = 0; step < 80; ++step) {
+            apply_both(hand, tool, sequence, step);
+        }
+        walk_history(hand, tool);
+    }
+}
+
+// A list is one undo step, and a refused change anywhere in it leaves the
+// patch as it was.
+void test_a_list_is_one_step_or_none() {
+    TestHost host{};
+    const std::string before = state_of(host);
+    const PatchReply refused = edit_reply(
+        host, "{\"changes\":[{\"op\":\"place\",\"effect\":{\"format\":\"Test\",\"class_id\":\"trim\"},\"x\":100,"
+              "\"y\":40,\"as\":\"t\"},{\"op\":\"connect\",\"from\":{\"node\":\"input\"},\"to\":{\"node\":\"t\"}}]}");
+    require(refused.fault == PatchFault::refused && refused.message.starts_with("Change 2: "),
+            "the second change is named as refused");
+    require(state_of(host) == before, "a refused list changes nothing");
+    const PatchReply taken = edit_reply(
+        host, "{\"changes\":[{\"op\":\"disconnect\",\"node\":\"input\"},{\"op\":\"place\",\"effect\":{\"format\":"
+              "\"Test\",\"class_id\":\"trim\"},\"x\":100,\"y\":40,\"as\":\"t\"},{\"op\":\"connect\",\"from\":"
+              "{\"node\":\"input\"},\"to\":{\"node\":\"t\"}},{\"op\":\"connect\",\"from\":{\"node\":\"t\"},\"to\":"
+              "{\"node\":\"output\"}},{\"op\":\"set\",\"node\":\"t\",\"name\":\"Gain\",\"value\":-6}]}");
+    require(taken.fault == PatchFault::none, "the list is taken: " + taken.message);
+    require(host.tool_document().graph().undo_steps() == 1U, "the list is one undo step");
+    require(host.tool_document().chain().effects() != nullptr && (*host.tool_document().chain().effects()).size() == 1U,
+            "the route runs through the placed effect");
+    const PatchReply read = patch_reply(host);
+    require(read.fault == PatchFault::none && read.json.find("\"undo_steps\":1") != std::string::npos,
+            "the patch reads back with its undo depth");
+    const std::size_t named = taken.json.find("\"t\":\"");
+    require(named != std::string::npos, "the reply names the placed effect's key: " + taken.json);
+    const std::size_t start = named + 5U;
+    const std::string key = taken.json.substr(start, taken.json.find('"', start) - start);
+    const RackEntry* const entry = host.tool_rack().find(key);
+    require(entry != nullptr && (*(*entry).effect).parameter(gain_id) == -6.0, "the value was set by name");
+    const PatchReply settings = settings_reply(host, "{\"node\":\"" + key + "\"}");
+    require(settings.fault == PatchFault::none && settings.json.find("\"name\":\"Gain\"") != std::string::npos &&
+                settings.json.find("\"unit\":\"dB\"") != std::string::npos,
+            "the settings read back by name, with their unit: " + settings.json + settings.message);
+}
+
+} // namespace
+
+int main() {
+    test_tools_make_the_hands_changes();
+    test_a_list_is_one_step_or_none();
+    return 0;
+}
