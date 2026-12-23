@@ -405,7 +405,7 @@ int main(int argc, char **argv) {
                 entry.options.title = std::string((*chosen).title) + " \u2014 Pocket Reference";
                 entry.options.initial_size = (*chosen).size;
                 entry.options.minimum_size = gf::Size{480.0, 320.0};
-                entry.options.ready = pocket_reference::LauncherReady{&launcher, chosen};
+                entry.options.ready = pocket_reference::LauncherReady{&launcher};
                 std::vector<gf::ApplicationWindow> entries;
                 entries.push_back(std::move(entry));
                 exit_code = run_windows(application, std::move(entries));

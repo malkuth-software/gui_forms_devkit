@@ -116,23 +116,16 @@ std::string InterfaceLauncher::open(std::string_view id, std::string_view detail
     entry.options.title = std::string((*spec).title) + " — Pocket Reference";
     entry.options.initial_size = (*spec).size;
     entry.options.minimum_size = minimum_interface_size;
-    entry.options.ready = InterfaceReady{spec, entry.stable_id};
     const gf::ApplicationWindowOpenResult result = windows_.open_window(std::move(entry));
     if (!result.status.accepted())
         return "The window for " + std::string(id) + " was refused.";
     return {};
 }
 
-void InterfaceReady::operator()(gf::Window &window, gf::ApplicationWindowHandle handle) const {
-    if (spec != nullptr && (*spec).ready != nullptr)
-        (*spec).ready(window, handle, window_id);
-}
-
 void LauncherReady::operator()(gf::Window &window, gf::ApplicationWindowHandle handle) const {
-    if (launcher == nullptr)
-        return;
-    (*launcher).attach(handle.windows());
-    InterfaceReady{spec, (*launcher).main_id()}(window, handle);
+    static_cast<void>(window);
+    if (launcher != nullptr)
+        (*launcher).attach(handle.windows());
 }
 
 std::string json_string_member(std::string_view json, std::string_view key) {
