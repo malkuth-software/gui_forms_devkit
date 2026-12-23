@@ -84,6 +84,15 @@ struct EffectParameter final {
 // zeros ("-60", "0.5", "-6.235").
 [[nodiscard]] std::string value_text(double value);
 
+// The most bytes of a name from outside that a sentence quotes.
+inline constexpr std::size_t maximum_outside_text_bytes = 64U;
+
+// Text from outside the program (a plug-in's description, a patch file), fit
+// for a sentence: control characters become spaces, and text over
+// maximum_outside_text_bytes is cut at a character's start and ends in an
+// ellipsis.
+[[nodiscard]] std::string outside_text(std::string_view text);
+
 class Effect {
 public:
     virtual ~Effect() = default;

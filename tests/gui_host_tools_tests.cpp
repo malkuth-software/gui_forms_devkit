@@ -32,9 +32,11 @@
 #include <initializer_list>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -99,7 +101,7 @@ public:
         history_.clear(document_.graph());
         rack_.clear();
         hold_effects(document_, rack_);
-        return restore_settings(document_, rack_, (*check.layout()).settings);
+        return restore_settings(document_, rack_, (*check.layout()).settings, (*check.layout()).keeps_settings);
     }
 
     std::string waiting_{};
@@ -141,10 +143,17 @@ private:
     return keys;
 }
 
+// The file a patch saves with these settings; every test patch can be saved.
+[[nodiscard]] std::string file_of(const PatchDocument& document, const std::vector<EffectSettings>& settings) {
+    std::optional<std::string> text = document.layout_text(SceneViewTransform{}, settings);
+    require(text.has_value(), "the patch's settings can be written");
+    return std::move(*text);
+}
+
 // What both patches must agree on.
 [[nodiscard]] std::string state_of(TestHost& host) {
     PatchDocument& document = host.tool_document();
-    std::string state = document.layout_text(SceneViewTransform{}, settings_of(document, host.tool_rack()));
+    std::string state = file_of(document, settings_of(document, host.tool_rack()));
     state.append("undo " + std::to_string(host.tool_history().undo_steps()) + " redo " +
                  std::to_string(host.tool_history().redo_steps()) + "\n");
     for (const std::string& key : live_keys(document, true)) {
@@ -358,8 +367,7 @@ void walk_history(TestHost& hand, TestHost& tool, const std::string& empty, bool
 }
 
 [[nodiscard]] std::string saved_text(TestHost& host) {
-    return host.tool_document().layout_text(SceneViewTransform{},
-                                            settings_of(host.tool_document(), host.tool_rack()));
+    return file_of(host.tool_document(), settings_of(host.tool_document(), host.tool_rack()));
 }
 
 [[nodiscard]] std::string replaced(std::string text, std::string_view from, std::string_view to) {
@@ -382,16 +390,18 @@ void save_and_open(TestHost& made, const std::string& where) {
     require(saved_text(opened) == text, where + "the patch opens as it was saved:\n" + text + "opened:\n" +
                                             saved_text(opened));
 
-    // One name unknown and one value out of range.
+    // One name unknown, carrying a control character, and one value out of
+    // range.
     const LayoutCheck check = check_layout(text);
     std::vector<EffectSettings> settings = (*check.layout()).settings;
     if (settings.size() >= 2U) {
-        settings[0].values[0].name = "Gainz";
+        settings[0].values[0].name = "Gain\x1B[2Jz";
         settings[1].values[0].value = 99.0;
         TestHost spoiled{};
-        const std::string sentence = spoiled.open(made.tool_document().layout_text(SceneViewTransform{}, settings));
-        require(sentence.starts_with("3 settings could not be restored") && sentence.find("Gainz") != std::string::npos,
-                where + "the settings not restored are named in one sentence: " + sentence);
+        const std::string sentence = spoiled.open(file_of(made.tool_document(), settings));
+        require(sentence.starts_with("3 settings could not be restored") &&
+                    sentence.find("Gain [2Jz") != std::string::npos && sentence.find('\x1B') == std::string::npos,
+                where + "the settings not restored are named, cleaned, in one sentence: " + sentence);
         const double initial = plug_in_kit::trim::description().parameters[0].initial;
         for (std::size_t index = 0U; index < settings.size(); ++index) {
             const double expected = index < 2U ? initial : settings[index].values[0].value;
@@ -406,6 +416,20 @@ void save_and_open(TestHost& made, const std::string& where) {
     TestHost gone{};
     require(gone.open(missing).empty(), where + "a missing effect's settings are kept, not refused");
     require(saved_text(gone) == missing, where + "saving again keeps a missing effect's settings");
+
+    // A file of version 2 without an effect's settings line lost them.
+    if (!settings.empty()) {
+        const std::string line = "settings " + settings[0].key + " ";
+        const std::size_t at = text.find(line);
+        std::string lacking = text;
+        lacking.erase(at, lacking.find('\n', at) + 1U - at);
+        TestHost lacked{};
+        const std::string sentence = lacked.open(lacking);
+        require(sentence.find("could not be restored") != std::string::npos,
+                where + "an effect the file has no settings for is named: " + sentence);
+        require(gain_at(lacked, settings[0].key) == plug_in_kit::trim::description().parameters[0].initial,
+                where + "an effect the file has no settings for opens at its defaults");
+    }
 
     // A file of version 1 kept no settings.
     std::string old = replaced(text, "gui-host-layout 2;", "gui-host-layout 1;");

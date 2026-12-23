@@ -23,34 +23,11 @@ constexpr std::string_view mark_family = "GUI.Forms ";
 // The VST3 category of an audio effect's processor.
 constexpr std::string_view effect_category = "Audio Module Class";
 
-// The most bytes of a plug-in's name a sentence quotes.
-constexpr std::size_t maximum_name_bytes = 64U;
-
 [[nodiscard]] std::string quoted(std::string_view name) {
     std::string text("\xE2\x80\x9C");
     text.append(name);
     text.append("\xE2\x80\x9D");
     return text;
-}
-
-// A name from a file, fit to quote: control characters become spaces, and
-// a long one is cut at a character's start and ends in an ellipsis.
-[[nodiscard]] std::string clean_name(std::string_view name) {
-    std::string clean{};
-    for (const char byte : name) {
-        const unsigned char code = static_cast<unsigned char>(byte);
-        clean.push_back(code < 0x20U || code == 0x7FU ? ' ' : byte);
-    }
-    if (clean.size() <= maximum_name_bytes) {
-        return clean;
-    }
-    std::size_t cut = maximum_name_bytes;
-    while (cut > 0U && (static_cast<unsigned char>(clean[cut]) & 0xC0U) == 0x80U) {
-        --cut;
-    }
-    clean.resize(cut);
-    clean.append("\xE2\x80\xA6");
-    return clean;
 }
 
 [[nodiscard]] MarkCheck refusal(RefusalKind kind, std::string name) {
@@ -135,7 +112,7 @@ struct Description final {
 
 MarkCheck check_standard_mark(const std::filesystem::path& bundle) {
     const std::u8string stem = bundle.stem().u8string();
-    const std::string fallback = clean_name(std::string(stem.begin(), stem.end()));
+    const std::string fallback = outside_text(std::string(stem.begin(), stem.end()));
     const Description description = read_description(bundle);
     if (description.state == DescriptionState::absent) {
         // A bundle of an older SDK, or one made without the kit.
@@ -151,7 +128,7 @@ MarkCheck check_standard_mark(const std::filesystem::path& bundle) {
     }
     const stx_json::ValueRef root = (*document).root();
     const std::string_view named = text_of(*document, root, "Name");
-    const std::string name = named.empty() ? fallback : clean_name(named);
+    const std::string name = named.empty() ? fallback : outside_text(named);
     const std::optional<stx_json::ValueRef> classes = (*document).member(root, "Classes");
     if (!classes.has_value() || !(*document).is(*classes, stx_json::Kind::array)) {
         return refusal(RefusalKind::damaged, name);

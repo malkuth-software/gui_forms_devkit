@@ -107,13 +107,15 @@ private:
     void end_steps();
     void on_key_down(KeyEventArgs& key);
     void on_key_up(KeyEventArgs& key);
+    void on_focus(bool focused);
 
     std::string key_{};
     std::shared_ptr<Effect> effect_{};
     // The steps under way, of the wheel or the keys: the parameter, and when
     // the last came.
     bool stepping_{};
-    // A key is down on the control: its steps join until it is let go.
+    // An arrow key is down on the control: its steps join until it is let
+    // go, or the control loses focus.
     bool key_held_{};
     std::uint32_t stepping_parameter_{};
     std::chrono::steady_clock::time_point last_step_{};

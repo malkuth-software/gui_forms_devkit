@@ -5,6 +5,7 @@
 
 #include <array>
 #include <charconv>
+#include <cstddef>
 #include <memory>
 #include <system_error>
 #include <string>
@@ -14,6 +15,24 @@
 #include <vector>
 
 namespace gui_forms::gui_host {
+
+std::string outside_text(std::string_view text) {
+    std::string clean{};
+    for (const char byte : text) {
+        const unsigned char code = static_cast<unsigned char>(byte);
+        clean.push_back(code < 0x20U || code == 0x7FU ? ' ' : byte);
+    }
+    if (clean.size() <= maximum_outside_text_bytes) {
+        return clean;
+    }
+    std::size_t cut = maximum_outside_text_bytes;
+    while (cut > 0U && (static_cast<unsigned char>(clean[cut]) & 0xC0U) == 0x80U) {
+        --cut;
+    }
+    clean.resize(cut);
+    clean.append("\xE2\x80\xA6");
+    return clean;
+}
 
 std::string value_text(double value) {
     std::array<char, 64> digits{};

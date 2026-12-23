@@ -273,7 +273,8 @@ constexpr std::string_view damaged = "This is not a GUI_Host layout, or it is da
     return settings;
 }
 
-[[nodiscard]] std::string settings_line(const EffectSettings& settings) {
+// Nothing when the writer refuses a value.
+[[nodiscard]] std::optional<std::string> settings_line(const EffectSettings& settings) {
     std::string json{};
     stx_json::Writer writer(json);
     writer.begin_object();
@@ -291,7 +292,7 @@ constexpr std::string_view damaged = "This is not a GUI_Host layout, or it is da
     writer.end_array();
     writer.end_object();
     if (writer.error() != stx_json::WriteError::none) {
-        json = "{\"bypass\":" + std::string(settings.bypassed ? "true" : "false") + ",\"values\":[]}";
+        return std::nullopt;
     }
     return std::string(settings_word) + settings.key + " " + json + ";\n";
 }
@@ -571,6 +572,7 @@ LayoutCheck check_layout(std::string_view text) {
     layout.graph.assign(rest);
     layout.view = *view;
     layout.settings = std::move(settings);
+    layout.keeps_settings = *version == layout_version;
     return LayoutCheck::accepted(std::move(layout));
 }
 
@@ -601,17 +603,10 @@ bool PatchDocument::adopt(const CheckedLayout& layout) {
     return true;
 }
 
-std::string PatchDocument::content_text(const std::vector<EffectSettings>& settings) const {
-    std::string text{};
-    for (const EffectSettings& effect : settings) {
-        text.append(settings_line(effect));
-    }
-    text.append(graph_text(graph_));
-    return text;
-}
+std::string PatchDocument::graph_document() const { return graph_text(graph_); }
 
-std::string PatchDocument::layout_text(const SceneViewTransform& view,
-                                       const std::vector<EffectSettings>& settings) const {
+std::optional<std::string> PatchDocument::layout_text(const SceneViewTransform& view,
+                                                      const std::vector<EffectSettings>& settings) const {
     std::string text(layout_word);
     text.append(layout_version);
     text.append(";\n");
@@ -623,7 +618,14 @@ std::string PatchDocument::layout_text(const SceneViewTransform& view,
     // Up, so the smallest zoom still reads as within the canvas's range.
     text.append(std::to_string(static_cast<std::int64_t>(std::ceil(view.zoom * view_steps))));
     text.append(";\n");
-    text.append(content_text(settings));
+    for (const EffectSettings& effect : settings) {
+        const std::optional<std::string> line = settings_line(effect);
+        if (!line.has_value()) {
+            return std::nullopt;
+        }
+        text.append(*line);
+    }
+    text.append(graph_text(graph_));
     return text;
 }
 

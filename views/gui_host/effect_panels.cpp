@@ -1,5 +1,8 @@
 #include "effect_panels.hpp"
 
+#include "gui_forms/events/input_events/input_events.hpp"
+#include "gui_forms/events/key_events/key_events.hpp"
+
 #include "flex_place.hpp"
 
 #include <algorithm>
@@ -185,6 +188,7 @@ ParameterPanel::ParameterPanel(StableId stable_id) : Panel(std::move(stable_id))
     on((*value_).mouse_capture_changed(), *this, &ParameterPanel::on_capture_changed);
     on((*value_).key_down(), *this, &ParameterPanel::on_key_down);
     on((*value_).key_up(), *this, &ParameterPanel::on_key_up);
+    on((*value_).focus_observed(), *this, &ParameterPanel::on_focus);
     on((*close).clicked(), *this, &ParameterPanel::on_close);
 }
 
@@ -327,16 +331,36 @@ void ParameterPanel::on_scroll(const RangeScrollEvent& scroll) {
 
 void ParameterPanel::on_capture_changed() { drag_ended_.emit(); }
 
+namespace {
+
+[[nodiscard]] bool arrow_key(const KeyEventArgs& key) noexcept {
+    const std::uint32_t pressed = key.physical_key;
+    return pressed == PhysicalKey::left || pressed == PhysicalKey::right || pressed == PhysicalKey::up ||
+           pressed == PhysicalKey::down;
+}
+
+} // namespace
+
 void ParameterPanel::on_key_down(KeyEventArgs& key) {
-    static_cast<void>(key);
-    key_held_ = true;
+    if (arrow_key(key)) {
+        key_held_ = true;
+    }
 }
 
 // The key's steps end with the key.
 void ParameterPanel::on_key_up(KeyEventArgs& key) {
-    static_cast<void>(key);
-    key_held_ = false;
-    end_steps();
+    if (arrow_key(key)) {
+        key_held_ = false;
+        end_steps();
+    }
+}
+
+// A key let go elsewhere never comes up here.
+void ParameterPanel::on_focus(bool focused) {
+    if (!focused) {
+        key_held_ = false;
+        end_steps();
+    }
 }
 
 void ParameterPanel::on_close() { close_asked_.emit(); }
