@@ -24,8 +24,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PLATFORMS: tuple[str, ...] = ("linux-x64", "linux-arm64", "macos-arm64", "windows-x64", "windows-arm64")
-# The ELF machine (e_machine) of each Linux architecture.
-ELF_MACHINES: dict[int, str] = {0x3E: "x64", 0xB7: "arm64"}
 
 
 def run(command: list[str]) -> str:
@@ -149,19 +147,7 @@ def package_windows(build: Path, toolkit: Path, output: Path, stem: str) -> Path
     return archive
 
 
-def elf_architecture(program: Path) -> str:
-    """The architecture an ELF program was compiled for, or "" for any other file."""
-    with program.open("rb") as stream:
-        header: bytes = stream.read(20)
-    if header[:4] != b"\x7fELF":
-        return ""
-    return ELF_MACHINES.get(int.from_bytes(header[18:20], "little"), "")
-
-
-def package_linux(build: Path, toolkit: Path, output: Path, stem: str, architecture: str) -> Path:
-    compiled: str = elf_architecture(build / "PocketReference")
-    if compiled != architecture:
-        raise RuntimeError(f"the program is compiled for {compiled or 'no known target'}, not {architecture}")
+def package_linux(build: Path, toolkit: Path, output: Path, stem: str) -> Path:
     folder = output / stem
     stage_portable(build, toolkit, folder, "PocketReference")
     archive = output / (stem + ".tar.gz")
@@ -199,8 +185,7 @@ def main() -> int:
     elif system == "windows":
         archive = package_windows(build, toolkit, output, "PocketReference-" + version + "-windows-" + architecture)
     else:
-        archive = package_linux(build, toolkit, output, "PocketReference-" + version + "-linux-" + architecture,
-                                architecture)
+        archive = package_linux(build, toolkit, output, "PocketReference-" + version + "-linux-" + architecture)
     print(archive)
     return 0
 

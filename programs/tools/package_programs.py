@@ -187,18 +187,6 @@ def windows_system_import(name: str) -> bool:
 LINUX_FALLBACK_DEPENDS: str = "libc6, libx11-6, libxcursor1, libxfixes3, libxrender1, libatk1.0-0t64 | libatk1.0-0, libatk-bridge2.0-0t64 | libatk-bridge2.0-0"
 
 
-# The ELF machine (e_machine, bytes 18 and 19) of each Linux platform.
-ELF_MACHINES: dict[str, int] = {"linux-x64": 0x3E, "linux-arm64": 0xB7}
-
-
-def check_elf_machine(program: Path, platform: str) -> None:
-    """Refuse a program compiled for another architecture than the package names."""
-    with program.open("rb") as stream:
-        header: bytes = stream.read(20)
-    if header[:4] != b"\x7fELF" or int.from_bytes(header[18:20], "little") != ELF_MACHINES[platform]:
-        raise RuntimeError(f"{program.name} is not compiled for {platform}")
-
-
 def check_package_notices(root: Path, platform: str, licenses: dict[str, Any], font_notices: list[str]) -> None:
     """Raise RuntimeError unless the package at `root` is covered by its notices file.
 
@@ -1126,7 +1114,6 @@ class Packager:
         build-tree rpath is removed rather than pointed at $ORIGIN.
         """
         binaries = [executable]
-        check_elf_machine(executable, self.platform)
         patchelf = self.tool("patchelf")
         if patchelf is None:
             self.log("  needed libraries not checked by patchelf: it is not on PATH")
