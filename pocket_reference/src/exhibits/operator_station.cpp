@@ -881,9 +881,14 @@ class OperatorStation final : public gf::Panel, public PlantViewListener {
 
 } // namespace
 
-std::unique_ptr<gf::Window> make_operator_station() {
+std::shared_ptr<gf::Control> make_operator_station_root() {
     std::shared_ptr<OperatorStation> root = gf::make_control<OperatorStation>(gf::StableId("operator.root"));
     (*root).build();
+    return root;
+}
+
+std::unique_ptr<gf::Window> make_operator_station() {
+    const std::shared_ptr<gf::Control> root = make_operator_station_root();
     std::unique_ptr<gf::Window> window = std::make_unique<gf::Window>(root, operator_station_size);
     (*window).perform_layout();
     return window;

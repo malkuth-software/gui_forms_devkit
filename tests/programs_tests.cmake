@@ -81,15 +81,23 @@ if(TARGET gui_forms_devkit_file_manager_demoboard)
             -P ${_gf_devkit_tests}/cmake/check_demoboard_boundaries.cmake)
 endif()
 
-# The Gallery's headless page capture (--page <id> --capture <png> --headless;
+# The Gallery programs' headless page capture, one suite for each program (--page <id> --capture <png> --headless;
 # programs/shell/gallery_headless_capture.hpp). The installed Application
 # library holds OffscreenRaster::create and the embedded font pack, so an
 # empty font directory looks where the hosts look.
-if(TARGET GUIForms::GalleryModel)
-    gui_forms_devkit_suite(gui_forms_gallery_headless_capture_tests gallery_headless_capture_tests.cpp
-        GUIForms::GalleryModel GUIForms::Application)
-    target_compile_definitions(gui_forms_gallery_headless_capture_tests PRIVATE GUI_FORMS_TEST_FONT_DIR="")
-    gui_forms_use_library_allocator(gui_forms_gallery_headless_capture_tests)
+if(TARGET GUIForms::GalleryControls)
+    gui_forms_devkit_suite(gui_forms_gallery_controls_headless_capture_tests gallery_headless_capture_tests.cpp
+        GUIForms::GalleryControls GUIForms::Application)
+    target_compile_definitions(gui_forms_gallery_controls_headless_capture_tests PRIVATE
+        GUI_FORMS_TEST_FONT_DIR="" GUI_FORMS_GALLERY_PROGRAM=controls)
+    gui_forms_use_library_allocator(gui_forms_gallery_controls_headless_capture_tests)
+endif()
+if(TARGET GUIForms::GalleryGraphics)
+    gui_forms_devkit_suite(gui_forms_gallery_graphics_headless_capture_tests gallery_headless_capture_tests.cpp
+        GUIForms::GalleryGraphics GUIForms::Application)
+    target_compile_definitions(gui_forms_gallery_graphics_headless_capture_tests PRIVATE
+        GUI_FORMS_TEST_FONT_DIR="" GUI_FORMS_GALLERY_PROGRAM=graphics GUI_FORMS_GALLERY_GRAPHICS_SUITE)
+    gui_forms_use_library_allocator(gui_forms_gallery_graphics_headless_capture_tests)
 endif()
 
 # Pocket Reference's book as help: every page a record the help pass takes
@@ -113,6 +121,10 @@ endif()
 if(TARGET pocket-reference-layout-audit-tests)
     add_test(NAME pocket_reference_layout_audit_tests COMMAND pocket-reference-layout-audit-tests)
 endif()
+# Its World Map mockup's model, without a window.
+if(TARGET pocket-reference-map-model-tests)
+    add_test(NAME pocket_reference_map_model_tests COMMAND pocket-reference-map-model-tests)
+endif()
 # Its plant-equipment exhibit: the program's own control types and the two
 # theme packages it ships for them.
 if(TARGET pocket-reference-plant-tests)
@@ -121,7 +133,8 @@ endif()
 
 # Each program bundle or folder carries the font licences and no face file
 # (font pack stage 4).
-foreach(_gf_program IN ITEMS gui_forms_gallery gui_forms_correspondence gui_forms_visual_inspector_lab
+foreach(_gf_program IN ITEMS gui_forms_controls_program gui_forms_graphics_program gui_forms_correspondence
+        gui_forms_visual_inspector_lab
         gui_forms_layered_material_lab gui_forms_custom_chrome_lab gui_forms_typography_scale_lab
         gui_forms_responsive_tracks_lab gui_forms_connected_controls_lab gui_forms_seam_proximity_lab)
     if(APPLE AND TARGET ${_gf_program})

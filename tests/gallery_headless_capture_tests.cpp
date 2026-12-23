@@ -1,12 +1,14 @@
-// The Gallery's headless page capture (demo/gallery_headless_capture.hpp,
+// The Gallery's headless page capture (programs/shell/gallery_headless_capture.hpp,
 // `--page <id> --capture <path.png> --headless`): the parsed options, a page
 // staged and captured offscreen into a PNG of the requested size and scale
 // with no host window, and the refusals (no --capture: exit 2; an unwritable
 // path: exit 1, saved false), --check's staging of a page's check box, and
-// the help-book page's captures (GAPS H5).
+// the help-book page's captures (GAPS H5). Built once for each Gallery
+// program: GUI.Forms Controls runs the theme, help-book and refusal checks,
+// GUI.Forms Graphics the industrial-surfaces capture.
 
-#include "gallery.hpp"
 #include "gallery_headless_capture.hpp"
+#include "gallery_program.hpp"
 #include "gallery_staging.hpp"
 #include "program_options.hpp"
 #include "gui_forms/controls/check_box.hpp"
@@ -30,6 +32,13 @@
 namespace {
 
 using namespace gui_forms;
+
+// Which program this suite was built for (tests/programs_tests.cmake).
+#if defined(GUI_FORMS_GALLERY_GRAPHICS_SUITE)
+constexpr bool graphics_suite = true;
+#else
+constexpr bool graphics_suite = false;
+#endif
 
 int failures = 0;
 
@@ -90,14 +99,14 @@ void test_theme_override() {
     // Every theme the registry offers takes the staged accent.
     for (const BuiltInTheme& row : built_in_themes()) {
         const std::string_view id = row.id;
-        std::vector<std::string> arguments{"gallery", "--page", "snapshot-studio", "--accent", "#Dc376a",
+        std::vector<std::string> arguments{"gallery", "--page", "control-spectrum", "--accent", "#Dc376a",
                                            "--familiar-theme", std::string(id), "--scheme", "dark"};
         const std::optional<demo::ProgramOptions> options = parsed(arguments);
         require(options.has_value(), "a mixed-case hex accent can precede its theme");
         if (!options) {
             continue;
         }
-        std::unique_ptr<Window> window = gallery::make_gallery();
+        std::unique_ptr<Window> window = gallery::make_gallery(gallery::this_gallery_program());
         require(gallery::apply_gallery_staging(*options, *window), "the requested theme is available");
         const Theme& theme = (*window).theme();
         const bool current = id == "gui-theme";
@@ -124,7 +133,7 @@ void test_theme_override() {
         const std::optional<demo::ProgramOptions> options = parsed(arguments);
         require(options && (*options).familiar_theme == "gui-theme", "appearance names the merged theme");
         if (!options) continue;
-        const std::unique_ptr<Window> window = gallery::make_gallery();
+        const std::unique_ptr<Window> window = gallery::make_gallery(gallery::this_gallery_program());
         require(gallery::apply_gallery_staging(*options, *window), "each treatment can be staged");
         const GuiThemeMode expected = name == "color" ? GuiThemeMode::color : GuiThemeMode::depth;
         require((*window).theme().definition().accent_seeding.mode == expected, "the requested mode reaches the theme");
@@ -133,7 +142,7 @@ void test_theme_override() {
     require(!parsed(conflicting), "Depth admits no accent");
     std::vector<std::string> outlines{"gallery", "--familiar-theme", "gui-prototype", "--show-diagnostics"};
     const std::optional<demo::ProgramOptions> requested = parsed(outlines);
-    const std::unique_ptr<Window> prototype = gallery::make_gallery();
+    const std::unique_ptr<Window> prototype = gallery::make_gallery(gallery::this_gallery_program());
     require(requested && gallery::apply_gallery_staging(*requested, *prototype) &&
                 (*prototype).theme().id() == "gui-forms" &&
                 (*prototype).theme().definition().dark_variant == ThemeDarkVariant::derived &&
@@ -154,7 +163,7 @@ void test_theme_override() {
     for (const std::string_view id : {"nacre", "euclid", "lodestone", "candy"}) {
         std::vector<std::string> arguments{"gallery", "--familiar-theme", std::string(id)};
         const std::optional<demo::ProgramOptions> options = parsed(arguments);
-        std::unique_ptr<Window> window = gallery::make_gallery();
+        std::unique_ptr<Window> window = gallery::make_gallery(gallery::this_gallery_program());
         require(options && !gallery::apply_gallery_staging(*options, *window),
                 "the command line and the menu both omit retired entries");
     }
@@ -171,7 +180,7 @@ void test_compatibility_base() {
     require(base && *base == ThemeBase::gui_forms, "the compatibility base retains its earlier identity");
     if (!base) return;
     const std::unique_ptr<Application> app = gallery::create_gallery_application(*base);
-    const std::unique_ptr<Window> window = gallery::make_gallery();
+    const std::unique_ptr<Window> window = gallery::make_gallery(gallery::this_gallery_program());
     require((*window).application() == app.get() && gallery::apply_gallery_staging(*options, *window),
             "the window inherits the requested program theme");
     const Theme& theme = (*window).theme();
@@ -194,14 +203,14 @@ void test_capture() {
         test_support::remove_temporary_directory(directory);
         return;
     }
-    std::unique_ptr<Window> window = gallery::make_gallery();
+    std::unique_ptr<Window> window = gallery::make_gallery(gallery::this_gallery_program());
     require(gallery::apply_gallery_staging(*options, *window), "the page is staged");
     const std::shared_ptr<CheckBox> theme =
         std::dynamic_pointer_cast<CheckBox>((*window).find("gallery.industrial.theme"));
     require(theme != nullptr && (*theme).checked.read(), "--check sets the page's industrial theme check box");
     std::vector<std::string> unknown{"gallery", "--page", "industrial-surfaces", "--check", "gallery.no-such-box"};
     const std::optional<demo::ProgramOptions> refused = parsed(unknown);
-    std::unique_ptr<Window> other = gallery::make_gallery();
+    std::unique_ptr<Window> other = gallery::make_gallery(gallery::this_gallery_program());
     require(refused.has_value() && !gallery::apply_gallery_staging(*refused, *other),
             "--check of a control the page does not have is refused");
     const int code = gallery::run_headless_gallery_capture(*options, *window, GUI_FORMS_TEST_FONT_DIR);
@@ -241,7 +250,7 @@ void test_help_book_captures() {
             const std::optional<demo::ProgramOptions> options = parsed(arguments);
             require(options.has_value(), "the help-book options parse");
             if (!options) continue;
-            std::unique_ptr<Window> window = gallery::make_gallery();
+            std::unique_ptr<Window> window = gallery::make_gallery(gallery::this_gallery_program());
             require(gallery::apply_gallery_staging(*options, *window), "the help-book page is staged");
             const int code = gallery::run_headless_gallery_capture(*options, *window, GUI_FORMS_TEST_FONT_DIR);
             require(code == 0, "the help-book capture saves");
@@ -261,7 +270,7 @@ void test_refusals() {
     const std::optional<demo::ProgramOptions> without = parsed(no_path);
     require(without.has_value(), "--headless alone parses");
     if (without) {
-        std::unique_ptr<Window> window = gallery::make_gallery();
+        std::unique_ptr<Window> window = gallery::make_gallery(gallery::this_gallery_program());
         require(gallery::run_headless_gallery_capture(*without, *window, GUI_FORMS_TEST_FONT_DIR) == 2,
                 "--headless without --capture is a usage error");
     }
@@ -271,7 +280,7 @@ void test_refusals() {
     const std::optional<demo::ProgramOptions> options = parsed(unwritable);
     require(options.has_value(), "the options parse");
     if (options) {
-        std::unique_ptr<Window> window = gallery::make_gallery();
+        std::unique_ptr<Window> window = gallery::make_gallery(gallery::this_gallery_program());
         require(gallery::run_headless_gallery_capture(*options, *window, GUI_FORMS_TEST_FONT_DIR) == 1,
                 "a path that cannot be written fails with exit 1");
     }
@@ -280,12 +289,15 @@ void test_refusals() {
 } // namespace
 
 int main() {
-    test_options();
-    test_theme_override();
-    test_capture();
-    test_help_book_captures();
-    test_refusals();
-    test_compatibility_base();
+    if (!graphics_suite) {
+        test_options();
+        test_theme_override();
+        test_help_book_captures();
+        test_refusals();
+        test_compatibility_base();
+    } else {
+        test_capture();
+    }
     if (failures != 0) {
         std::cerr << failures << " failure(s)\n";
         return EXIT_FAILURE;

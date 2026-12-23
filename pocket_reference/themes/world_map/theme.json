@@ -1,0 +1,7 @@
+{
+  "format": "gui-forms-theme/1",
+  "name": "world-map",
+  "version": "1.0.0",
+  "engine": ">=0.3",
+  "sheet": {"path": "world_map.theme.css", "sha256": "a1e9637a22b06d735d152df9b8b1ddc952f6a1a82aa79a2db9ac812e2d1fea2d"}
+}

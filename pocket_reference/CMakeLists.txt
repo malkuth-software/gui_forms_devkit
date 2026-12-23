@@ -13,38 +13,20 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# GUI.Forms, as Plan Paint takes it: the pinned source
-# (third_party/gui-forms.lock.json, scripts/fetch-gui-forms.py) built in
-# this tree, or an installed SDK found on CMAKE_PREFIX_PATH.
-set(POCKET_REFERENCE_TOOLKIT_SOURCE_DIR "" CACHE PATH "Pinned GUI.Forms source, built in this tree")
-if(POCKET_REFERENCE_TOOLKIT_SOURCE_DIR)
-  set(GUI_FORMS_BUILD_GALLERY OFF CACHE BOOL "" FORCE)
-  set(GUI_FORMS_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-  set(GUI_FORMS_ENABLE_HARFBUZZ_TEXT ON CACHE BOOL "" FORCE)
-  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    set(GUI_FORMS_ENABLE_LINUX_HOST ON CACHE BOOL "" FORCE)
-  endif()
-  add_subdirectory("${POCKET_REFERENCE_TOOLKIT_SOURCE_DIR}" toolkit EXCLUDE_FROM_ALL)
-  set(GUIForms_FONT_DIR "${POCKET_REFERENCE_TOOLKIT_SOURCE_DIR}/assets/fonts")
-  # The toolkit's add_subdirectory scope keeps the theme embed script's
-  # directory to itself, so name it here as well.
-  set(GUI_FORMS_THEME_EMBED_SCRIPT "${POCKET_REFERENCE_TOOLKIT_SOURCE_DIR}/cmake/GUIFormsThemeEmbed.cmake")
-  set(pocket_reference_default_docs "${POCKET_REFERENCE_TOOLKIT_SOURCE_DIR}")
+# GUI.Forms comes from the installed SDK on CMAKE_PREFIX_PATH.
+# Keep the selected SDK ahead of ambient headers from another SDK.
+set(CMAKE_NO_SYSTEM_FROM_IMPORTED ON)
+find_package(GUIForms 1.0 CONFIG REQUIRED COMPONENTS Application)
+set_property(TARGET GUIForms::Application PROPERTY IMPORTED_NO_SYSTEM TRUE)
+# The SDK's own reference docs, when it installs them
+# (share/GUIForms/docs/api beside share/GUIForms/ledgers/controls.json);
+# otherwise POCKET_REFERENCE_DOCS names a checkout of the same build.
+get_filename_component(pocket_reference_sdk_prefix "${GUIForms_DIR}/../../.." ABSOLUTE)
+if(EXISTS "${pocket_reference_sdk_prefix}/share/GUIForms/docs/api"
+   AND EXISTS "${pocket_reference_sdk_prefix}/share/GUIForms/ledgers/controls.json")
+  set(pocket_reference_default_docs "${pocket_reference_sdk_prefix}")
 else()
-  # Keep the selected SDK ahead of ambient headers from another SDK.
-  set(CMAKE_NO_SYSTEM_FROM_IMPORTED ON)
-  find_package(GUIForms 1.0 CONFIG REQUIRED COMPONENTS Application)
-  set_property(TARGET GUIForms::Application PROPERTY IMPORTED_NO_SYSTEM TRUE)
-  # The SDK's own reference docs, when it installs them
-  # (share/GUIForms/docs/api beside share/GUIForms/ledgers/controls.json);
-  # otherwise POCKET_REFERENCE_DOCS names a checkout of the same build.
-  get_filename_component(pocket_reference_sdk_prefix "${GUIForms_DIR}/../../.." ABSOLUTE)
-  if(EXISTS "${pocket_reference_sdk_prefix}/share/GUIForms/docs/api"
-     AND EXISTS "${pocket_reference_sdk_prefix}/share/GUIForms/ledgers/controls.json")
-    set(pocket_reference_default_docs "${pocket_reference_sdk_prefix}")
-  else()
-    set(pocket_reference_default_docs "")
-  endif()
+  set(pocket_reference_default_docs "")
 endif()
 if(NOT TARGET stxlib::algorithms)
   find_package(stxlib CONFIG REQUIRED)
@@ -52,7 +34,7 @@ endif()
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
 set(POCKET_REFERENCE_DOCS "${pocket_reference_default_docs}" CACHE PATH
-    "The GUI.Forms checkout or SDK prefix whose reference docs the pack is made from (the toolkit source, or the SDK when it ships them, by default)")
+    "The GUI.Forms checkout or SDK prefix whose reference docs the pack is made from (the SDK when it ships them, by default)")
 # A relative POCKET_REFERENCE_DOCS (the lockstep's .sdk/gui-forms-docs) is
 # the workspace's: made absolute here, since the pack's build rules run in
 # the build tree and would read it from there.
@@ -93,8 +75,8 @@ endif()
 
 # The interfaces the Mockups menu, --interface and --screenshots open
 # (src/interfaces/interface_catalogue.hpp): the exhibits, the chat-stress
-# mockup, the catalogue and its launcher. The plant-equipment exhibit
-# brings the program's own control types, its effect program and the two
+# mockup, the page mockups, the catalogue and its launcher. The
+# plant-equipment exhibit brings the program's own control types, its effect program and the two
 # theme packages it ships (themes/plant_daylight, themes/plant_night). In the devkit the catalogue also
 # lists the showcase views and the mockup factory, from the devkit's view
 # libraries (views/), when every one of them is built.
@@ -107,6 +89,12 @@ add_library(pocket_reference_interfaces STATIC
   src/exhibits/plant_primitives.cpp
   src/mockups/chat_stress.cpp src/mockups/frame_meter.cpp src/mockups/speed_stage.cpp src/mockups/market_board.cpp
   src/mockups/card_stream.cpp src/mockups/tile_sweep.cpp
+  src/mockups/mockup_page.cpp src/mockups/snapshot_pictures.cpp
+  src/mockups/snapshot_studio.cpp src/mockups/playback_desk.cpp src/mockups/print_workshop.cpp
+  src/mockups/open_file.cpp src/mockups/mail_desk.cpp src/mockups/picture_properties.cpp
+  src/mockups/editor_preferences.cpp src/mockups/lookups_and_pickers.cpp src/mockups/media_and_motion.cpp
+  src/mockups/navigation_patterns.cpp src/mockups/dashboard_pieces.cpp src/mockups/authoring_pieces.cpp
+  src/mockups/workspaces_and_themes.cpp src/mockups/ui_templates.cpp
   src/interfaces/interface_catalogue.cpp src/interfaces/interface_launcher.cpp)
 target_compile_features(pocket_reference_interfaces PUBLIC cxx_std_20)
 target_include_directories(pocket_reference_interfaces PUBLIC src)
@@ -131,6 +119,145 @@ gui_forms_add_theme_check(pocket_reference_interfaces themes/plant_daylight BASE
                           CONTROLS plant_equipment.controls)
 gui_forms_add_theme_check(pocket_reference_interfaces themes/plant_night BASE windows-professional
                           CONTROLS plant_equipment.controls)
+# The page mockups (src/mockups/mockup_pages.hpp): their screens written as
+# form documents, their theme and the pictures they show.
+foreach(page
+        "snapshot-studio|SnapshotStudio" "playback-desk|PlaybackDesk" "print-workshop|PrintWorkshop"
+        "open-file|OpenFile" "mail-desk|MailDesk" "picture-properties|PictureProperties"
+        "editor-preferences|EditorPreferences")
+  string(REPLACE "|" ";" page "${page}")
+  list(GET page 0 page_id)
+  list(GET page 1 page_class)
+  string(REPLACE "-" "_" page_source "${page_id}")
+  gui_forms_add_form(pocket_reference_interfaces forms/mockups/${page_id}.form
+    CLASS ${page_class}Document NAMESPACE pocket_reference::mockups
+    USED_BY src/mockups/${page_source}.cpp)
+endforeach()
+foreach(template "sign-in|SignIn" "settings|Settings" "record|Record" "dashboard|Dashboard")
+  string(REPLACE "|" ";" template "${template}")
+  list(GET template 0 template_id)
+  list(GET template 1 template_class)
+  gui_forms_add_form(pocket_reference_interfaces forms/mockups/template-${template_id}.form
+    CLASS Template${template_class}Document NAMESPACE pocket_reference::mockups
+    USED_BY src/mockups/ui_templates.cpp)
+endforeach()
+gui_forms_add_theme(pocket_reference_interfaces themes/mockups CHECK
+  FUNCTION mockups_theme_package NAMESPACE pocket_reference::mockups
+  FORMS forms/mockups/snapshot-studio.form forms/mockups/playback-desk.form forms/mockups/print-workshop.form
+        forms/mockups/open-file.form forms/mockups/mail-desk.form forms/mockups/picture-properties.form
+        forms/mockups/editor-preferences.form)
+set(pocket_reference_pictures "${CMAKE_CURRENT_BINARY_DIR}/mockup_pictures")
+file(MAKE_DIRECTORY "${pocket_reference_pictures}")
+foreach(picture shore dawn dusk shore_small dawn_small dusk_small new compare export open print preview)
+  set(picture_file "${CMAKE_CURRENT_SOURCE_DIR}/assets/snapshots/${picture}.png")
+  set(picture_include "${pocket_reference_pictures}/snapshot_${picture}.inc")
+  add_custom_command(OUTPUT "${picture_include}"
+    COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${picture_file}" "-DNAME=${picture}.png" "-DOUTPUT=${picture_include}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_text_file.cmake"
+    DEPENDS "${picture_file}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_text_file.cmake"
+    VERBATIM)
+  target_sources(pocket_reference_interfaces PRIVATE "${picture_include}")
+endforeach()
+target_include_directories(pocket_reference_interfaces PRIVATE "${pocket_reference_pictures}")
+# The four bridge panels, whose ARINC 661 halves GUIForms::A661 reads. The
+# devkit's SDK always has that component, so there a missing one stops the
+# configure; this folder built alone against another SDK leaves them out.
+if(NOT TARGET GUIForms::A661)
+  if(NOT PROJECT_IS_TOP_LEVEL)
+    message(FATAL_ERROR "The GUI.Forms SDK at ${pocket_reference_sdk_prefix} has no GUIForms::A661, which Pocket "
+                        "Reference's bridge panels need: use an SDK built with GUI_FORMS_BUILD_A661")
+  endif()
+  message(STATUS "Pocket Reference: no GUIForms::A661 in the SDK, so no bridge panels")
+else()
+  set(pocket_reference_bridge_pages src/mockups/avionics_panel.cpp src/mockups/naval_panel.cpp
+                                    src/mockups/radio_panel.cpp src/mockups/engine_room_panel.cpp)
+  target_sources(pocket_reference_interfaces PRIVATE src/mockups/bridge_parts.cpp src/mockups/bridge_a661.cpp
+                                                     ${pocket_reference_bridge_pages})
+  set(pocket_reference_bridge_composites "")
+  foreach(control
+          "alert-button|AlertButton" "alert-row|AlertRow" "attitude|Attitude" "bar-gauge|BarGauge"
+          "brilliance|Brilliance" "command-lever|CommandLever" "frequency|Frequency" "heading|Heading"
+          "mode-key|ModeKey" "radial-gauge|RadialGauge" "rate-of-turn|RateOfTurn" "readout|Readout"
+          "rudder|Rudder" "setpoint-readout|SetpointReadout" "switch-unit|SwitchUnit" "top-bar|TopBar")
+    string(REPLACE "|" ";" control "${control}")
+    list(GET control 0 control_id)
+    list(GET control 1 control_class)
+    string(REPLACE "-" "_" control_header "${control_id}")
+    gui_forms_add_control(pocket_reference_interfaces forms/bridge/bridge-${control_id}.control
+      CLASS Bridge${control_class} NAMESPACE pocket_reference::mockups::bridge
+      USED_BY ${pocket_reference_bridge_pages})
+    list(APPEND pocket_reference_bridge_composites
+         "forms/bridge/bridge-${control_id}.control,pocket_reference::mockups::bridge::Bridge${control_class},bridge_${control_header}_control.hpp")
+  endforeach()
+  foreach(panel "avionics-panel|AvionicsPanel" "naval-panel|NavalPanel" "radio-panel|RadioPanel"
+                "engine-room-panel|EngineRoomPanel")
+    string(REPLACE "|" ";" panel "${panel}")
+    list(GET panel 0 panel_id)
+    list(GET panel 1 panel_class)
+    string(REPLACE "-" "_" panel_source "${panel_id}")
+    gui_forms_add_form(pocket_reference_interfaces forms/mockups/${panel_id}.form
+      CLASS ${panel_class}Document NAMESPACE pocket_reference::mockups
+      USED_BY src/mockups/${panel_source}.cpp
+      COMPOSITES ${pocket_reference_bridge_composites})
+  endforeach()
+  gui_forms_add_theme(pocket_reference_interfaces themes/lodestar CHECK
+    FUNCTION lodestar_theme_package NAMESPACE pocket_reference::mockups
+    FORMS forms/mockups/avionics-panel.form forms/mockups/naval-panel.form forms/mockups/radio-panel.form
+          forms/mockups/engine-room-panel.form)
+  target_link_libraries(pocket_reference_interfaces PRIVATE GUIForms::A661)
+  target_compile_definitions(pocket_reference_interfaces PRIVATE POCKET_REFERENCE_BRIDGE_PANELS)
+endif()
+# The World Map mockup (src/map/): the model, the tiles, the two controls and
+# the page around them, over stx_map, which the GUI.Forms SDK carries with its
+# other stx packages. As with GUIForms::A661, the devkit's build requires it.
+if(NOT TARGET stx_map::stx_map)
+  find_package(stx_map 1.0 CONFIG QUIET HINTS "${pocket_reference_sdk_prefix}")
+endif()
+if(NOT TARGET stx_map::stx_map)
+  if(NOT PROJECT_IS_TOP_LEVEL)
+    message(FATAL_ERROR "The GUI.Forms SDK at ${pocket_reference_sdk_prefix} has no stx_map 1.x package, which "
+                        "Pocket Reference's World Map needs: use an SDK that installs stx_map with its stx packages")
+  endif()
+  message(STATUS "Pocket Reference: no stx_map in the SDK, so no World Map")
+else()
+  add_library(pocket_reference_map STATIC
+    src/map/capitals.cpp src/map/world_map.cpp src/map/map_tiles.cpp src/map/clusters.cpp
+    src/map/fan_geometry.cpp src/map/map_camera.cpp src/map/fan_out.cpp src/map/map_view.cpp
+    src/map/map_page.cpp)
+  target_compile_features(pocket_reference_map PUBLIC cxx_std_20)
+  target_include_directories(pocket_reference_map PUBLIC src)
+  target_link_libraries(pocket_reference_map PUBLIC GUIForms::Application stx_map::stx_map)
+  gui_forms_add_theme(pocket_reference_map themes/world_map FUNCTION world_map_theme_package
+                      NAMESPACE pocket_reference::map)
+  target_link_libraries(pocket_reference_interfaces PRIVATE pocket_reference_map)
+  target_compile_definitions(pocket_reference_interfaces PRIVATE POCKET_REFERENCE_WORLD_MAP)
+  # The map's model without a window: the camera, the tiles, the cut and the
+  # fan's geometry, each over a family of views, levels and text scales.
+  add_executable(pocket-reference-map-model-tests tests/map_model_tests.cpp)
+  target_link_libraries(pocket-reference-map-model-tests PRIVATE pocket_reference_map)
+  gui_forms_use_library_allocator(pocket-reference-map-model-tests)
+endif()
+# GUI Host, which plays live audio through a chain of effects, from the
+# devkit's view library, which needs GUIForms::Audio. As with GUIForms::A661,
+# the devkit's build requires it.
+# package_parts.txt lists the third-party parts the program holds beyond the
+# SDK's, empty for none: tools/package.py ships their notices.
+set(pocket_reference_parts "")
+if(NOT TARGET gui_forms_devkit_view_gui_host)
+  if(NOT PROJECT_IS_TOP_LEVEL)
+    message(FATAL_ERROR "The GUI.Forms SDK at ${pocket_reference_sdk_prefix} has no GUIForms::Audio, which Pocket "
+                        "Reference's GUI Host needs: use an SDK built with GUI_FORMS_BUILD_AUDIO")
+  endif()
+  message(STATUS "Pocket Reference: no GUI Host view library here, so no GUI Host")
+else()
+  get_target_property(pocket_reference_gui_host_definitions gui_forms_devkit_view_gui_host COMPILE_DEFINITIONS)
+  if("GUI_HOST_WITH_VST3" IN_LIST pocket_reference_gui_host_definitions)
+    string(APPEND pocket_reference_parts "vst3_pluginterfaces\n")
+  endif()
+  target_link_libraries(pocket_reference_interfaces PRIVATE gui_forms_devkit_view_gui_host)
+  target_compile_definitions(pocket_reference_interfaces PRIVATE POCKET_REFERENCE_GUI_HOST)
+endif()
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/package_parts.txt" "${pocket_reference_parts}")
 set(pocket_reference_devkit_views process_control data_workbench touch_start correspondence code_zoom mockup_factory)
 set(pocket_reference_has_devkit_views TRUE)
 foreach(view IN LISTS pocket_reference_devkit_views)
@@ -146,7 +273,8 @@ if(pocket_reference_has_devkit_views)
 endif()
 
 set(pocket_reference_sources src/main.cpp src/reference_document.cpp src/reference_help.cpp
-                             src/reference_browser.cpp src/reference_index.cpp src/reference_tools.cpp)
+                             src/reference_browser.cpp src/reference_index.cpp src/reference_tools.cpp
+                             src/layout_setting.cpp src/showcase_view.cpp)
 if(APPLE)
   add_executable(pocket-reference MACOSX_BUNDLE ${pocket_reference_sources})
   set_target_properties(pocket-reference PROPERTIES
@@ -183,8 +311,8 @@ target_link_libraries(pocket-reference PRIVATE pocket_reference_interfaces GUIFo
 # the help pass takes whole, every address's place is an anchor of its
 # record's page, every link of the book reaches its record, and the
 # section's index is the book's. No window, no pack, no host. The devkit
-# registers it with CTest (tests/programs_tests.cmake); a standalone build
-# registers it here.
+# registers it with CTest (tests/programs_tests.cmake); this folder
+# built alone registers it here.
 add_executable(pocket-reference-help-tests tests/reference_help_tests.cpp src/reference_document.cpp
                                            src/reference_index.cpp src/reference_help.cpp)
 target_include_directories(pocket-reference-help-tests PRIVATE src)
@@ -236,6 +364,9 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   add_test(NAME pocket_reference_index_tests COMMAND pocket-reference-index-tests)
   add_test(NAME pocket_reference_layout_audit_tests COMMAND pocket-reference-layout-audit-tests)
   add_test(NAME pocket_reference_interface_tests COMMAND pocket-reference-interface-tests)
+  if(TARGET pocket-reference-map-model-tests)
+    add_test(NAME pocket_reference_map_model_tests COMMAND pocket-reference-map-model-tests)
+  endif()
 endif()
 
 # All the program's C++ allocations come from STXlib's allocator, as in

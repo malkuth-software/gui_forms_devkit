@@ -1,7 +1,7 @@
 #pragma once
 
 // Shared command-line contract for the GUI.Forms demonstration programs
-// (Gallery, Correspondence and the labs) on every host:
+// (the two Gallery programs, Correspondence and the labs) on every host:
 //
 //   --mcp-shared, --mcp-fcfs, --mcp, --mcp-help [<topic>], --mcp-socket,
 //   --mcp-appearance-review, --mcp-script <file>
@@ -33,7 +33,7 @@
 //   --scale <factor>    Recorded as a hint only; hosts take the device scale
 //                       from the display.
 //   --page <id>         The Gallery opens on this page (its stable id, as in
-//                       demo/gallery_page_specs.hpp), as its navigation row
+//                       the program's page list), as its navigation row
 //                       would show it; with --capture, that page is
 //                       captured. Other programs ignore it.
 //   --backdrop <list>   The compositor lab asks for this window backdrop:
@@ -69,7 +69,8 @@
 //                       GUI.Theme is current. Gui.Prototype is a compatibility lookup.
 //                       Explicit compatibility IDs remain available.
 //
-// Every Gallery host applies the page, controls, theme and presentation
+// "The Gallery" is either Gallery program, GUI.Forms Controls or GUI.Forms
+// Graphics; each knows its own pages. Every Gallery host applies the page, controls, theme and presentation
 // choices through gallery_staging.hpp.
 //
 // The user-theme options every GUI.Forms program takes (--theme
@@ -315,7 +316,7 @@ inline std::optional<ProgramOptions> parse_program_options(int argc, char** argv
     const bool user_theme = std::find(given.begin(), given.end(), "--theme") != given.end();
     if (options.page.empty() && options.theme_base.empty() && !user_theme &&
         options.reveal.empty() && options.open_menu.empty() && options.check.empty()) {
-        options.page = "snapshot-studio";
+        options.page = "control-spectrum";
         if (options.familiar_theme.empty()) {
             options.familiar_theme = "gui-theme";
         }

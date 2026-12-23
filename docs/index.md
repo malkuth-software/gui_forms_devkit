@@ -19,7 +19,7 @@ which this guide links to instead of repeating.
   builds with the toolchain, caches and checks the devkit's own programs
   use.
 - **Anyone who wants the programs**: Pocket Reference (GUI.Forms' API
-  reference as a desktop program), the Gallery, Explore, Correspondence and
+  reference as a desktop program), GUI.Forms Controls and Graphics, Explore, Correspondence and
   the other demonstrators, as downloads or built from source.
 
 ## What you get
@@ -29,7 +29,7 @@ which this guide links to instead of repeating.
 | The harness (`harness/`) | `new-app`, the build (`build.py`, `devkit_build.py`), the GUI.Forms pin resolver, the toolchain and runtime restore, and the source checks |
 | The build guard | stops a build that would compile GUI.Forms or miss the prebuilt SDK and compiler cache, and prints the fix |
 | The app template | a small working app with tests and the rules for coding agents, built against the SDK's reference custom control |
-| Pocket Reference and the programs | the API reference program, the Gallery, Explore, the demonstrator views and the labs |
+| Pocket Reference and the programs | the API reference program, GUI.Forms Controls and GUI.Forms Graphics, Explore, the demonstrator views and the labs |
 | `gui-forms-mockup` | shows a form, its sample data and its theme from files, with no compile |
 | Lockstep CI | rebuilds, packages and proves the devkit against each GUI.Forms build before publishing for it |
 

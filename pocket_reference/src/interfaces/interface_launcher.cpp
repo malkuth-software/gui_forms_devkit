@@ -93,11 +93,17 @@ void InterfaceLauncher::register_tools() {
     tools_registered_ = true;
 }
 
-std::string InterfaceLauncher::open(std::string_view id) {
+void InterfaceLauncher::open_from_page(std::string_view id, std::string_view detail) {
+    const std::string refusal = open(id, detail);
+    if (!refusal.empty())
+        std::fprintf(stderr, "Pocket Reference: %s\n", refusal.c_str());
+}
+
+std::string InterfaceLauncher::open(std::string_view id, std::string_view detail) {
     const InterfaceSpec *spec = find_interface(id);
     if (spec == nullptr)
         return "No interface has the id " + std::string(id) + ".";
-    if ((*spec).make == nullptr)
+    if ((*spec).uses_pack)
         return "The reference opens only as the main window.";
     if (!windows_.active())
         return "The run's windows are not available yet.";
@@ -105,20 +111,28 @@ std::string InterfaceLauncher::open(std::string_view id) {
     ++opened_;
     entry.stable_id = "pocket-reference." + std::string((*spec).id) + "." + std::to_string(opened_);
     entry.owner_id = main_id_;
-    entry.model = (*spec).make();
+    entry.model = make_interface_window(
+        *spec, InterfaceOpener::bind<InterfaceLauncher, &InterfaceLauncher::open_from_page>(*this), detail);
     entry.options.title = std::string((*spec).title) + " — Pocket Reference";
     entry.options.initial_size = (*spec).size;
     entry.options.minimum_size = minimum_interface_size;
+    entry.options.ready = InterfaceReady{spec, entry.stable_id};
     const gf::ApplicationWindowOpenResult result = windows_.open_window(std::move(entry));
     if (!result.status.accepted())
         return "The window for " + std::string(id) + " was refused.";
     return {};
 }
 
+void InterfaceReady::operator()(gf::Window &window, gf::ApplicationWindowHandle handle) const {
+    if (spec != nullptr && (*spec).ready != nullptr)
+        (*spec).ready(window, handle, window_id);
+}
+
 void LauncherReady::operator()(gf::Window &window, gf::ApplicationWindowHandle handle) const {
-    static_cast<void>(window);
-    if (launcher != nullptr)
-        (*launcher).attach(handle.windows());
+    if (launcher == nullptr)
+        return;
+    (*launcher).attach(handle.windows());
+    InterfaceReady{spec, (*launcher).main_id()}(window, handle);
 }
 
 std::string json_string_member(std::string_view json, std::string_view key) {

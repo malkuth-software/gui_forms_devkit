@@ -343,7 +343,7 @@ class CardStage final : public SpeedStage, public CardTextMeasure {
         if (kind == stream_scroll) {
             scrolling_ = value != 0.0;
         } else if (kind == stream_depth) {
-            const auto depth = static_cast<std::uint32_t>(
+            const std::uint32_t depth = static_cast<std::uint32_t>(
                 std::clamp(std::round(value), 0.0, static_cast<double>(card_stream_max_depth)));
             if (depth == depth_)
                 return;
@@ -512,9 +512,14 @@ class CardStream final : public gf::Panel, public FrameStep {
 
 } // namespace
 
-std::unique_ptr<gf::Window> make_card_stream() {
+std::shared_ptr<gf::Control> make_card_stream_root() {
     std::shared_ptr<CardStream> root = gf::make_control<CardStream>(gf::StableId("cards.root"));
     (*root).build();
+    return root;
+}
+
+std::unique_ptr<gf::Window> make_card_stream() {
+    const std::shared_ptr<gf::Control> root = make_card_stream_root();
     std::unique_ptr<gf::Window> window = std::make_unique<gf::Window>(root, card_stream_size);
     (*window).perform_layout();
     return window;

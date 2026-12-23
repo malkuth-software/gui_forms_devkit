@@ -678,9 +678,14 @@ class NodeGraphExhibit final : public gf::Panel, public FrameListener {
 
 } // namespace
 
-std::unique_ptr<gf::Window> make_node_graph() {
+std::shared_ptr<gf::Control> make_node_graph_root() {
     std::shared_ptr<NodeGraphExhibit> root = gf::make_control<NodeGraphExhibit>(gf::StableId("graph.root"));
     (*root).build();
+    return root;
+}
+
+std::unique_ptr<gf::Window> make_node_graph() {
+    const std::shared_ptr<gf::Control> root = make_node_graph_root();
     std::unique_ptr<gf::Window> window = std::make_unique<gf::Window>(root, node_graph_size);
     (*window).perform_layout();
     return window;

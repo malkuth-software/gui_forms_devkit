@@ -9,6 +9,7 @@
 #include <gui_forms/event/event/event.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <span>
 #include <string>
@@ -29,6 +30,8 @@ std::span<const std::byte> bytes_of(const std::vector<std::uint8_t> &data) {
 constexpr double about_card_width = 300.0;
 constexpr double about_card_margin = 16.0;
 constexpr std::string_view search_prefix = gf::HelpBookViewer::search_page_prefix;
+// The commands that act on the book, which the Showcase layout turns off.
+constexpr std::array<std::string_view, 5> book_commands{{"home", "find", "search", "contents", "index"}};
 
 } // namespace
 
@@ -93,6 +96,9 @@ void ReferenceBrowser::build_menus() {
     std::shared_ptr<gf::Command> about = command("about", "&About Pocket Reference", "");
     std::shared_ptr<gf::Command> contents = command("contents", "&Contents", "");
     std::shared_ptr<gf::Command> index = command("index", "&Index", "");
+    layout_reference_ = command("layout.reference", "&Reference", "");
+    layout_showcase_ = command("layout.showcase", "&Showcase", "");
+    (*layout_reference_).set_checked(true);
     bind_key(*search, gf::PhysicalKey::e, gf::Modifier::control);
     bind_key(*search, gf::PhysicalKey::e, gf::Modifier::meta);
 
@@ -109,6 +115,10 @@ void ReferenceBrowser::build_menus() {
     gf::MenuStripItemSpec view{};
     view.stable_id = "menu.view";
     view.text = "&View";
+    view.items.push_back(
+        gf::MenuItemSpec{"layout.reference", gf::MenuItemKind::radio, layout_reference_, "&Reference"});
+    view.items.push_back(gf::MenuItemSpec{"layout.showcase", gf::MenuItemKind::radio, layout_showcase_, "&Showcase"});
+    view.items.push_back(gf::MenuItemSpec{"view.separator", gf::MenuItemKind::separator});
     view.items.push_back(gf::MenuItemSpec{"contents", gf::MenuItemKind::command, contents, "&Contents Pane"});
     view.items.push_back(gf::MenuItemSpec{"index", gf::MenuItemKind::command, index, "&Index"});
     menus.push_back(std::move(view));
@@ -121,7 +131,8 @@ void ReferenceBrowser::build_menus() {
     menus.push_back(std::move(go));
     // The Mockups menu: a submenu per group of the interface catalogue
     // (the exhibits, the mockups, the showcase views), each item opening
-    // its interface in its own window. Command ids are "interface.<id>".
+    // its interface in its own window, or in place in the Showcase layout.
+    // Command ids are "interface.<id>".
     gf::MenuStripItemSpec mockups{};
     mockups.stable_id = "menu.mockups";
     mockups.text = "&Mockups";
@@ -192,7 +203,66 @@ void ReferenceBrowser::show_find(std::string_view query) { (*viewer_).show_find(
 
 void ReferenceBrowser::show_index(std::string_view keyword) { (*viewer_).show_index(keyword); }
 
+void ReferenceBrowser::set_launcher(InterfaceLauncher *launcher) noexcept {
+    launcher_ = launcher;
+    if (showcase_)
+        (*showcase_).set_launcher(launcher);
+}
+
+void ReferenceBrowser::set_layout(WindowLayout layout) {
+    if (layout == layout_)
+        return;
+    layout_ = layout;
+    const bool showcase = layout == WindowLayout::showcase;
+    (*layout_reference_).set_checked(!showcase);
+    (*layout_showcase_).set_checked(showcase);
+    if (showcase) {
+        show_about_column(false);
+        (*viewer_).visible = false;
+        window_.text = std::string("Showcase - Pocket Reference");
+        (*window_.reference_status).set_item_text("status.source", std::string());
+        if (!showcase_) {
+            showcase_ = std::make_shared<ShowcaseView>(window_);
+            (*showcase_).set_launcher(launcher_);
+            (*showcase_).build();
+        }
+        (*showcase_).enter();
+    } else {
+        (*showcase_).leave();
+        (*viewer_).visible = true;
+        show_entry();
+    }
+    update_commands();
+}
+
+void ReferenceBrowser::choose_layout(WindowLayout layout) {
+    set_layout(layout);
+    if (layout_setting_ != nullptr && !(*layout_setting_).keep(layout))
+        (*window_.reference_status)
+            .set_item_text("status.source", "The layout could not be written to your settings.");
+}
+
+void ReferenceBrowser::open_interface(std::string_view id) {
+    if (layout_ == WindowLayout::showcase) {
+        (*showcase_).open(id, {});
+        return;
+    }
+    const std::string refusal = launcher_ != nullptr ? (*launcher_).open(id)
+                                                     : std::string("Interfaces open in the running program.");
+    if (!refusal.empty())
+        (*viewer_).set_status(refusal);
+}
+
 void ReferenceBrowser::on_navigated(const std::string &entry) {
+    entry_ = entry;
+    load_figures();
+    if (layout_ == WindowLayout::reference)
+        show_entry();
+    update_commands();
+}
+
+void ReferenceBrowser::show_entry() {
+    const std::string &entry = entry_;
     const bool about = entry == reference_about_record;
     show_about_column(about);
     std::string title;
@@ -207,8 +277,6 @@ void ReferenceBrowser::on_navigated(const std::string &entry) {
     }
     window_.text = title.empty() ? std::string("Pocket Reference") : title + " - Pocket Reference";
     (*window_.reference_status).set_item_text("status.source", source);
-    load_figures();
-    update_commands();
 }
 
 void ReferenceBrowser::show_about_column(bool shown) {
@@ -272,11 +340,15 @@ void ReferenceBrowser::load_figures() {
 }
 
 void ReferenceBrowser::update_commands() {
+    const bool book = layout_ == WindowLayout::reference;
     for (const std::shared_ptr<gf::Command> &each : commands_) {
-        if ((*each).stable_id() == "back")
-            (*each).set_enabled((*viewer_).can_go_back());
-        else if ((*each).stable_id() == "forward")
-            (*each).set_enabled((*viewer_).can_go_forward());
+        const std::string_view id = (*each).stable_id();
+        if (id == "back")
+            (*each).set_enabled(book && (*viewer_).can_go_back());
+        else if (id == "forward")
+            (*each).set_enabled(book && (*viewer_).can_go_forward());
+        else if (std::find(book_commands.begin(), book_commands.end(), id) != book_commands.end())
+            (*each).set_enabled(book);
     }
 }
 
@@ -292,6 +364,8 @@ void ReferenceBrowser::edit_focused(bool copy) {
             (*box).select_all();
         return;
     }
+    if (layout_ != WindowLayout::reference)
+        return;
     const std::shared_ptr<gf::HelpBook> book = (*viewer_).book();
     if (copy)
         static_cast<void>((*book).copy());
@@ -312,11 +386,7 @@ void ReferenceBrowser::on_command(const gf::CommandInvocation &invocation) {
     const std::string &id = invocation.command_id;
     constexpr std::string_view interface_prefix = "interface.";
     if (id.starts_with(interface_prefix)) {
-        const std::string_view wanted = std::string_view(id).substr(interface_prefix.size());
-        const std::string refusal = launcher_ != nullptr ? (*launcher_).open(wanted)
-                                                         : std::string("Interfaces open in the running program.");
-        if (!refusal.empty())
-            (*viewer_).set_status(refusal);
+        open_interface(std::string_view(id).substr(interface_prefix.size()));
         return;
     }
     if (id == "back")
@@ -325,8 +395,15 @@ void ReferenceBrowser::on_command(const gf::CommandInvocation &invocation) {
         static_cast<void>((*viewer_).forward());
     else if (id == "home")
         static_cast<void>((*viewer_).home());
-    else if (id == "about")
+    else if (id == "layout.reference")
+        choose_layout(WindowLayout::reference);
+    else if (id == "layout.showcase")
+        choose_layout(WindowLayout::showcase);
+    else if (id == "about") {
+        // The About page is the book's.
+        set_layout(WindowLayout::reference);
         static_cast<void>((*viewer_).show(reference_about_record));
+    }
     else if (id == "copy" || id == "select-all")
         edit_focused(id == "copy");
     else if (id == "find")

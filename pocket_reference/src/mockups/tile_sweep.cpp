@@ -59,7 +59,7 @@ std::uint64_t mix(std::uint64_t value) noexcept {
 
 bool tile_lit(std::size_t index, double travel) noexcept {
     const double place = static_cast<double>(index) - travel;
-    const auto run = static_cast<std::int64_t>(std::floor(place / static_cast<double>(tile_run_length)));
+    const std::int64_t run = static_cast<std::int64_t>(std::floor(place / static_cast<double>(tile_run_length)));
     return mix(static_cast<std::uint64_t>(run) ^ 0xA5A5A5A5ULL) % lit_one_in == 0U;
 }
 
@@ -413,9 +413,14 @@ class TileSweep final : public gf::Panel, public FrameStep {
 
 } // namespace
 
-std::unique_ptr<gf::Window> make_tile_sweep() {
+std::shared_ptr<gf::Control> make_tile_sweep_root() {
     std::shared_ptr<TileSweep> root = gf::make_control<TileSweep>(gf::StableId("tiles.root"));
     (*root).build();
+    return root;
+}
+
+std::unique_ptr<gf::Window> make_tile_sweep() {
+    const std::shared_ptr<gf::Control> root = make_tile_sweep_root();
     std::unique_ptr<gf::Window> window = std::make_unique<gf::Window>(root, tile_sweep_size);
     (*window).perform_layout();
     return window;

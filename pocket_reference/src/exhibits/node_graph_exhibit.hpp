@@ -15,6 +15,7 @@
 // (the node bodies show their values); the value list follows every tenth
 // frame and only where a value's text changed. Nothing is laid out per
 // frame.
+#include <gui_forms/control/control/control.hpp>
 #include <gui_forms/types/geometry/geometry.hpp>
 #include <gui_forms/window/window.hpp>
 
@@ -26,6 +27,8 @@ namespace pocket_reference::exhibits {
 inline constexpr std::string_view node_graph_id = "node-graph";
 inline constexpr gui_forms::Size node_graph_size{1180.0, 760.0};
 
+// The exhibit's control tree, for the window or place it is shown in.
+[[nodiscard]] std::shared_ptr<gui_forms::Control> make_node_graph_root();
 // The exhibit's window, laid out at its size.
 [[nodiscard]] std::unique_ptr<gui_forms::Window> make_node_graph();
 

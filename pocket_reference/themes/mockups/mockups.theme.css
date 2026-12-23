@@ -1,0 +1,39 @@
+/* SPDX-License-Identifier: MIT */
+/* The page mockups' content: their text roles, type sizes and grounds.
+   Control faces, sizing and selection belong to the base theme. */
+
+/* Text roles: colour roles, never literals, so that forced high contrast
+   replaces each by meaning. */
+:root {
+  color-scheme: light dark;
+  color-roles: mockup-ink-on-paper from ink-on-paper,
+               mockup-ink-on-soft-paper from ink-on-soft-paper,
+               mockup-muted-ink-on-paper from muted-ink-on-paper;
+  mockup-ink-on-paper: #182d42 on #ffffff;
+  mockup-muted-ink-on-paper: #5b6b79 on #ffffff;
+  mockup-ink-on-soft-paper: #1c2732 on #ffffff;
+}
+.heading { color: role(mockup-ink-on-paper); }
+.muted { color: role(mockup-muted-ink-on-paper); }
+.ink { color: role(mockup-ink-on-soft-paper); }
+
+/* A group's paper face: the `background` shorthand, since background-color
+   alone lies under the recipe's gradient layers. */
+.paper::part(face) { background: #ffffff; }
+.picture-ground::part(face) { background: #efefed; }
+
+/* Type roles. A group's caption names a size and weight only, so that the
+   base theme chooses its face. */
+.page-title { font-family: content; font-size: 22px; font-weight: 700; }
+.body { font-family: content; font-size: 12px; font-weight: 400; }
+.group-caption { font-size: 12px; font-weight: 700; letter-spacing: 0.24px; }
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    mockup-ink-on-paper: #dce6f0 on #1f252b;
+    mockup-muted-ink-on-paper: #9eacb9 on #1f252b;
+    mockup-ink-on-soft-paper: #d6dee6 on #1f252b;
+  }
+  .paper::part(face) { background: #2c3240; }
+  .picture-ground::part(face) { background: #292927; }
+}

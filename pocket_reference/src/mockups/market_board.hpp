@@ -7,6 +7,7 @@
 // with depth bars and a sector heatmap all change every frame, drawn by one
 // control from a model stepped by the frame clock (frame_meter.hpp). Values
 // change per frame; nothing is laid out per frame.
+#include <gui_forms/control/control/control.hpp>
 #include <gui_forms/types/geometry/geometry.hpp>
 #include <gui_forms/window/window.hpp>
 
@@ -93,6 +94,8 @@ class MarketModel final {
     std::uint64_t steps_{};
 };
 
+// The mockup's control tree, for the window or place it is shown in.
+[[nodiscard]] std::shared_ptr<gui_forms::Control> make_market_board_root();
 // The mockup's window, laid out at its size, its frame clock running.
 [[nodiscard]] std::unique_ptr<gui_forms::Window> make_market_board();
 

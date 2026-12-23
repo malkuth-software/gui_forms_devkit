@@ -3,12 +3,20 @@
 // Every interface Pocket Reference opens: the reference itself, the
 // exhibits (light programs with real behaviour), the mockups, and the
 // devkit's showcase views. One list feeds --list-interfaces, --interface,
-// --screenshots, the Mockups menu and the interface_* MCP tools, so none
-// of them can name an interface the others do not.
+// --screenshots, the Mockups menu, the Showcase layout and the interface_*
+// MCP tools, so none of them can name an interface the others do not.
 //
 // The views and the mockup factory are the devkit's view libraries; they
 // are listed when the program is built in the devkit
-// (POCKET_REFERENCE_DEVKIT_VIEWS), and absent from a standalone build.
+// (POCKET_REFERENCE_DEVKIT_VIEWS), and absent when this folder is built
+// alone. GUI Host (POCKET_REFERENCE_GUI_HOST), the bridge panels
+// (POCKET_REFERENCE_BRIDGE_PANELS) and the World Map
+// (POCKET_REFERENCE_WORLD_MAP) are always in the devkit's build, which
+// requires the packages they read.
+#include "interface_place.hpp"
+
+#include <gui_forms/application/application.hpp>
+#include <gui_forms/control/control/control.hpp>
 #include <gui_forms/types/geometry/geometry.hpp>
 #include <gui_forms/window/window.hpp>
 
@@ -30,13 +38,32 @@ struct InterfaceSpec final {
     gui_forms::Size size{};
     // The reference reads the pack; the others need nothing.
     bool uses_pack{};
-    // Makes the interface's window, laid out at `size`; null for the
-    // reference, which main makes with its pack and browser.
+    // Makes the interface's window, laid out at `size`. Null for the
+    // reference, which main makes with its pack and browser, and for an
+    // interface that is only a control tree (`show`).
     std::unique_ptr<gui_forms::Window> (*make)(){};
+    // Makes the interface's control tree for a place. Null for an interface
+    // that is a whole window: a view whose library gives only a window, or
+    // one that themes its window. Those open in a window of their own.
+    std::shared_ptr<gui_forms::Control> (*show)(const InterfacePlace &place){};
+    // The tree scrolls itself when its place is smaller than `size`;
+    // otherwise the place scrolls it.
+    bool scrolls{};
+    // Called when the interface's own window is ready in the run, with the
+    // stable id it was opened with, for one that opens windows beside it.
+    // Null for the rest.
+    void (*ready)(gui_forms::Window &window, const gui_forms::ApplicationWindowHandle &handle,
+                  std::string_view window_id){};
 };
 
 // The reference first, then the exhibits, the mockups and the views.
 [[nodiscard]] std::span<const InterfaceSpec> interfaces() noexcept;
+// The window of `spec`, laid out at its size: its own (`make`), or one
+// around its tree (`show`), which may open others through `open` and is
+// given `detail`. Null for the reference.
+[[nodiscard]] std::unique_ptr<gui_forms::Window> make_interface_window(const InterfaceSpec &spec,
+                                                                       const InterfaceOpener &open = {},
+                                                                       std::string_view detail = {});
 // The interface `id` names, or null.
 [[nodiscard]] const InterfaceSpec *find_interface(std::string_view id) noexcept;
 // "reference" and "Reference", "views" and "Showcase Views".

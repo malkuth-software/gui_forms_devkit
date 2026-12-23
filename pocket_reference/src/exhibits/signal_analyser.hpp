@@ -14,6 +14,7 @@
 // triggered acquisition and stops. The cursors drag along the graticule.
 // A change in the panel repaints what it changes; nothing is laid out per
 // acquisition.
+#include <gui_forms/control/control/control.hpp>
 #include <gui_forms/types/geometry/geometry.hpp>
 #include <gui_forms/window/window.hpp>
 
@@ -25,6 +26,8 @@ namespace pocket_reference::exhibits {
 inline constexpr std::string_view signal_analyser_id = "signal-analyser";
 inline constexpr gui_forms::Size signal_analyser_size{1120.0, 740.0};
 
+// The exhibit's control tree, for the window or place it is shown in.
+[[nodiscard]] std::shared_ptr<gui_forms::Control> make_signal_analyser_root();
 // The exhibit's window, laid out at its size.
 [[nodiscard]] std::unique_ptr<gui_forms::Window> make_signal_analyser();
 

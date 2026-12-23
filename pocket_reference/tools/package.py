@@ -11,18 +11,26 @@ GUI_FORMS_LLVM_RUNTIME the program was built against). Windows: the program
 (linked statically, so it imports only system DLLs) and its pack, zipped.
 Linux: the program (its LLVM runtime linked statically) and its pack, as a
 .tar.gz. Each carries LICENSE and the GUI.Forms SDK's notices
-(share/licenses/GUIForms) in licenses/, and on macOS the LLVM runtime's.
+(share/licenses/GUIForms) in licenses/, and on macOS the LLVM runtime's; a
+build with GUI_Host's VST3 adapter also carries vst3_pluginterfaces' licence.
 """
 import argparse
+import os
 import platform
 import shutil
 import subprocess
 import sys
 import tarfile
 import zipfile
+from collections.abc import Mapping
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+# The licence of each third-party part a build can hold beyond the SDK's, by
+# the name <build>/package_parts.txt lists it under (CMakeLists.txt).
+PART_LICENCES = {
+    "vst3_pluginterfaces": ROOT.parent / "programs/packaging/licenses/vst3/vst3_pluginterfaces-LICENSE.txt",
+}
 
 
 def run(command: list[str]) -> str:
@@ -45,13 +53,32 @@ def copy_tree_writable(source: Path, destination: Path) -> None:
         path.chmod(path.stat().st_mode | 0o200)
 
 
-def copy_notices(toolkit: Path, destination: Path) -> None:
+def copy_part_notices(build: Path, destination: Path) -> None:
+    """The licences of the parts the build's record lists; an unknown part or
+    a missing record fails the package."""
+    record = build / "package_parts.txt"
+    if not record.is_file():
+        raise RuntimeError("the build has no package_parts.txt: configure it again")
+    for part in record.read_text(encoding="utf-8").split():
+        if part not in PART_LICENCES:
+            raise RuntimeError("no licence is known for the part " + part)
+        shutil.copyfile(PART_LICENCES[part], destination / (part + ".txt"))
+
+
+def copy_notices(build: Path, toolkit: Path, destination: Path) -> None:
     notices = toolkit / "share/licenses/GUIForms"
     if not (notices / "LICENSE").is_file():
         raise RuntimeError(str(toolkit) + " is not an installed GUI.Forms SDK (no share/licenses/GUIForms/LICENSE)")
     destination.mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / "LICENSE", destination.parent / "LICENSE")
     copy_tree_writable(notices, destination / "GUIForms")
+    # The World Map mockup's decoder and map data, which the devkit's build
+    # always links.
+    map_notices = toolkit / "share/licenses/stx_map"
+    if not map_notices.is_dir():
+        raise RuntimeError(str(toolkit) + " has no stx_map notices (share/licenses/stx_map)")
+    copy_tree_writable(map_notices, destination / "stx_map")
+    copy_part_notices(build, destination)
 
 
 def macos_dependencies(image: Path) -> list[str]:
@@ -80,7 +107,7 @@ def package_macos(build: Path, toolkit: Path, runtime: Path, output: Path, stem:
     resources = app / "Contents/Resources"
     if not (resources / "reference.pack").is_file():
         raise RuntimeError("the bundle has no reference.pack: configure with POCKET_REFERENCE_DOCS")
-    copy_notices(toolkit, resources / "licenses")
+    copy_notices(build, toolkit, resources / "licenses")
     copy_tree_writable(runtime / "share/licenses/llvm-runtimes", resources / "licenses/LLVM")
     frameworks = app / "Contents/Frameworks"
     frameworks.mkdir(exist_ok=True)
@@ -132,7 +159,7 @@ def stage_portable(build: Path, toolkit: Path, folder: Path, program: str) -> No
             hint = ": configure with POCKET_REFERENCE_DOCS" if name == "reference.pack" else ""
             raise RuntimeError("the build has no " + name + hint)
         shutil.copy2(build / name, folder / name)
-    copy_notices(toolkit, folder / "licenses")
+    copy_notices(build, toolkit, folder / "licenses")
 
 
 def package_windows(build: Path, toolkit: Path, output: Path, stem: str) -> Path:
@@ -156,6 +183,18 @@ def package_linux(build: Path, toolkit: Path, output: Path, stem: str) -> Path:
     return archive
 
 
+def host_architecture(system: str, machine: str, environ: Mapping[str, str]) -> str:
+    """The architecture the download is named by. On Windows the target CI names comes first
+    (HARNESS_WINDOWS_ARCH: x64 or arm64): an x64 Python under emulation on an arm64 host reports
+    AMD64. Then the machine."""
+    if system in ("win32", "cygwin", "msys"):
+        named = environ.get("HARNESS_WINDOWS_ARCH", "").strip().lower()
+        if named in ("x64", "arm64"):
+            return named
+    machine = machine.lower()
+    return {"amd64": "x64", "x86_64": "x64", "arm64": "arm64", "aarch64": "arm64"}.get(machine, machine)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--build", type=Path, required=True)
@@ -165,8 +204,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
     args = parser.parse_args()
     version = args.version or project_version()
-    machine = platform.machine().lower()
-    architecture = {"amd64": "x64", "x86_64": "x64", "arm64": "arm64", "aarch64": "arm64"}.get(machine, machine)
+    architecture = host_architecture(sys.platform, platform.machine(), os.environ)
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     build = args.build.resolve()
