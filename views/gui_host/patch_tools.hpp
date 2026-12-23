@@ -76,12 +76,15 @@ struct PatchReply final {
     std::string hint{};
 };
 
+// Each tool's reply to its arguments, a JSON object as text (empty for {}).
+//
 // gui_host_effects: the effects that can be placed, and the plug-ins that
-// were looked at and refused, with the reason a person reads.
-[[nodiscard]] PatchReply effects_reply(EffectRack& rack);
+// were looked at and refused, with the reason a person reads. No arguments.
+[[nodiscard]] PatchReply effects_reply(PatchToolHost& host, std::string_view arguments);
 // gui_host_patch: the nodes with their instances, ports, places, bypass
-// and state, the cables, the route, the audio and the undo depth.
-[[nodiscard]] PatchReply patch_reply(PatchToolHost& host);
+// and state, the cables, the route, the audio and the undo depth. No
+// arguments.
+[[nodiscard]] PatchReply patch_reply(PatchToolHost& host, std::string_view arguments);
 // gui_host_settings: one effect's parameters by name, with unit, range and
 // value. `arguments` is {"node": key}.
 [[nodiscard]] PatchReply settings_reply(PatchToolHost& host, std::string_view arguments);

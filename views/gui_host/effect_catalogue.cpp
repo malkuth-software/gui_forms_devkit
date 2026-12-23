@@ -4,7 +4,10 @@
 #include "vst3/plug_in_format.hpp"
 #endif
 
+#include <array>
+#include <charconv>
 #include <memory>
+#include <system_error>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -12,6 +15,26 @@
 #include <vector>
 
 namespace gui_forms::gui_host {
+
+std::string value_text(double value) {
+    std::array<char, 64> digits{};
+    const std::to_chars_result written =
+        std::to_chars(digits.data(), digits.data() + digits.size(), value, std::chars_format::fixed, 3);
+    if (written.ec != std::errc{}) {
+        return "?";
+    }
+    std::string text(digits.data(), written.ptr);
+    while (text.ends_with('0')) {
+        text.pop_back();
+    }
+    if (text.ends_with('.')) {
+        text.pop_back();
+    }
+    if (text == "-0") {
+        text = "0";
+    }
+    return text;
+}
 
 EffectCreation::EffectCreation(std::variant<std::shared_ptr<Effect>, std::string> state) : state_(std::move(state)) {}
 

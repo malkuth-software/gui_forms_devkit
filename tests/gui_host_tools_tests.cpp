@@ -385,7 +385,7 @@ void test_a_list_is_one_step_or_none() {
     require(host.tool_document().graph().undo_steps() == 1U, "the list is one undo step");
     require(host.tool_document().chain().effects() != nullptr && (*host.tool_document().chain().effects()).size() == 1U,
             "the route runs through the placed effect");
-    const PatchReply read = patch_reply(host);
+    const PatchReply read = patch_reply(host, std::string_view{});
     require(read.fault == PatchFault::none && read.json.find("\"undo_steps\":1") != std::string::npos,
             "the patch reads back with its undo depth");
     const std::size_t named = taken.json.find("\"t\":\"");

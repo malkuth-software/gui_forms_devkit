@@ -1,17 +1,16 @@
 #include "patch_tools.hpp"
 
-#include <stxlib/json.hpp>
-#include <stxlib/optional.hpp>
-#include <stxlib/text.hpp>
-#include <stxlib/text_view.hpp>
+#include <stx_json/json.hpp>
+#include <stx_json/writer.hpp>
 
-#include <array>
+#include <stxlib/optional.hpp>
+
 #include <cmath>
-#include <cstdio>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -21,58 +20,14 @@
 namespace gui_forms::gui_host {
 namespace {
 
-using stxlib::JsonDocument;
-using stxlib::JsonKind;
-using stxlib::JsonRef;
-using stxlib::Optional;
-using stxlib::TextView;
+using Document = stx_json::Document;
+using JsonKind = stx_json::Kind;
+using JsonRef = stx_json::ValueRef;
+using Writer = stx_json::Writer;
 
 // The most changes one call applies.
 constexpr std::size_t maximum_changes = 256U;
 constexpr std::string_view nothing_changed = " Nothing was changed.";
-
-// `text` as STXlib text, or empty when it is not UTF-8.
-[[nodiscard]] TextView view_of(std::string_view text) noexcept {
-    const stxlib::OperationResult<TextView> checked = stxlib::validate_utf8(text.data(), text.size());
-    const TextView view = checked.succeeded() ? *checked.value() : TextView();
-    return view;
-}
-
-// A number as people write it: "-60", "0.5".
-[[nodiscard]] std::string number_text(double value) {
-    std::array<char, 32> buffer{};
-    const int written = std::snprintf(buffer.data(), buffer.size(), "%g", value);
-    std::string text = written > 0 ? std::string(buffer.data(), static_cast<std::size_t>(written)) : std::string{};
-    return text;
-}
-
-[[nodiscard]] std::string string_of(const TextView text) {
-    std::string copy(text.data(), text.count());
-    return copy;
-}
-
-// JSON text written through STXlib's writer.
-class Writer final {
-public:
-    Writer() : writer_(text_) {}
-    Writer(const Writer&) = delete;
-    Writer& operator=(const Writer&) = delete;
-
-    [[nodiscard]] stxlib::JsonWriter& operator*() noexcept { return writer_; }
-    [[nodiscard]] stxlib::JsonWriter* operator->() noexcept { return &writer_; }
-    void text(std::string_view name, std::string_view value) noexcept {
-        writer_.key(view_of(name));
-        writer_.string(view_of(value));
-    }
-    [[nodiscard]] std::string finished() const {
-        std::string json = writer_.complete() && !writer_.failed() ? string_of(text_.view()) : std::string{};
-        return json;
-    }
-
-private:
-    stxlib::Utf8String text_{};
-    stxlib::JsonWriter writer_;
-};
 
 [[nodiscard]] PatchReply failure(PatchFault fault, std::string message, std::string hint) {
     PatchReply reply{};
@@ -82,45 +37,50 @@ private:
     return reply;
 }
 
-[[nodiscard]] PatchReply success(const Writer& writer) {
-    PatchReply reply{};
-    reply.json = writer.finished();
-    if (reply.json.empty()) {
+// `json` once `writer` closed it without a failure.
+[[nodiscard]] PatchReply success(const Writer& writer, std::string& json) {
+    if (writer.error() != stx_json::WriteError::none) {
         return failure(PatchFault::invalid, "The reply could not be written.", std::string{});
     }
+    PatchReply reply{};
+    reply.json = std::move(json);
     return reply;
 }
 
-// The arguments as a document; a refusal when they are not one JSON object.
-class Arguments final {
-public:
-    explicit Arguments(std::string_view text)
-        : result_(JsonDocument::read(text.empty() ? TextView("{}") : view_of(text))) {}
-
-    [[nodiscard]] const JsonDocument* document() const noexcept {
-        const JsonDocument* const read = result_.document();
-        if (read == nullptr || !(*read).is((*read).root(), JsonKind::object)) {
-            return nullptr;
-        }
-        return read;
+// The arguments' document when they are one JSON object, else null.
+[[nodiscard]] const Document* object_of(const stx_json::ReadResult& read) noexcept {
+    const Document* const document = read.document();
+    if (document == nullptr || !(*document).is((*document).root(), JsonKind::object)) {
+        return nullptr;
     }
+    return document;
+}
 
-private:
-    stxlib::JsonReadResult result_;
-};
-
-[[nodiscard]] std::string member_string(const JsonDocument& document, JsonRef object, TextView name) {
-    const Optional<TextView> text = document.member_text(object, name);
-    std::string found = text.present() ? string_of(*text.value()) : std::string{};
+[[nodiscard]] std::string member_string(const Document& document, JsonRef object, std::string_view name) {
+    const std::optional<JsonRef> value = document.member(object, name);
+    const std::optional<std::string_view> text = value.has_value() ? document.string(*value) : std::nullopt;
+    std::string found(text.value_or(std::string_view{}));
     return found;
 }
 
-[[nodiscard]] Optional<double> member_number(const JsonDocument& document, JsonRef object, TextView name) {
-    const Optional<JsonRef> value = document.member(object, name);
-    if (!value.present()) {
-        return Optional<double>{};
+// A finite number, or none.
+[[nodiscard]] std::optional<double> member_number(const Document& document, JsonRef object, std::string_view name) {
+    const std::optional<JsonRef> value = document.member(object, name);
+    const std::optional<double> number = value.has_value() ? document.number(*value) : std::nullopt;
+    if (!number.has_value() || !std::isfinite(*number)) {
+        return std::nullopt;
     }
-    return document.number(*value.value());
+    return number;
+}
+
+// {"x", "y"} of a change, in patch units.
+[[nodiscard]] std::optional<WorldPoint> place_of(const Document& document, JsonRef change) {
+    const std::optional<double> x = member_number(document, change, "x");
+    const std::optional<double> y = member_number(document, change, "y");
+    if (!x.has_value() || !y.has_value()) {
+        return std::nullopt;
+    }
+    return WorldPoint{*x, *y};
 }
 
 [[nodiscard]] std::string_view state_of(const RackEntry* entry) noexcept {
@@ -155,10 +115,16 @@ private:
 void write_port(Writer& writer, const NodeGraph& graph, PortRef port) {
     const NodeRecord* const node = graph.node(port.node);
     const PortRecord* const record = graph.port(port);
-    writer->begin_object();
-    writer.text("node", node != nullptr ? std::string_view((*node).key) : std::string_view{});
-    writer.text("port", record != nullptr ? std::string_view((*record).name) : std::string_view{});
-    writer->end_object();
+    writer.begin_object();
+    writer.member_string("node", node != nullptr ? std::string_view((*node).key) : std::string_view{});
+    writer.member_string("port", record != nullptr ? std::string_view((*record).name) : std::string_view{});
+    writer.end_object();
+}
+
+// key() then number(), which the writer has no member call for.
+void member_number(Writer& writer, std::string_view name, double value) noexcept {
+    writer.key(name);
+    writer.number(value);
 }
 
 // -- the edits ----------------------------------------------------------------------------
@@ -176,7 +142,7 @@ struct Later final {
 
 class Edit final {
 public:
-    Edit(PatchToolHost& host, const JsonDocument& document)
+    Edit(PatchToolHost& host, const Document& document)
         : host_(host), document_(document), patch_(host.tool_document()), graph_(patch_.graph()) {}
 
     // One change; a refusal names what is wrong.
@@ -188,8 +154,8 @@ public:
     [[nodiscard]] const std::vector<std::pair<std::string, std::string>>& placed() const noexcept { return placed_; }
 
 private:
-    [[nodiscard]] PatchReply node_of(JsonRef change, TextView name, NodeId& node) const;
-    [[nodiscard]] PatchReply port_of(JsonRef change, TextView name, PortDirection direction, PortRef& port) const;
+    [[nodiscard]] PatchReply node_of(JsonRef change, std::string_view name, NodeId& node) const;
+    [[nodiscard]] PatchReply port_of(JsonRef change, std::string_view name, PortDirection direction, PortRef& port) const;
     [[nodiscard]] PatchReply effect_entry(NodeId node, RackEntry*& entry);
     [[nodiscard]] PatchReply place(JsonRef change);
     [[nodiscard]] PatchReply move(JsonRef change);
@@ -200,7 +166,7 @@ private:
     [[nodiscard]] PatchReply set(JsonRef change);
 
     PatchToolHost& host_;
-    const JsonDocument& document_;
+    const Document& document_;
     PatchDocument& patch_;
     NodeGraph& graph_;
     std::map<std::string, NodeId, std::less<>> aliases_{};
@@ -210,7 +176,7 @@ private:
     bool removed_{};
 };
 
-PatchReply Edit::node_of(JsonRef change, TextView name, NodeId& node) const {
+PatchReply Edit::node_of(JsonRef change, std::string_view name, NodeId& node) const {
     const std::string key = member_string(document_, change, name);
     if (key.empty()) {
         return failure(PatchFault::invalid, "It names no node.", "Give a node's key, as gui_host_patch lists them.");
@@ -226,18 +192,18 @@ PatchReply Edit::node_of(JsonRef change, TextView name, NodeId& node) const {
 
 // {"node": key, "port": name}; without a name, the node's first port of
 // `direction`.
-PatchReply Edit::port_of(JsonRef change, TextView name, PortDirection direction, PortRef& port) const {
-    const Optional<JsonRef> place = document_.member(change, name);
-    if (!place.present() || !document_.is(*place.value(), JsonKind::object)) {
+PatchReply Edit::port_of(JsonRef change, std::string_view name, PortDirection direction, PortRef& port) const {
+    const std::optional<JsonRef> place = document_.member(change, name);
+    if (!place.has_value() || !document_.is(*place, JsonKind::object)) {
         return failure(PatchFault::invalid, "It names no port.", "A port is {\"node\": key, \"port\": name}.");
     }
     NodeId node{};
-    const PatchReply found = node_of(*place.value(), "node", node);
+    const PatchReply found = node_of(*place, "node", node);
     if (found.fault != PatchFault::none) {
         return found;
     }
     const NodeRecord& record = *graph_.node(node);
-    const std::string wanted = member_string(document_, *place.value(), "port");
+    const std::string wanted = member_string(document_, *place, "port");
     for (std::size_t index = 0U; index < record.ports.size(); ++index) {
         const PortRecord& candidate = record.ports[index];
         const bool chosen = wanted.empty() ? candidate.direction == direction : candidate.name == wanted;
@@ -261,16 +227,15 @@ PatchReply Edit::effect_entry(NodeId node, RackEntry*& entry) {
 }
 
 PatchReply Edit::place(JsonRef change) {
-    const Optional<JsonRef> effect = document_.member(change, "effect");
-    if (!effect.present() || !document_.is(*effect.value(), JsonKind::object)) {
+    const std::optional<JsonRef> effect = document_.member(change, "effect");
+    if (!effect.has_value() || !document_.is(*effect, JsonKind::object)) {
         return failure(PatchFault::invalid, "It names no effect.",
                        "An effect is {\"format\", \"class_id\"}, as gui_host_effects lists them.");
     }
-    const std::string format = member_string(document_, *effect.value(), "format");
-    const std::string class_id = member_string(document_, *effect.value(), "class_id");
-    const Optional<double> x = member_number(document_, change, "x");
-    const Optional<double> y = member_number(document_, change, "y");
-    if (!x.present() || !y.present() || !std::isfinite(*x.value()) || !std::isfinite(*y.value())) {
+    const std::string format = member_string(document_, *effect, "format");
+    const std::string class_id = member_string(document_, *effect, "class_id");
+    const std::optional<WorldPoint> at = place_of(document_, change);
+    if (!at.has_value()) {
         return failure(PatchFault::invalid, "It gives no place.", "A place is \"x\" and \"y\", in patch units.");
     }
     const std::vector<EffectDescription> effects = host_.tool_rack().catalogue().effects();
@@ -285,7 +250,7 @@ PatchReply Edit::place(JsonRef change) {
                        "gui_host_effects lists the effects that can be placed.");
     }
     stxlib::Optional<PortRef> from{};
-    if (document_.member(change, "after").present()) {
+    if (document_.member(change, "after").has_value()) {
         PortRef output{};
         const PatchReply found = port_of(change, "after", PortDirection::output, output);
         if (found.fault != PatchFault::none) {
@@ -294,7 +259,7 @@ PatchReply Edit::place(JsonRef change) {
         from.set(output);
     }
     NodeId added{};
-    const Outcome outcome = patch_.add_effect(*chosen, WorldPoint{*x.value(), *y.value()}, from, added);
+    const Outcome outcome = patch_.add_effect(*chosen, *at, from, added);
     if (!outcome.succeeded()) {
         return failure(PatchFault::refused, std::string(outcome.reason()), std::string{});
     }
@@ -314,13 +279,12 @@ PatchReply Edit::move(JsonRef change) {
     if (found.fault != PatchFault::none) {
         return found;
     }
-    const Optional<double> x = member_number(document_, change, "x");
-    const Optional<double> y = member_number(document_, change, "y");
-    if (!x.present() || !y.present() || !std::isfinite(*x.value()) || !std::isfinite(*y.value())) {
+    const std::optional<WorldPoint> at = place_of(document_, change);
+    if (!at.has_value()) {
         return failure(PatchFault::invalid, "It gives no place.", "A place is \"x\" and \"y\", in patch units.");
     }
     const WorldRect bounds = (*graph_.node(node)).bounds;
-    const WorldPoint delta{*x.value() - bounds.x, *y.value() - bounds.y};
+    const WorldPoint delta{(*at).x - bounds.x, (*at).y - bounds.y};
     const std::span<const NodeId> moved(&node, 1U);
     if (graph_.move_nodes(moved, delta).status != GraphStatus::ok) {
         return failure(PatchFault::refused, "The node could not be moved there.", std::string{});
@@ -403,15 +367,15 @@ PatchReply Edit::bypass(JsonRef change) {
     if (found.fault != PatchFault::none) {
         return found;
     }
-    const Optional<JsonRef> on = document_.member(change, "on");
-    const Optional<bool> bypassed = on.present() ? document_.boolean(*on.value()) : Optional<bool>{};
-    if (!bypassed.present()) {
+    const std::optional<JsonRef> on = document_.member(change, "on");
+    const std::optional<bool> bypassed = on.has_value() ? document_.boolean(*on) : std::nullopt;
+    if (!bypassed.has_value()) {
         return failure(PatchFault::invalid, "It does not say whether to bypass.", "Give \"on\": true or false.");
     }
     Later next{};
     next.kind = Later::Kind::bypass;
     next.node = node;
-    next.bypassed = *bypassed.value();
+    next.bypassed = *bypassed;
     later_.push_back(std::move(next));
     return PatchReply{};
 }
@@ -431,8 +395,8 @@ PatchReply Edit::set(JsonRef change) {
         return failure(PatchFault::refused, title + " cannot be set: " + why_of(entry), std::string{});
     }
     const std::string name = member_string(document_, change, "name");
-    const Optional<double> value = member_number(document_, change, "value");
-    if (name.empty() || !value.present()) {
+    const std::optional<double> value = member_number(document_, change, "value");
+    if (name.empty() || !value.has_value()) {
         return failure(PatchFault::invalid, "It names no parameter or gives no value.",
                        "Give \"name\" and \"value\", as gui_host_settings lists them.");
     }
@@ -440,9 +404,9 @@ PatchReply Edit::set(JsonRef change) {
         if (parameter.name != name) {
             continue;
         }
-        if (!(*value.value() >= parameter.minimum && *value.value() <= parameter.maximum)) {
+        if (!(*value >= parameter.minimum && *value <= parameter.maximum)) {
             std::string range =
-                name + " takes " + number_text(parameter.minimum) + " to " + number_text(parameter.maximum);
+                name + " takes " + value_text(parameter.minimum) + " to " + value_text(parameter.maximum);
             if (!parameter.unit.empty()) {
                 range.append(" " + parameter.unit);
             }
@@ -453,7 +417,7 @@ PatchReply Edit::set(JsonRef change) {
         next.node = node;
         next.key = (*graph_.node(node)).key;
         next.parameter = parameter.id;
-        next.value = *value.value();
+        next.value = *value;
         later_.push_back(std::move(next));
         return PatchReply{};
     }
@@ -488,126 +452,131 @@ void hold_effects(const PatchDocument& document, EffectRack& rack) {
     }
 }
 
-PatchReply effects_reply(EffectRack& rack) {
-    Writer writer{};
-    writer->begin_object();
-    writer->key("effects");
-    writer->begin_array();
+PatchReply effects_reply(PatchToolHost& host, std::string_view arguments) {
+    static_cast<void>(arguments);
+    EffectRack& rack = host.tool_rack();
+    std::string json{};
+    Writer writer(json);
+    writer.begin_object();
+    writer.key("effects");
+    writer.begin_array();
     for (const EffectDescription& description : rack.catalogue().effects()) {
-        writer->begin_object();
-        writer.text("format", description.identity.format);
-        writer.text("class_id", description.identity.class_id);
-        writer.text("name", description.identity.name);
-        writer.text("vendor", description.vendor);
-        writer->end_object();
+        writer.begin_object();
+        writer.member_string("format", description.identity.format);
+        writer.member_string("class_id", description.identity.class_id);
+        writer.member_string("name", description.identity.name);
+        writer.member_string("vendor", description.vendor);
+        writer.end_object();
     }
-    writer->end_array();
-    writer->key("refused");
-    writer->begin_array();
+    writer.end_array();
+    writer.key("refused");
+    writer.begin_array();
     for (const EffectRefusal& refusal : rack.catalogue().refusals()) {
-        writer->begin_object();
-        writer.text("looked_at", refusal.looked_at);
-        writer.text("reason", refusal.reason);
-        writer->end_object();
+        writer.begin_object();
+        writer.member_string("looked_at", refusal.looked_at);
+        writer.member_string("reason", refusal.reason);
+        writer.end_object();
     }
-    writer->end_array();
-    writer->end_object();
-    return success(writer);
+    writer.end_array();
+    writer.end_object();
+    return success(writer, json);
 }
 
-PatchReply patch_reply(PatchToolHost& host) {
+PatchReply patch_reply(PatchToolHost& host, std::string_view arguments) {
+    static_cast<void>(arguments);
     const PatchDocument& patch = host.tool_document();
     const NodeGraph& graph = patch.graph();
     EffectRack& rack = host.tool_rack();
     const Chain chain = patch.chain();
-    Writer writer{};
-    writer->begin_object();
-    writer->key("audio");
-    writer->begin_object();
-    writer.text("state", host.audio_state());
-    writer->end_object();
-    writer->key("route");
-    writer->begin_object();
-    writer->member_boolean("complete", chain.effects() != nullptr);
+    std::string json{};
+    Writer writer(json);
+    writer.begin_object();
+    writer.key("audio");
+    writer.begin_object();
+    writer.member_string("state", host.audio_state());
+    writer.end_object();
+    writer.key("route");
+    writer.begin_object();
+    writer.member_boolean("complete", chain.effects() != nullptr);
     if (chain.effects() == nullptr) {
-        writer.text("why", chain.reason());
+        writer.member_string("why", chain.reason());
     } else {
-        writer->key("effects");
-        writer->begin_array();
+        writer.key("effects");
+        writer.begin_array();
         for (const NodeId node : *chain.effects()) {
-            writer->string(view_of((*graph.node(node)).key));
+            writer.string((*graph.node(node)).key);
         }
-        writer->end_array();
+        writer.end_array();
     }
-    writer->end_object();
-    writer->key("nodes");
-    writer->begin_array();
+    writer.end_object();
+    writer.key("nodes");
+    writer.begin_array();
     for (const NodeRecord& node : graph.node_slots()) {
         if (!node.live) {
             continue;
         }
         const NodeId id = graph.find_node(node.key);
-        writer->begin_object();
-        writer.text("key", node.key);
-        writer.text("kind", node.kind);
-        writer.text("title", node.title);
-        writer->member_number("x", node.bounds.x);
-        writer->member_number("y", node.bounds.y);
-        writer->key("ports");
-        writer->begin_array();
+        writer.begin_object();
+        writer.member_string("key", node.key);
+        writer.member_string("kind", node.kind);
+        writer.member_string("title", node.title);
+        member_number(writer, "x", node.bounds.x);
+        member_number(writer, "y", node.bounds.y);
+        writer.key("ports");
+        writer.begin_array();
         for (std::size_t index = 0U; index < node.ports.size(); ++index) {
             const PortRecord& port = node.ports[index];
-            writer->begin_object();
-            writer.text("name", port.name);
-            writer.text("direction", port.direction == PortDirection::input ? "input" : "output");
-            writer->end_object();
+            writer.begin_object();
+            writer.member_string("name", port.name);
+            writer.member_string("direction", port.direction == PortDirection::input ? "input" : "output");
+            writer.end_object();
         }
-        writer->end_array();
+        writer.end_array();
         if (node.kind == effect_kind) {
             const RackEntry* const entry = rack.find(node.key);
             const EffectIdentity identity = patch.identity(id);
             if (entry != nullptr) {
-                writer->member_integer("instance", static_cast<std::int64_t>((*entry).instance));
-                writer->member_boolean("bypassed", (*entry).bypassed);
+                writer.member_integer("instance", static_cast<std::int64_t>((*entry).instance));
+                writer.member_boolean("bypassed", (*entry).bypassed);
             }
-            writer->key("effect");
-            writer->begin_object();
-            writer.text("format", identity.format);
-            writer.text("class_id", identity.class_id);
-            writer->end_object();
-            writer.text("state", state_of(entry));
+            writer.key("effect");
+            writer.begin_object();
+            writer.member_string("format", identity.format);
+            writer.member_string("class_id", identity.class_id);
+            writer.end_object();
+            writer.member_string("state", state_of(entry));
             const std::string why = why_of(entry);
             if (!why.empty()) {
-                writer.text("why", why);
+                writer.member_string("why", why);
             }
         }
-        writer->end_object();
+        writer.end_object();
     }
-    writer->end_array();
-    writer->key("cables");
-    writer->begin_array();
+    writer.end_array();
+    writer.key("cables");
+    writer.begin_array();
     for (const LinkRecord& link : graph.link_slots()) {
         if (!link.live) {
             continue;
         }
-        writer->begin_object();
-        writer.text("key", link.key);
-        writer->key("from");
+        writer.begin_object();
+        writer.member_string("key", link.key);
+        writer.key("from");
         write_port(writer, graph, link.from);
-        writer->key("to");
+        writer.key("to");
         write_port(writer, graph, link.to);
-        writer->end_object();
+        writer.end_object();
     }
-    writer->end_array();
-    writer->member_integer("undo_steps", static_cast<std::int64_t>(graph.undo_steps()));
-    writer->member_integer("redo_steps", static_cast<std::int64_t>(graph.redo_steps()));
-    writer->end_object();
-    return success(writer);
+    writer.end_array();
+    writer.member_integer("undo_steps", static_cast<std::int64_t>(graph.undo_steps()));
+    writer.member_integer("redo_steps", static_cast<std::int64_t>(graph.redo_steps()));
+    writer.end_object();
+    return success(writer, json);
 }
 
 PatchReply settings_reply(PatchToolHost& host, std::string_view arguments) {
-    const Arguments read(arguments);
-    const JsonDocument* const document = read.document();
+    const stx_json::ReadResult read = stx_json::read(arguments.empty() ? std::string_view("{}") : arguments);
+    const Document* const document = object_of(read);
     if (document == nullptr) {
         return failure(PatchFault::invalid, "The arguments are not one JSON object.", "Give {\"node\": key}.");
     }
@@ -629,25 +598,26 @@ PatchReply settings_reply(PatchToolHost& host, std::string_view arguments) {
                        std::string{});
     }
     const Effect& effect = *(*entry).effect;
-    Writer writer{};
-    writer->begin_object();
-    writer.text("node", key);
-    writer->member_integer("instance", static_cast<std::int64_t>((*entry).instance));
-    writer->key("parameters");
-    writer->begin_array();
+    std::string json{};
+    Writer writer(json);
+    writer.begin_object();
+    writer.member_string("node", key);
+    writer.member_integer("instance", static_cast<std::int64_t>((*entry).instance));
+    writer.key("parameters");
+    writer.begin_array();
     for (const EffectParameter& parameter : effect.parameters()) {
-        writer->begin_object();
-        writer.text("name", parameter.name);
-        writer.text("unit", parameter.unit);
-        writer->member_number("minimum", parameter.minimum);
-        writer->member_number("maximum", parameter.maximum);
-        writer->member_number("initial", parameter.initial);
-        writer->member_number("value", effect.parameter(parameter.id));
-        writer->end_object();
+        writer.begin_object();
+        writer.member_string("name", parameter.name);
+        writer.member_string("unit", parameter.unit);
+        member_number(writer, "minimum", parameter.minimum);
+        member_number(writer, "maximum", parameter.maximum);
+        member_number(writer, "initial", parameter.initial);
+        member_number(writer, "value", effect.parameter(parameter.id));
+        writer.end_object();
     }
-    writer->end_array();
-    writer->end_object();
-    return success(writer);
+    writer.end_array();
+    writer.end_object();
+    return success(writer, json);
 }
 
 PatchReply edit_reply(PatchToolHost& host, std::string_view arguments) {
@@ -655,17 +625,17 @@ PatchReply edit_reply(PatchToolHost& host, std::string_view arguments) {
     if (!waiting.empty()) {
         return failure(PatchFault::busy, waiting, "Answer or close it in the window, then try again.");
     }
-    const Arguments read(arguments);
-    const JsonDocument* const document = read.document();
+    const stx_json::ReadResult read = stx_json::read(arguments.empty() ? std::string_view("{}") : arguments);
+    const Document* const document = object_of(read);
     if (document == nullptr) {
         return failure(PatchFault::invalid, "The arguments are not one JSON object.", "Give {\"changes\": [...]}.");
     }
-    const Optional<JsonRef> changes = (*document).member((*document).root(), "changes");
-    if (!changes.present() || !(*document).is(*changes.value(), JsonKind::array) ||
-        (*document).child_count(*changes.value()) == 0U) {
+    const std::optional<JsonRef> changes = (*document).member((*document).root(), "changes");
+    if (!changes.has_value() || !(*document).is(*changes, JsonKind::array) ||
+        (*document).size(*changes) == 0U) {
         return failure(PatchFault::invalid, "There are no changes.", "Give {\"changes\": [...]}, one or more.");
     }
-    if ((*document).child_count(*changes.value()) > maximum_changes) {
+    if ((*document).size(*changes) > maximum_changes) {
         return failure(PatchFault::invalid, "There are more changes than one call takes.",
                        "Give at most " + std::to_string(maximum_changes) + ".");
     }
@@ -673,10 +643,10 @@ PatchReply edit_reply(PatchToolHost& host, std::string_view arguments) {
     Edit edit(host, *document);
     graph.begin_undo_group();
     std::size_t index = 0U;
-    for (Optional<JsonRef> change = (*document).first_child(*changes.value()); change.present();
-         change = (*document).next_sibling(*change.value())) {
+    for (std::optional<JsonRef> change = (*document).first(*changes); change.has_value();
+         change = (*document).next(*change)) {
         ++index;
-        PatchReply refused = edit.apply(*change.value());
+        PatchReply refused = edit.apply(*change);
         if (refused.fault != PatchFault::none) {
             static_cast<void>(graph.rollback_undo_group());
             refused.message = "Change " + std::to_string(index) + ": " + refused.message + std::string(nothing_changed);
@@ -703,18 +673,19 @@ PatchReply edit_reply(PatchToolHost& host, std::string_view arguments) {
     if (settings) {
         host.settings_changed();
     }
-    Writer writer{};
-    writer->begin_object();
-    writer->member_integer("applied", static_cast<std::int64_t>(index));
-    writer->key("placed");
-    writer->begin_object();
+    std::string json{};
+    Writer writer(json);
+    writer.begin_object();
+    writer.member_integer("applied", static_cast<std::int64_t>(index));
+    writer.key("placed");
+    writer.begin_object();
     for (const std::pair<std::string, std::string>& placed : edit.placed()) {
-        writer.text(placed.first, placed.second);
+        writer.member_string(placed.first, placed.second);
     }
-    writer->end_object();
-    writer->member_integer("undo_steps", static_cast<std::int64_t>(graph.undo_steps()));
-    writer->end_object();
-    return success(writer);
+    writer.end_object();
+    writer.member_integer("undo_steps", static_cast<std::int64_t>(graph.undo_steps()));
+    writer.end_object();
+    return success(writer, json);
 }
 
 } // namespace gui_forms::gui_host

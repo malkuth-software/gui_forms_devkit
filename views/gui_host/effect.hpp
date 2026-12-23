@@ -79,6 +79,10 @@ struct EffectParameter final {
     double initial{};
 };
 
+// A value as people read it: at most three decimals, without trailing
+// zeros ("-60", "0.5", "-6.235").
+[[nodiscard]] std::string value_text(double value);
+
 class Effect {
 public:
     virtual ~Effect() = default;

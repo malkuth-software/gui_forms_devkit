@@ -89,7 +89,7 @@ if(TARGET GUIForms::Audio)
                 gui_host/gui_host.cpp gui_host/host_commands.cpp gui_host/host_root.cpp gui_host/host_tools.cpp
                 gui_host/patch_canvas.cpp gui_host/patch_document.cpp gui_host/patch_theme.cpp
                 gui_host/patch_tools.cpp
-        LINKS GUIForms::Audio stxlib::algorithms)
+        LINKS GUIForms::Audio stx_json::stx_json)
 
     # Its VST3 effects, on the systems the format has. They need the headers
     # of Steinberg's vst3_pluginterfaces (MIT), and none of its sources.

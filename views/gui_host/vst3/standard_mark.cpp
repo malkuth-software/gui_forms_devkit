@@ -1,14 +1,13 @@
 #include "standard_mark.hpp"
 
-#include <stxlib/json.hpp>
-#include <stxlib/text.hpp>
-#include <stxlib/text_view.hpp>
+#include <stx_json/json.hpp>
 
 #include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -51,9 +50,12 @@ constexpr std::string_view effect_category = "Audio Module Class";
                             "was loaded.");
 }
 
-[[nodiscard]] std::string_view view_of(const stxlib::TextView text) noexcept {
-    const std::string_view view(text.data(), text.count());
-    return view;
+// A member's text, or empty.
+[[nodiscard]] std::string_view text_of(const stx_json::Document& document, stx_json::ValueRef object,
+                                       std::string_view name) noexcept {
+    const std::optional<stx_json::ValueRef> value = document.member(object, name);
+    const std::optional<std::string_view> text = value.has_value() ? document.string(*value) : std::nullopt;
+    return text.value_or(std::string_view{});
 }
 
 enum class DescriptionState : std::uint8_t {
@@ -110,49 +112,36 @@ Outcome check_standard_mark(const std::filesystem::path& bundle) {
     if (description.state == DescriptionState::unreadable) {
         return damaged(fallback);
     }
-    const stxlib::OperationResult<stxlib::TextView> text =
-        stxlib::validate_utf8(description.bytes.data(), description.bytes.size());
-    if (!text.succeeded()) {
-        return damaged(fallback);
-    }
-    const stxlib::JsonReadResult result = stxlib::JsonDocument::read(*text.value());
-    const stxlib::JsonDocument* const document = result.document();
+    const stx_json::ReadResult result = stx_json::read(description.bytes);
+    const stx_json::Document* const document = result.document();
     if (document == nullptr) {
         return damaged(fallback);
     }
-    const stxlib::JsonRef root = (*document).root();
-    const stxlib::Optional<stxlib::TextView> named = (*document).member_text(root, "Name");
-    const std::string name = named.present() && !(*named.value()).empty() ? std::string(view_of(*named.value()))
-                                                                         : fallback;
-    const stxlib::Optional<stxlib::JsonRef> classes = (*document).member(root, "Classes");
-    if (!classes.present() || !(*document).is(*classes.value(), stxlib::JsonKind::array)) {
+    const stx_json::ValueRef root = (*document).root();
+    const std::string_view named = text_of(*document, root, "Name");
+    const std::string name = named.empty() ? fallback : std::string(named);
+    const std::optional<stx_json::ValueRef> classes = (*document).member(root, "Classes");
+    if (!classes.has_value() || !(*document).is(*classes, stx_json::Kind::array)) {
         return damaged(name);
     }
     bool effects = false;
     bool every_marked = true;
     bool another_version = false;
-    for (stxlib::Optional<stxlib::JsonRef> held = (*document).first_child(*classes.value()); held.present();
-         held = (*document).next_sibling(*held.value())) {
-        const stxlib::Optional<stxlib::TextView> category = (*document).member_text(*held.value(), "Category");
-        if (!category.present() || view_of(*category.value()) != effect_category) {
+    for (std::optional<stx_json::ValueRef> held = (*document).first(*classes); held.has_value();
+         held = (*document).next(*held)) {
+        if (text_of(*document, *held, "Category") != effect_category) {
             continue;
         }
         effects = true;
         bool marked = false;
-        const stxlib::Optional<stxlib::JsonRef> kinds = (*document).member(*held.value(), "Sub Categories");
-        if (kinds.present()) {
-            for (stxlib::Optional<stxlib::JsonRef> kind = (*document).first_child(*kinds.value()); kind.present();
-                 kind = (*document).next_sibling(*kind.value())) {
-                const stxlib::Optional<stxlib::TextView> word = (*document).text(*kind.value());
-                if (!word.present()) {
-                    continue;
-                }
-                const std::string_view seen = view_of(*word.value());
-                if (seen == standard_mark) {
-                    marked = true;
-                } else if (seen.starts_with(mark_family)) {
-                    another_version = true;
-                }
+        const std::optional<stx_json::ValueRef> kinds = (*document).member(*held, "Sub Categories");
+        for (std::optional<stx_json::ValueRef> kind = kinds.has_value() ? (*document).first(*kinds) : std::nullopt;
+             kind.has_value(); kind = (*document).next(*kind)) {
+            const std::string_view seen = (*document).string(*kind).value_or(std::string_view{});
+            if (seen == standard_mark) {
+                marked = true;
+            } else if (seen.starts_with(mark_family)) {
+                another_version = true;
             }
         }
         every_marked = every_marked && marked;

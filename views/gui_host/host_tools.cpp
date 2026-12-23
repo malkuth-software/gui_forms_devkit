@@ -21,27 +21,6 @@ namespace automation = gui_forms::automation;
 // How many GUI_Host windows hold the tools. UI thread.
 std::size_t holders = 0U;
 
-constexpr const char* effects_name = "gui_host_effects";
-constexpr const char* patch_name = "gui_host_patch";
-constexpr const char* settings_name = "gui_host_settings";
-constexpr const char* edit_name = "gui_host_edit";
-
-// The window's patch, or null when the call's window is not a GUI_Host one.
-[[nodiscard]] PatchToolHost* host_of(const automation::ModelToolCall& call) {
-    if (call.window == nullptr) {
-        return nullptr;
-    }
-    const std::shared_ptr<HostRoot> root = std::dynamic_pointer_cast<HostRoot>((*call.window).root());
-    return root.get();
-}
-
-[[nodiscard]] std::string_view arguments_of(const automation::ModelToolCall& call) noexcept {
-    if (call.arguments_json == nullptr) {
-        return std::string_view{};
-    }
-    return std::string_view(call.arguments_json, call.arguments_bytes);
-}
-
 [[nodiscard]] automation::ModelToolError error_of(PatchFault fault) noexcept {
     switch (fault) {
     case PatchFault::not_found: return automation::ModelToolError::not_found;
@@ -53,56 +32,7 @@ constexpr const char* edit_name = "gui_host_edit";
     return automation::ModelToolError::invalid_arguments;
 }
 
-void answer(automation::ModelToolReply& reply, const PatchReply& patch) {
-    if (patch.fault != PatchFault::none) {
-        reply.fail(error_of(patch.fault), patch.message.c_str(), patch.hint.empty() ? nullptr : patch.hint.c_str());
-        return;
-    }
-    static_cast<void>(reply.structured(patch.json.data(), patch.json.size()));
-}
-
-// Null, failing the call, when its window is not a GUI_Host window.
-[[nodiscard]] PatchToolHost* host_or_fail(const automation::ModelToolCall& call, automation::ModelToolReply& reply) {
-    PatchToolHost* const host = host_of(call);
-    if (host == nullptr) {
-        reply.fail(automation::ModelToolError::not_found, "That window is not a GUI Host window.",
-                   "Name a GUI Host window with the \"window\" argument; the windows tool lists them.");
-    }
-    return host;
-}
-
-void effects_tool(void* context, const automation::ModelToolCall& call, automation::ModelToolReply& reply) {
-    static_cast<void>(context);
-    PatchToolHost* const host = host_or_fail(call, reply);
-    if (host != nullptr) {
-        answer(reply, effects_reply((*host).tool_rack()));
-    }
-}
-
-void patch_tool(void* context, const automation::ModelToolCall& call, automation::ModelToolReply& reply) {
-    static_cast<void>(context);
-    PatchToolHost* const host = host_or_fail(call, reply);
-    if (host != nullptr) {
-        answer(reply, patch_reply(*host));
-    }
-}
-
-void settings_tool(void* context, const automation::ModelToolCall& call, automation::ModelToolReply& reply) {
-    static_cast<void>(context);
-    PatchToolHost* const host = host_or_fail(call, reply);
-    if (host != nullptr) {
-        answer(reply, settings_reply(*host, arguments_of(call)));
-    }
-}
-
-void edit_tool(void* context, const automation::ModelToolCall& call, automation::ModelToolReply& reply) {
-    static_cast<void>(context);
-    PatchToolHost* const host = host_or_fail(call, reply);
-    if (host != nullptr) {
-        answer(reply, edit_reply(*host, arguments_of(call)));
-    }
-}
-
+using ReplyOf = PatchReply (*)(PatchToolHost& host, std::string_view arguments);
 
 struct Declared final {
     const char* name;
@@ -110,30 +40,51 @@ struct Declared final {
     const char* description;
     const char* schema;
     automation::ModelToolAccess access;
-    automation::ModelToolHandler handler;
+    ReplyOf reply;
 };
 
+// Every tool: the call's window as a GUI_Host one, then the tool's reply.
+// `context` is the tool's Declared entry.
+void answer_tool(void* context, const automation::ModelToolCall& call, automation::ModelToolReply& reply) {
+    const Declared& declared = *static_cast<const Declared*>(context);
+    const std::shared_ptr<HostRoot> root =
+        call.window != nullptr ? std::dynamic_pointer_cast<HostRoot>((*call.window).root()) : nullptr;
+    if (root == nullptr) {
+        reply.fail(automation::ModelToolError::not_found, "That window is not a GUI Host window.",
+                   "Name a GUI Host window with the \"window\" argument; the windows tool lists them.");
+        return;
+    }
+    const std::string_view arguments =
+        call.arguments_json != nullptr ? std::string_view(call.arguments_json, call.arguments_bytes) : std::string_view{};
+    const PatchReply answer = declared.reply(*root, arguments);
+    if (answer.fault != PatchFault::none) {
+        reply.fail(error_of(answer.fault), answer.message.c_str(), answer.hint.empty() ? nullptr : answer.hint.c_str());
+        return;
+    }
+    static_cast<void>(reply.structured(answer.json.data(), answer.json.size()));
+}
+
 const std::array<Declared, 4> declared{{
-    {effects_name, "GUI Host: effects",
+    {"gui_host_effects", "GUI Host: effects",
      "Lists the effects GUI Host can place (format, class_id, name, vendor), and the plug-ins it looked at and "
      "refused, each with the reason a person reads. GUI Host plays only effects made with the GUI.Forms plug-in "
      "kit.",
      "{\"type\":\"object\",\"properties\":{\"window\":{\"type\":\"string\"}}}", automation::ModelToolAccess::read_only,
-     &effects_tool},
-    {patch_name, "GUI Host: patch",
+     &effects_reply},
+    {"gui_host_patch", "GUI Host: patch",
      "Reads the patch: each node's key, kind, title, place (x, y) and ports; for an effect its instance, its "
      "effect, whether it is bypassed and its state (ready, missing, failed, or out: it crashed or stopped "
      "answering), with why; the cables with their keys; the route from Input to Output, or where it breaks; the "
      "audio's state; and how many steps can be undone and redone.",
      "{\"type\":\"object\",\"properties\":{\"window\":{\"type\":\"string\"}}}", automation::ModelToolAccess::read_only,
-     &patch_tool},
-    {settings_name, "GUI Host: effect settings",
+     &patch_reply},
+    {"gui_host_settings", "GUI Host: effect settings",
      "Reads one effect's parameters by name, each with its unit, range, initial value and value. Change them with "
      "gui_host_edit's set.",
      "{\"type\":\"object\",\"properties\":{\"window\":{\"type\":\"string\"},\"node\":{\"type\":\"string\"}},"
      "\"required\":[\"node\"]}",
-     automation::ModelToolAccess::read_only, &settings_tool},
-    {edit_name, "GUI Host: edit the patch",
+     automation::ModelToolAccess::read_only, &settings_reply},
+    {"gui_host_edit", "GUI Host: edit the patch",
      "Applies a list of changes in order, as one step that Undo takes back, or none of them when one is refused "
      "(the reply says which, with the window's own reason). Each change has \"op\": "
      "place {effect: {format, class_id}, x, y, after?: {node, port?}, as?: a name later changes may use for it}; "
@@ -146,7 +97,7 @@ const std::array<Declared, 4> declared{{
      "\"items\":{\"type\":\"object\",\"properties\":{\"op\":{\"type\":\"string\",\"enum\":[\"place\",\"move\","
      "\"remove\",\"connect\",\"disconnect\",\"bypass\",\"set\"]}},\"required\":[\"op\"]},\"minItems\":1,"
      "\"maxItems\":256}},\"required\":[\"changes\"]}",
-     automation::ModelToolAccess::acting, &edit_tool},
+     automation::ModelToolAccess::acting, &edit_reply},
 }};
 
 } // namespace
@@ -165,7 +116,8 @@ void hold_host_tools() {
         spec.access = tool.access;
         spec.thread = automation::ModelToolThread::ui;
         spec.settles = tool.access == automation::ModelToolAccess::acting;
-        const automation::ModelToolRegistration registered = automation::register_model_tool(spec, tool.handler, nullptr);
+        const automation::ModelToolRegistration registered =
+            automation::register_model_tool(spec, &answer_tool, const_cast<Declared*>(&tool));
         if (registered != automation::ModelToolRegistration::added) {
             std::fprintf(stderr, "GUI_Host: tool %s not registered: %s\n", tool.name,
                          automation::model_tool_registration_name(registered));
