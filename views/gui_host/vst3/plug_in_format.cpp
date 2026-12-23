@@ -14,6 +14,7 @@
 #include "module.hpp"
 #include "native_module.hpp"
 #include "plug_in.hpp"
+#include "standard_mark.hpp"
 
 namespace gui_forms::gui_host::vst3 {
 namespace {
@@ -163,6 +164,12 @@ std::shared_ptr<Module> Format::module_of(const std::filesystem::path& bundle, s
     }
     if (held != nullptr) {
         return held;
+    }
+    // Before any of its code runs: only plug-ins built to the standard load.
+    const Outcome marked = check_standard_mark(bundle);
+    if (!marked.succeeded()) {
+        reason = std::string(marked.reason());
+        return nullptr;
     }
     held = std::make_shared<Module>();
     const Outcome opened = (*held).open(bundle);

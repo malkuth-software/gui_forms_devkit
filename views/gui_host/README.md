@@ -42,6 +42,14 @@ placeholder with its cables.
 
 ## VST3 effects
 
+GUI_Host plays only VST3 effects made for it with the GUI.Forms plug-in kit, so that a person,
+and any assistant they allow through the MCP, can see and control everything an effect does.
+Before any of a plug-in's code runs, GUI_Host reads the description in its bundle
+(`Contents/Resources/moduleinfo.json`): every audio effect in it must carry the sub category
+`GUI.Forms 1`. Any other plug-in, an ordinary VST3 effect among them, is refused with a
+sentence that says so and that it still works in other music programs. This is a check of
+what a plug-in says of itself, not a protection: a file can claim anything.
+
 Mono and stereo effects that take 32-bit samples. A mono effect hears the mean of both
 channels and is heard in both. Side-chain inputs get silence. Instruments, MIDI and saved
 plug-in settings are not supported, and an effect that does not fit is refused with the
@@ -107,6 +115,7 @@ there, and so does a wait for a lock that its crashed or hanging audio half hold
 | `chain_run` | the thread the chain plays on, and the hand-over to the device's callback |
 | `audio_session` | the devices, the open stream and the run |
 | `vst3/` | the VST3 adapter: finding and loading plug-ins, and one as an `Effect` |
+| `vst3/standard_mark` | whether a bundle says it was made with the GUI.Forms kit, read from its files alone |
 | `patch_canvas`, `patch_theme` | the canvas and its colours |
 | `host_commands`, `host_root` | the commands, and the window they act on |
 
@@ -133,8 +142,9 @@ callback never waits, locks or allocates.
    has a name.
 10. Look for effects, add one, and play through it. Move its parameters while it plays. Add a
     second copy, bypass each, and take them out and undo it.
-11. Choose a file that is not a plug-in, an instrument, and a plug-in for another machine:
-    each is refused with its reason.
+11. Choose a file that is not a plug-in, an instrument, a plug-in for another machine, and an
+    ordinary VST3 effect: each is refused with its reason, and the ordinary one politely, by
+    name, before any of its code runs.
 12. Play through an effect that crashes, and one that hangs: the sound stops, the node says
     why, and Start Audio plays the rest. The program goes on.
 13. Close the window, or leave the entry, while it plays: the sound stops and the program
