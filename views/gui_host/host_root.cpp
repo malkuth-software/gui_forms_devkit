@@ -322,17 +322,7 @@ void HostRoot::update_commands() {
     (*commands_.at(HostAction::start_stop)).set_text(sounding ? "Stop Audio" : "Start Audio");
 }
 
-void HostRoot::add_effect() {
-    if (rack_.catalogue().empty()) {
-        add_at_.reset();
-        add_from_.reset();
-        tell("No effect format is built in",
-             "This build of GUI_Host has no plug-in format, so it has no effects to add. Input linked to Output "
-             "passes the sound straight through.");
-        return;
-    }
-    show_add_panel();
-}
+void HostRoot::add_effect() { show_add_panel(); }
 
 // Edit on Input or Output is Audio Settings; on a missing effect, its
 // repair; on an effect, its parameters.
@@ -1140,6 +1130,10 @@ void HostRoot::search_step() {
 }
 
 void HostRoot::choose_effect_file() {
+    if (rack_.catalogue().file_filter().empty()) {
+        (*add_panel_).show_status("This build of GUI Host reads no plug-in files: it has only its built-in effects.");
+        return;
+    }
     const std::shared_ptr<Control> kept = shared_from_this();
     OpenFileDialog dialog{};
     dialog.title = "Choose a plug-in";
@@ -1225,7 +1219,7 @@ void HostRoot::repair_answered(std::string_view button) {
         refresh_notes();
         return;
     }
-    if (rack_.catalogue().empty()) {
+    if (rack_.catalogue().file_filter().empty()) {
         report(NoticeSeverity::warning, (*record).title + " is still missing",
                std::string((*rack_.find(repair_key_)).missing));
         return;

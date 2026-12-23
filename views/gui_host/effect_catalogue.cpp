@@ -1,5 +1,7 @@
 #include "effect.hpp"
 
+#include "built_in_format.hpp"
+
 #if defined(GUI_HOST_WITH_VST3)
 #include "vst3/plug_in_format.hpp"
 #endif
@@ -95,10 +97,14 @@ SearchStep EffectCatalogue::search_next() {
 std::string EffectCatalogue::file_filter() const {
     std::string filter{};
     for (const std::unique_ptr<EffectFormat>& format : formats_) {
+        const std::string_view own = (*format).file_filter();
+        if (own.empty()) {
+            continue;
+        }
         if (!filter.empty()) {
             filter.push_back('|');
         }
-        filter.append((*format).file_filter());
+        filter.append(own);
     }
     return filter;
 }
@@ -157,6 +163,8 @@ EffectCreation EffectCatalogue::make(const EffectIdentity& identity) const {
 
 EffectCatalogue built_in_effects() {
     EffectCatalogue catalogue{};
+    // First, so a picked file's refusal is the last format's to read files.
+    catalogue.add(make_built_in_format());
 #if defined(GUI_HOST_WITH_VST3)
     catalogue.add(vst3::make_format());
 #endif
