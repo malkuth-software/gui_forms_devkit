@@ -1,13 +1,15 @@
-"""Build and package the devkit over the stored GUI.Forms tapeout.
+"""Build and package the devkit over the GUI.Forms tapeout its pin names.
 
-    python3 tools/build_in_house.py --target linux-x64
+    python3 tools/build_in_house.py                     every target in turn
+    python3 tools/build_in_house.py --target linux-x64  one target
 
 The in-house build: it links the GUI.Forms SDK that template_harness's
-harness/tapeout.py stored for the configured GUI.Forms clone's HEAD,
+harness/tapeout.py keeps for the configured GUI.Forms clone's HEAD,
 compiles the devkit's own sources alone, and packages them with this
-repository's packagers into dist/<target>. It stops when that tapeout is
-missing and fails when a toolkit source was compiled. GitHub's workers build
-with their own workflows instead. template_harness is found through
+repository's packagers into dist/<target>. It builds that tapeout first
+when it is missing, and fails when a toolkit source was compiled in its own
+build. GitHub's workers build with their own
+workflows instead. template_harness is found through
 HARNESS_TAPEOUT_TOOLS (its harness/ folder), else in or beside this checkout.
 """
 from __future__ import annotations
@@ -94,9 +96,26 @@ def main() -> int:
     stage.host_stage, stage.host_tools = True, []
     stage.target, stage.build, stage.no_package = host, ROOT / '.build/in-house' / ('tools-' + host), True
     arguments.host_stage, arguments.host_tools = False, [stage.build / 'pocket_reference']
-    targets: tuple[str, ...] = tuple(entry['target'] for entry in program_entries(arguments.target))
     status: int = tapeout_app.main_with(APP, stage)
-    return status or tapeout_app.main_with(replace(APP, targets=('pocket-reference', *targets)), arguments)
+    if status:
+        return status
+    try:
+        platforms: tuple[str, ...] = tapeout_app.targets_of(APP, arguments)
+    except tapeout_app.TapeoutError as error:
+        print(f'{APP.name}: {error}', file=sys.stderr)
+        return 1
+    # Each target builds its own programs, so main_with gets one target at a time; it names a target that fails.
+    failed: list[str] = []
+    target: str
+    for target in platforms:
+        one: argparse.Namespace = argparse.Namespace(**vars(arguments))
+        one.target = target
+        targets: tuple[str, ...] = tuple(entry['target'] for entry in program_entries(target))
+        if tapeout_app.main_with(replace(APP, targets=('pocket-reference', *targets)), one):
+            failed.append(target)
+    if failed and len(platforms) > 1:
+        print(f'{APP.name}: not built for ' + ', '.join(failed) + '; the errors are above', file=sys.stderr)
+    return 1 if failed else 0
 
 
 if __name__ == '__main__':
