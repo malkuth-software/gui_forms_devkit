@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// The plant-equipment exhibit (src/exhibits/plant_equipment.hpp) and the
-// program's own control types it themes (src/exhibits/plant_controls.hpp).
+// The pump-station-equipment exhibit (src/exhibits/pump_station_equipment.hpp) and the
+// program's own control types it themes (src/exhibits/pump_station_controls.hpp).
 // Each test catches a class of defect, over every type at once:
 //
 // - a declared part painted without its key, or where or in states its
@@ -16,7 +16,7 @@
 //   compiles silently without them (the rules naming them are dropped,
 //   W106: the toolkit drops a rule naming an unknown type, it does not
 //   refuse the package);
-// - a tick that lays the equipment out, and a plant that stands still
+// - a tick that lays the equipment out, and a pump station that stands still
 //   because its timer waits for a paint its own tick does not cause;
 // - liquid outside a rounded shell, at any level;
 // - an equipment label lying across a pipe;
@@ -27,12 +27,12 @@
 //   must be refused), or one product::part_value does not answer from the
 //   theme (the package's value, and the initial value where no rule sets
 //   it);
-// - a declarations file (plant_equipment.controls, which the build-time
+// - a declarations file (pump_station_equipment.controls, which the build-time
 //   theme check reads) that no longer says what the code declares.
-#include "exhibits/plant_controls.hpp"
-#include "exhibits/plant_effects.hpp"
-#include "exhibits/plant_equipment.hpp"
-#include "exhibits/plant_primitives.hpp"
+#include "exhibits/pump_station_controls.hpp"
+#include "exhibits/pump_station_effects.hpp"
+#include "exhibits/pump_station_equipment.hpp"
+#include "exhibits/pump_station_primitives.hpp"
 
 #include <gui_forms/application/application.hpp>
 #include <gui_forms/capture/offscreen_raster/offscreen_raster.hpp>
@@ -96,8 +96,8 @@ struct Specimens final {
     std::shared_ptr<ex::PipeRun> pipe{};
     std::unique_ptr<gf::Window> window{};
 
-    [[nodiscard]] std::array<ex::PlantSymbol *, 5> symbols() const {
-        const std::array<ex::PlantSymbol *, 5> all{{tank.get(), plain_tank.get(), pump.get(), valve.get(), pipe.get()}};
+    [[nodiscard]] std::array<ex::PumpStationSymbol *, 5> symbols() const {
+        const std::array<ex::PumpStationSymbol *, 5> all{{tank.get(), plain_tank.get(), pump.get(), valve.get(), pipe.get()}};
         return all;
     }
 };
@@ -121,7 +121,7 @@ Specimens make_specimens() {
     place(*root, made.plain_tank, gf::Rect{180.0, 10.0, 130.0, 300.0});
     place(*root, made.pump, gf::Rect{340.0, 20.0, 72.0, 82.0});
     place(*root, made.valve, gf::Rect{340.0, 140.0, 64.0, 84.0});
-    for (ex::PlantSymbol *symbol : made.symbols())
+    for (ex::PumpStationSymbol *symbol : made.symbols())
         static_cast<void>((*symbol).add_class("equipment"));
     made.window = std::make_unique<gf::Window>(root, gf::Size{460.0, 400.0});
     (*made.window).perform_layout();
@@ -141,10 +141,10 @@ gf::ThemeCompileResult compile_into(gf::Window &window, const gf::ThemePackage &
 // -- packages --------------------------------------------------------------------
 
 void test_packages_need_the_program_types() {
-    for (const ex::PlantRoom room : {ex::PlantRoom::daylight, ex::PlantRoom::night}) {
-        const std::array<gf::ThemePackage, 1> packages{{ex::plant_room_package(room)}};
-        const std::string name = room == ex::PlantRoom::daylight ? "daylight" : "night";
-        const gf::ThemeCompileOptions options = ex::plant_compile_options();
+    for (const ex::PumpStationRoom room : {ex::PumpStationRoom::daylight, ex::PumpStationRoom::night}) {
+        const std::array<gf::ThemePackage, 1> packages{{ex::pump_station_room_package(room)}};
+        const std::string name = room == ex::PumpStationRoom::daylight ? "daylight" : "night";
+        const gf::ThemeCompileOptions options = ex::pump_station_compile_options();
         const gf::ThemeValidation with = gf::validate_theme_packages(packages, gf::ThemeLibrary{}, options);
         for (const gf::ThemeCompileDiagnostic &finding : with.diagnostics)
             std::cerr << gf::format_theme_diagnostic(finding) << '\n';
@@ -154,7 +154,7 @@ void test_packages_need_the_program_types() {
         gf::ThemeCompileOptions stock_only = options;
         stock_only.controls = gf::stock_control_anatomies();
         const gf::ThemeValidation without = gf::validate_theme_packages(packages, gf::ThemeLibrary{}, stock_only);
-        for (const gf::ControlAnatomy &anatomy : ex::plant_control_anatomies()) {
+        for (const gf::ControlAnatomy &anatomy : ex::pump_station_control_anatomies()) {
             const std::string type = kebab(anatomy.control_id);
             bool dropped = false;
             for (const gf::ThemeCompileDiagnostic &finding : without.diagnostics) {
@@ -170,14 +170,14 @@ void test_packages_need_the_program_types() {
 
 void test_roles_follow_the_scheme(gf::Window &window) {
     const gf::ThemeCompileResult compiled =
-        compile_into(window, ex::plant_room_package(ex::PlantRoom::daylight), ex::plant_compile_options());
+        compile_into(window, ex::pump_station_room_package(ex::PumpStationRoom::daylight), ex::pump_station_compile_options());
     require(compiled.succeeded(), "the daylight room compiles");
     const gf::Theme &theme = *compiled.theme();
     gf::MediaFacts light{};
     gf::MediaFacts dark{};
     dark.dark_scheme = true;
-    for (const std::string_view role : {"plant-running", "plant-stopped", "plant-tripped", "plant-warning",
-                                        "plant-liquid", "plant-ink", "plant-disabled"}) {
+    for (const std::string_view role : {"pump-station-running", "pump-station-stopped", "pump-station-tripped", "pump-station-warning",
+                                        "pump-station-liquid", "pump-station-ink", "pump-station-disabled"}) {
         const stxlib::Optional<gf::ThemeRoleColours> by_day = theme.application_role(role, light);
         const stxlib::Optional<gf::ThemeRoleColours> by_night = theme.application_role(role, dark);
         require(by_day.present() && by_night.present(), std::string(role) + " is declared");
@@ -210,7 +210,7 @@ void test_custom_states_select_rules(Specimens &specimens) {
     // One rule per custom state of every type, each its own colour.
     std::string sheet;
     std::size_t serial = 0U;
-    for (const gf::ControlAnatomy &anatomy : ex::plant_control_anatomies()) {
+    for (const gf::ControlAnatomy &anatomy : ex::pump_station_control_anatomies()) {
         for (const gf::CustomStateDeclaration &state : anatomy.custom_states) {
             sheet += kebab(anatomy.control_id) + "::part(" + kebab(probe_part(anatomy)) + "):state(" +
                      kebab(state.name) + ") { color: " + probe_colour(serial) + "; }\n";
@@ -219,13 +219,13 @@ void test_custom_states_select_rules(Specimens &specimens) {
     }
     gf::Window &window = *specimens.window;
     const gf::ThemeCompileResult compiled =
-        compile_into(window, gf::theme_sheet_package(sheet, "custom-states"), ex::plant_compile_options());
+        compile_into(window, gf::theme_sheet_package(sheet, "custom-states"), ex::pump_station_compile_options());
     require(compiled.succeeded(), "the custom-state sheet compiles");
     window.set_theme_override(compiled.theme());
     serial = 0U;
-    const std::array<ex::PlantSymbol *, 4> subjects{
+    const std::array<ex::PumpStationSymbol *, 4> subjects{
         {specimens.tank.get(), specimens.pump.get(), specimens.valve.get(), specimens.pipe.get()}};
-    for (ex::PlantSymbol *subject : subjects) {
+    for (ex::PumpStationSymbol *subject : subjects) {
         const gf::ControlAnatomy &anatomy = (*subject).anatomy();
         const std::string_view part = probe_part(anatomy);
         const gf::ControlVisualRole family = (*subject).part_family(part);
@@ -259,7 +259,7 @@ void draw(gf::OffscreenAttachment &attached, const std::string &what) {
     require(capture.has_value(), what + ": drawn");
 }
 
-void require_parts_published(const ex::PlantSymbol &symbol, std::string_view what) {
+void require_parts_published(const ex::PumpStationSymbol &symbol, std::string_view what) {
     const gf::ControlAnatomy &anatomy = symbol.anatomy();
     const gf::PartGeometryBuffer published = symbol.published_parts();
     require(published.count == anatomy.parts.size(), std::string(what) + ": one record per declared part");
@@ -276,7 +276,7 @@ void require_parts_published(const ex::PlantSymbol &symbol, std::string_view wha
 void test_parts_painted_with_keys(gf::OffscreenRaster &raster, Specimens &specimens) {
     gf::Window &window = *specimens.window;
     const gf::ThemeCompileResult compiled =
-        compile_into(window, ex::plant_room_package(ex::PlantRoom::daylight), ex::plant_compile_options());
+        compile_into(window, ex::pump_station_room_package(ex::PumpStationRoom::daylight), ex::pump_station_compile_options());
     require(compiled.succeeded(), "the daylight room compiles");
     window.set_theme_override(compiled.theme());
     gf::OffscreenAttachment attached(raster, window);
@@ -308,7 +308,7 @@ void test_parts_painted_with_keys(gf::OffscreenRaster &raster, Specimens &specim
     require_parts_published(*specimens.pipe, "the pipe");
     // The standard states each shows: selected, hot and the focus cue
     // (specimen states), and disabled.
-    for (ex::PlantSymbol *symbol : specimens.symbols()) {
+    for (ex::PumpStationSymbol *symbol : specimens.symbols()) {
         if (symbol == specimens.pipe.get())
             continue;
         (*symbol).set_selected(true);
@@ -361,20 +361,20 @@ std::string outside_value(const gf::StylePropertyDeclaration &property) {
 
 void test_style_values_out_of_range_refuse(gf::Window &window) {
     std::size_t tried = 0U;
-    for (const gf::ControlAnatomy &anatomy : ex::plant_control_anatomies()) {
+    for (const gf::ControlAnatomy &anatomy : ex::pump_station_control_anatomies()) {
         for (const gf::StylePropertyDeclaration &property : anatomy.style_properties) {
             const std::string value = outside_value(property);
             if (value.empty())
                 continue;
             const std::string sheet = subject_of(anatomy, property) + " { " + std::string(property.name) + ": " + value + "; }\n";
             const gf::ThemeCompileResult compiled = (*window.resources()).compile_theme_package(
-                gf::theme_sheet_package(sheet, "out-of-range"), gf::ThemeLibrary{}, ex::plant_compile_options());
+                gf::theme_sheet_package(sheet, "out-of-range"), gf::ThemeLibrary{}, ex::pump_station_compile_options());
             require(!compiled.succeeded(), "a package setting " + std::string(property.name) + " of " +
                                                kebab(anatomy.control_id) + " to " + value + " is refused");
             ++tried;
         }
     }
-    require(tried > 0U, "the plant's types register style properties");
+    require(tried > 0U, "the pump station's types register style properties");
 }
 
 // Whether `value` is `property`'s initial value, unauthored.
@@ -399,14 +399,14 @@ bool initial(const gf::StylePropertyDeclaration &property, const gf::StyleValue 
 
 void test_part_value_answers(Specimens &specimens) {
     gf::Window &window = *specimens.window;
-    const std::array<ex::PlantSymbol *, 3> subjects{{specimens.tank.get(), specimens.pump.get(), specimens.valve.get()}};
+    const std::array<ex::PumpStationSymbol *, 3> subjects{{specimens.tank.get(), specimens.pump.get(), specimens.valve.get()}};
     // A theme that sets nothing: every property answers its initial value.
     const gf::ThemeCompileResult empty = compile_into(
-        window, gf::theme_sheet_package("/* sets nothing */\n", "sets-nothing"), ex::plant_compile_options());
+        window, gf::theme_sheet_package("/* sets nothing */\n", "sets-nothing"), ex::pump_station_compile_options());
     require(empty.succeeded(), "an empty sheet compiles");
     window.set_theme_override(empty.theme());
     window.perform_layout();
-    for (ex::PlantSymbol *subject : subjects) {
+    for (ex::PumpStationSymbol *subject : subjects) {
         for (const gf::StylePropertyDeclaration &property : (*subject).anatomy().style_properties) {
             // The form taking states answers the resolved value, never one
             // a transition is moving: the tank's routine read
@@ -421,7 +421,7 @@ void test_part_value_answers(Specimens &specimens) {
     // The daylight room: its values where it sets them, the initial value
     // where it does not (it leaves --symbol-standard alone).
     const gf::ThemeCompileResult daylight =
-        compile_into(window, ex::plant_room_package(ex::PlantRoom::daylight), ex::plant_compile_options());
+        compile_into(window, ex::pump_station_room_package(ex::PumpStationRoom::daylight), ex::pump_station_compile_options());
     require(daylight.succeeded(), "the daylight room compiles");
     window.set_theme_override(daylight.theme());
     window.perform_layout();
@@ -433,7 +433,7 @@ void test_part_value_answers(Specimens &specimens) {
     require(!standard.authored && standard.choice == 0U, "the daylight room leaves --symbol-standard at iso");
     // The night room changes the geometry: a cone head and ISA symbols.
     const gf::ThemeCompileResult night =
-        compile_into(window, ex::plant_room_package(ex::PlantRoom::night), ex::plant_compile_options());
+        compile_into(window, ex::pump_station_room_package(ex::PumpStationRoom::night), ex::pump_station_compile_options());
     require(night.succeeded(), "the night room compiles");
     window.set_theme_override(night.theme());
     // The night room declares the dark scheme alone, so the window takes it,
@@ -453,32 +453,32 @@ void test_part_value_answers(Specimens &specimens) {
 // -- the declarations file -------------------------------------------------------
 
 void test_declarations_file_matches_the_code() {
-    std::ifstream file(POCKET_REFERENCE_PLANT_CONTROLS, std::ios::binary);
-    require(static_cast<bool>(file), std::string("the declarations file reads: ") + POCKET_REFERENCE_PLANT_CONTROLS);
+    std::ifstream file(POCKET_REFERENCE_PUMP_STATION_CONTROLS, std::ios::binary);
+    require(static_cast<bool>(file), std::string("the declarations file reads: ") + POCKET_REFERENCE_PUMP_STATION_CONTROLS);
     std::ostringstream read{};
     read << file.rdbuf();
     const std::string committed = read.str();
-    // The program's types, its primitive, its effect (the plant registry
+    // The program's types, its primitive, its effect (the pump station registry
     // without the built-in effects) and the value it publishes, as the
     // exhibit compiles its packages with them.
-    const gf::ThemeCompileOptions options = ex::plant_compile_options();
+    const gf::ThemeCompileOptions options = ex::pump_station_compile_options();
     gf::ControlDeclarationsSource source{};
-    source.controls = ex::plant_control_anatomies();
-    source.primitives = &ex::plant_primitive_registry();
-    source.effects = &ex::plant_effect_registry();
+    source.controls = ex::pump_station_control_anatomies();
+    source.primitives = &ex::pump_station_primitive_registry();
+    source.effects = &ex::pump_station_effect_registry();
     source.built_in_effects = &gf::built_in_effect_registry();
     source.published_values = options.published_values;
     const std::string declared = gf::write_control_declarations(source);
     if (committed != declared) {
         // What to commit in its place.
-        std::cerr << "plant_equipment.controls should read:\n" << declared;
+        std::cerr << "pump_station_equipment.controls should read:\n" << declared;
     }
-    require(committed == declared, "plant_equipment.controls is what the code declares");
+    require(committed == declared, "pump_station_equipment.controls is what the code declares");
     const gf::ControlDeclarationsRead back = gf::read_control_declarations(committed);
     require(back.declarations != nullptr,
             "the declarations file reads back (line " + std::to_string(back.line) + ": " + back.error + ")");
-    require((*back.declarations).controls().size() == ex::plant_control_anatomies().size(),
-            "the declarations file declares the plant's four types");
+    require((*back.declarations).controls().size() == ex::pump_station_control_anatomies().size(),
+            "the declarations file declares the pump station's four types");
     require((*back.declarations).primitives().find("liquid_surface") != nullptr,
             "the declarations file declares the liquid surface");
     require((*back.declarations).primitives().find("lamp_glow") != nullptr,
@@ -494,37 +494,37 @@ void test_declarations_file_matches_the_code() {
 // -- the exhibit -----------------------------------------------------------------
 
 void test_exhibit_ticks_lay_out_nothing(gf::OffscreenRaster &raster) {
-    std::unique_ptr<gf::Window> window = ex::make_plant_equipment();
+    std::unique_ptr<gf::Window> window = ex::make_pump_station_equipment();
     {
         gf::OffscreenAttachment attached(raster, *window);
-        (*window).resize(ex::plant_equipment_size);
+        (*window).resize(ex::pump_station_equipment_size);
         (*window).perform_layout();
         draw(attached, "the exhibit");
-        std::vector<std::shared_ptr<ex::PlantSymbol>> symbols;
-        for (const std::string_view id : {"plant.t101", "plant.t102", "plant.t103", "plant.p101", "plant.p102",
-                                          "plant.v101", "plant.v102", "plant.v103", "plant.v104", "plant.pipe.0"}) {
-            std::shared_ptr<ex::PlantSymbol> symbol = std::dynamic_pointer_cast<ex::PlantSymbol>((*window).find(id));
+        std::vector<std::shared_ptr<ex::PumpStationSymbol>> symbols;
+        for (const std::string_view id : {"station.t101", "station.t102", "station.t103", "station.p101", "station.p102",
+                                          "station.v101", "station.v102", "station.v103", "station.v104", "station.pipe.0"}) {
+            std::shared_ptr<ex::PumpStationSymbol> symbol = std::dynamic_pointer_cast<ex::PumpStationSymbol>((*window).find(id));
             require(symbol != nullptr, "the exhibit has " + std::string(id));
             symbols.push_back(std::move(symbol));
         }
-        const std::shared_ptr<ex::PumpSymbol> p101 = std::dynamic_pointer_cast<ex::PumpSymbol>((*window).find("plant.p101"));
+        const std::shared_ptr<ex::PumpSymbol> p101 = std::dynamic_pointer_cast<ex::PumpSymbol>((*window).find("station.p101"));
         require((*p101).reading().tripped, "P-101 is tripped when the exhibit opens");
         require((*p101).effect_selection().source == gf::EffectSelectionSource::theme &&
                     (*p101).effect_selection().name == "trip_beacon",
                 "the daylight room names the trip beacon for a tripped pump's lamp");
         std::vector<std::uint64_t> layouts;
-        for (const std::shared_ptr<ex::PlantSymbol> &symbol : symbols)
+        for (const std::shared_ptr<ex::PumpStationSymbol> &symbol : symbols)
             layouts.push_back((*symbol).layouts());
         for (std::size_t tick = 0U; tick < 40U; ++tick) {
-            require(ex::advance_plant_equipment(*window, 1U), "the exhibit advances");
+            require(ex::advance_pump_station_equipment(*window, 1U), "the exhibit advances");
             (*window).perform_layout();
         }
         draw(attached, "the exhibit after forty ticks");
         for (std::size_t index = 0U; index < symbols.size(); ++index)
             require((*symbols[index]).layouts() == layouts[index], (*symbols[index]).tag() + " is not laid out by a tick");
-        require(ex::show_plant_room(*window, ex::PlantRoom::night), "the night room shows");
+        require(ex::show_pump_station_room(*window, ex::PumpStationRoom::night), "the night room shows");
         draw(attached, "the night room");
-        require(ex::show_plant_room(*window, ex::PlantRoom::daylight), "the daylight room shows again");
+        require(ex::show_pump_station_room(*window, ex::PumpStationRoom::daylight), "the daylight room shows again");
         draw(attached, "the daylight room");
     }
     window.reset();
@@ -547,7 +547,7 @@ std::array<std::byte, 4> pixel_at(const gf::WindowCapture &capture, gf::Point po
 void test_liquid_stays_inside_the_shell(gf::OffscreenRaster &raster, Specimens &specimens) {
     gf::Window &window = *specimens.window;
     const gf::ThemeCompileResult compiled =
-        compile_into(window, ex::plant_room_package(ex::PlantRoom::daylight), ex::plant_compile_options());
+        compile_into(window, ex::pump_station_room_package(ex::PumpStationRoom::daylight), ex::pump_station_compile_options());
     require(compiled.succeeded(), "the daylight room compiles");
     window.set_theme_override(compiled.theme());
     gf::OffscreenAttachment attached(raster, window);
@@ -581,12 +581,12 @@ void test_liquid_stays_inside_the_shell(gf::OffscreenRaster &raster, Specimens &
     window.set_theme_override(nullptr);
 }
 
-constexpr std::array<std::string_view, 9> equipment_ids{{"plant.t101", "plant.t102", "plant.t103", "plant.p101",
-                                                         "plant.p102", "plant.v101", "plant.v102", "plant.v103",
-                                                         "plant.v104"}};
+constexpr std::array<std::string_view, 9> equipment_ids{{"station.t101", "station.t102", "station.t103", "station.p101",
+                                                         "station.p102", "station.v101", "station.v102", "station.v103",
+                                                         "station.v104"}};
 
-std::shared_ptr<ex::PlantSymbol> symbol_of(gf::Window &window, std::string_view id) {
-    std::shared_ptr<ex::PlantSymbol> symbol = std::dynamic_pointer_cast<ex::PlantSymbol>(window.find(id));
+std::shared_ptr<ex::PumpStationSymbol> symbol_of(gf::Window &window, std::string_view id) {
+    std::shared_ptr<ex::PumpStationSymbol> symbol = std::dynamic_pointer_cast<ex::PumpStationSymbol>(window.find(id));
     require(symbol != nullptr, "the exhibit has " + std::string(id));
     return symbol;
 }
@@ -598,10 +598,10 @@ bool overlap(gf::Rect first, gf::Rect second) noexcept {
 }
 
 void test_labels_are_clear_of_the_pipes_and_say_each_word_once() {
-    const std::unique_ptr<gf::Window> window = ex::make_plant_equipment();
+    const std::unique_ptr<gf::Window> window = ex::make_pump_station_equipment();
     (*window).perform_layout();
     for (const std::string_view id : equipment_ids) {
-        const std::shared_ptr<ex::PlantSymbol> symbol = symbol_of(*window, id);
+        const std::shared_ptr<ex::PumpStationSymbol> symbol = symbol_of(*window, id);
         const gf::ControlAnatomy &anatomy = (*symbol).anatomy();
         const gf::PartGeometryBuffer published = (*symbol).published_parts();
         for (std::size_t part = 0U; part < anatomy.parts.size() && part < published.count; ++part) {
@@ -609,7 +609,7 @@ void test_labels_are_clear_of_the_pipes_and_say_each_word_once() {
                 continue;
             const gf::Rect label = (*symbol).rectangle_to_window(published.geometry[part].drawn_bounds());
             for (std::size_t index = 0U;; ++index) {
-                const std::shared_ptr<gf::Control> pipe = (*window).find("plant.pipe." + std::to_string(index));
+                const std::shared_ptr<gf::Control> pipe = (*window).find("station.pipe." + std::to_string(index));
                 if (pipe == nullptr) {
                     require(index > 0U, "the exhibit has pipes");
                     break;
@@ -630,16 +630,16 @@ void test_labels_are_clear_of_the_pipes_and_say_each_word_once() {
 
 // The pane follows the equipment, with no tick between.
 void test_the_pane_leaves_a_state_with_the_equipment() {
-    const std::unique_ptr<gf::Window> window = ex::make_plant_equipment();
+    const std::unique_ptr<gf::Window> window = ex::make_pump_station_equipment();
     (*window).perform_layout();
     const std::shared_ptr<gf::Label> shown =
-        std::dynamic_pointer_cast<gf::Label>((*window).find("plant.selected.states"));
+        std::dynamic_pointer_cast<gf::Label>((*window).find("station.selected.states"));
     require(shown != nullptr, "the pane shows the selected equipment's states");
-    const std::shared_ptr<gf::Control> board = (*window).find("plant.board");
+    const std::shared_ptr<gf::Control> board = (*window).find("station.board");
     const gf::Rect bare = (*board).rectangle_to_window(gf::Rect{300.0, 40.0, 1.0, 1.0});
     const gf::Point empty_board{bare.x, bare.y};
     for (const std::string_view id : equipment_ids) {
-        const std::shared_ptr<ex::PlantSymbol> symbol = symbol_of(*window, id);
+        const std::shared_ptr<ex::PumpStationSymbol> symbol = symbol_of(*window, id);
         const gf::Rect face = (*symbol).rectangle_to_window((*symbol).client_rectangle());
         const gf::Point middle{face.x + face.width * 0.5, face.y + face.height * 0.5};
         static_cast<void>((*window).dispatch_pointer({gf::PointerAction::move, gf::PointerButton::none, middle}));
@@ -657,14 +657,14 @@ void test_the_pane_leaves_a_state_with_the_equipment() {
     }
 }
 
-void test_the_plant_keeps_running(gf::OffscreenRaster &raster) {
-    std::unique_ptr<gf::Window> window = ex::make_plant_equipment();
+void test_the_pump_station_keeps_running(gf::OffscreenRaster &raster) {
+    std::unique_ptr<gf::Window> window = ex::make_pump_station_equipment();
     {
         gf::OffscreenAttachment attached(raster, *window);
         (*window).perform_layout();
         draw(attached, "the exhibit");
         const std::shared_ptr<ex::ProcessTank> mix =
-            std::dynamic_pointer_cast<ex::ProcessTank>((*window).find("plant.t102"));
+            std::dynamic_pointer_cast<ex::ProcessTank>((*window).find("station.t102"));
         gf::FrameTime now = gf::FrameClock::now();
         double last = (*mix).reading().temperature;
         std::size_t moved = 0U;
@@ -703,9 +703,9 @@ int main() {
         test_declarations_file_matches_the_code();
         gf::ApplicationConfig config{};
         config.theme.base = gf::ThemeBase::windows_professional;
-        config.theme.controls = ex::plant_control_anatomies();
-        config.theme.effects = &ex::plant_effect_registry();
-        config.theme.primitives = &ex::plant_primitive_registry();
+        config.theme.controls = ex::pump_station_control_anatomies();
+        config.theme.effects = &ex::pump_station_effect_registry();
+        config.theme.primitives = &ex::pump_station_primitive_registry();
         gf::ApplicationCreateResult created = gf::Application::create(std::move(config));
         require(static_cast<bool>(created), "cannot create the application");
         gf::OffscreenRasterCreateResult made = gf::OffscreenRaster::create();
@@ -723,13 +723,13 @@ int main() {
         test_exhibit_ticks_lay_out_nothing(*raster);
         test_labels_are_clear_of_the_pipes_and_say_each_word_once();
         test_the_pane_leaves_a_state_with_the_equipment();
-        test_the_plant_keeps_running(*raster);
+        test_the_pump_station_keeps_running(*raster);
         raster.reset();
         static_cast<void>(gf::Application::shutdown());
-        std::cout << "pocket_reference_plant_tests: all tests passed\n";
+        std::cout << "pocket_reference_pump_station_tests: all tests passed\n";
         return EXIT_SUCCESS;
     } catch (const std::exception &error) {
-        std::cerr << "pocket_reference_plant_tests: " << error.what() << '\n';
+        std::cerr << "pocket_reference_pump_station_tests: " << error.what() << '\n';
         return EXIT_FAILURE;
     }
 }

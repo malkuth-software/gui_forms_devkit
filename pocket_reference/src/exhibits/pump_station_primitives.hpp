@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-// The plant-equipment exhibit's drawing primitives and the registry its
+// The pump-station-equipment exhibit's drawing primitives and the registry its
 // themes select primitives from (theme extension, CONTRACT.md section 3).
 //
 // `liquid_surface` (written `liquid-surface` in a sheet) draws a tank's
@@ -84,10 +84,10 @@ class LampGlowPrimitive final : public gui_forms::EnginePrimitive {
               std::span<const double> prepared, const gui_forms::PartRasterView &destination) const noexcept override;
 };
 
-// The built-in primitives and the plant's, made once as a copy of
-// builtin_primitive_registry() with the plant's registered after them.
+// The built-in primitives and the pump station's, made once as a copy of
+// builtin_primitive_registry() with the pump station's registered after them.
 // Static storage, never changed after it is made: it outlives every theme
 // compiled against it.
-[[nodiscard]] const gui_forms::PrimitiveRegistry &plant_primitive_registry();
+[[nodiscard]] const gui_forms::PrimitiveRegistry &pump_station_primitive_registry();
 
 } // namespace pocket_reference::exhibits

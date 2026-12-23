@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-// The operator station's plant (exhibit operator-station): line 2's batch
+// The pump station (exhibit pump-station-desk): line 2's batch
 // blending, simulated. Three tanks in a row, feed T-101, mix T-102 and
 // product T-103; feed pump P-101 between the first two through V-102,
 // transfer pump P-102 between the last two through V-103; the supply valve
 // V-101 into T-101 and the dispatch valve V-104 out of T-103; heater H-101
 // and agitator M-102 in the mix tank, the heater on a temperature loop
 // (TIC-102) in automatic. No user interface type appears here: the window
-// (operator_station.hpp) shows the state and sends the commands.
+// (pump_station_desk.hpp) shows the state and sends the commands.
 //
-// Time is plant seconds. step(seconds) integrates in steps of at most one
+// Time is station seconds. step(seconds) integrates in steps of at most one
 // second, so the result does not depend on how the caller slices time. The
 // model starts at 06:00:00 and is advanced to 06:30:00 when made, so the
 // trend holds half an hour; at 06:12:40 P-101 trips (motor overload), the
@@ -33,10 +33,10 @@ inline constexpr double dispatch_flow = 4.0;
 inline constexpr double ambient_temperature = 18.0;
 // A tank below this level feeds nothing (the pumps' suction).
 inline constexpr double suction_level = 2.0;
-// The trend: one sample a plant minute, an hour kept.
+// The trend: one sample a station minute, an hour kept.
 inline constexpr double trend_period = 60.0;
 inline constexpr std::size_t trend_capacity = 60U;
-inline constexpr double plant_start = 6.0 * 3600.0;
+inline constexpr double pump_station_start = 6.0 * 3600.0;
 inline constexpr double opened_at = 6.5 * 3600.0;
 inline constexpr double trip_time = 6.0 * 3600.0 + 12.0 * 60.0 + 40.0;
 
@@ -67,7 +67,7 @@ enum class Equipment : std::uint8_t { v101, p101, v102, h101, m102, p102, v103, 
 
 enum class AlarmPriority : std::uint8_t { low, medium, high };
 
-// One alarm: raised at `raised` (plant seconds), active while its condition
+// One alarm: raised at `raised` (station seconds), active while its condition
 // holds, acknowledged by the operator. A cleared, acknowledged alarm is
 // dropped from the list.
 struct Alarm final {
@@ -86,12 +86,12 @@ struct TrendSample final {
     double mix_temperature{};
 };
 
-class PlantModel final {
+class PumpStationModel final {
   public:
     // At 06:00:00, then advanced to 06:30:00 (opened_at).
-    PlantModel();
+    PumpStationModel();
 
-    // Advances `seconds` of plant time (at most an hour; more is cut).
+    // Advances `seconds` of station time (at most an hour; more is cut).
     void step(double seconds);
 
     // Operator commands. Each returns whether it changed anything.
@@ -152,8 +152,8 @@ class PlantModel final {
     std::array<Valve, 4> valves_{};
     std::vector<Alarm> alarms_{};
     std::vector<TrendSample> trend_{};
-    double time_{plant_start};
-    double next_sample_{plant_start};
+    double time_{pump_station_start};
+    double next_sample_{pump_station_start};
     double setpoint_{65.0};
     double heater_output_{};
     bool automatic_{true};
@@ -164,7 +164,7 @@ class PlantModel final {
     std::uint64_t trend_revision_{};
 };
 
-// "06:30:00" for plant seconds.
+// "06:30:00" for station seconds.
 [[nodiscard]] std::string clock_text(double seconds);
 // "28.1" for 28.14 (one decimal).
 [[nodiscard]] std::string one_decimal(double value);

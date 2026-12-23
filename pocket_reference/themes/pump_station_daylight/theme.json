@@ -1,0 +1,8 @@
+{
+  "format": "gui-forms-theme/1",
+  "name": "pump-station-daylight",
+  "version": "0.1.0",
+  "engine": ">=0.3",
+  "sheet": {"path": "pump_station_daylight.theme.css", "sha256": "9a214a2d073a9e6ea842c0129872417d9878cddf11994fa921e75734e2b1c9c5"},
+  "published_values": ["mix-temperature"]
+}

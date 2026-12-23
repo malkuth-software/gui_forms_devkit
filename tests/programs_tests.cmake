@@ -113,10 +113,10 @@ endif()
 if(TARGET pocket-reference-layout-audit-tests)
     add_test(NAME pocket_reference_layout_audit_tests COMMAND pocket-reference-layout-audit-tests)
 endif()
-# Its plant-equipment exhibit: the program's own control types and the two
+# Its pump-station-equipment exhibit: the program's own control types and the two
 # theme packages it ships for them.
-if(TARGET pocket-reference-plant-tests)
-    add_test(NAME pocket_reference_plant_tests COMMAND pocket-reference-plant-tests)
+if(TARGET pocket-reference-pump-station-tests)
+    add_test(NAME pocket_reference_pump_station_tests COMMAND pocket-reference-pump-station-tests)
 endif()
 
 # Each program bundle or folder carries the font licences and no face file

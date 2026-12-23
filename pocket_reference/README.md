@@ -97,9 +97,10 @@ tests/fixtures/reference_fixture.txt tests/fixtures/reference_golden.txt`).
 The reference is the window Pocket Reference opens. Its **Mockups** menu
 opens the other interfaces, each in its own window:
 
-- **Exhibits**, light programs with real behaviour: `operator-station` (a
-  simulated batch-blending line: plant mimic, a tripped pump, valves, trend
-  and alarms), `plant-equipment` (the same plant's tanks, pumps and valves
+- **Exhibits**, light programs with real behaviour: `pump-station-desk` (the
+  pump station's operator's desk over a simulated batch-blending line: mimic, a
+  tripped pump, valves, trend and alarms), `pump-station-equipment` (the same
+  pump station's tanks, pumps and valves
   as the program's own control types, themed by two packages it ships, a
   daylight and a night control room, with a pane showing each part's rules
   and resolved look), `signal-analyser` (a four-channel oscilloscope over synthetic
@@ -119,7 +120,7 @@ From the command line:
 
 ```sh
 PocketReference --list-interfaces              # the catalogue as JSON
-PocketReference --interface=operator-station   # open one as the main window
+PocketReference --interface=pump-station-desk   # open one as the main window
 PocketReference --screenshots shots            # shots/<id>.png for each
 ```
 

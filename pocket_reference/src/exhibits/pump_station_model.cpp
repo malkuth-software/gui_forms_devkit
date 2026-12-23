@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-#include "plant_model.hpp"
+#include "pump_station_model.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -48,7 +48,7 @@ double mixed(double current, double held, double incoming, double volume) noexce
 
 } // namespace
 
-PlantModel::PlantModel() {
+PumpStationModel::PumpStationModel() {
     tanks_[feed] = Tank{"T-101", "FEED", 41.0, ambient_temperature, 30.0, 95.0};
     tanks_[mix] = Tank{"T-102", "MIX", 38.0, 20.0, 10.0, 92.0};
     tanks_[product] = Tank{"T-103", "PRODUCT", 36.0, 24.0, 5.0, 90.0};
@@ -59,10 +59,10 @@ PlantModel::PlantModel() {
     valves_[transfer_valve] = Valve{"V-103", true};
     valves_[dispatch_valve] = Valve{"V-104", true};
     trend_.reserve(trend_capacity);
-    step(opened_at - plant_start);
+    step(opened_at - pump_station_start);
 }
 
-double PlantModel::feed_flow() const noexcept {
+double PumpStationModel::feed_flow() const noexcept {
     const Pump &pump = pumps_[feed_pump];
     const bool moving = pump.running && !pump.tripped && valves_[feed_valve].open &&
                         tanks_[feed].level > suction_level && tanks_[mix].level < 100.0;
@@ -70,7 +70,7 @@ double PlantModel::feed_flow() const noexcept {
     return flow;
 }
 
-double PlantModel::transfer_flow() const noexcept {
+double PumpStationModel::transfer_flow() const noexcept {
     const Pump &pump = pumps_[transfer_pump];
     const bool moving = pump.running && !pump.tripped && valves_[transfer_valve].open &&
                         tanks_[mix].level > suction_level && tanks_[product].level < 100.0;
@@ -78,7 +78,7 @@ double PlantModel::transfer_flow() const noexcept {
     return flow;
 }
 
-void PlantModel::step(double seconds) {
+void PumpStationModel::step(double seconds) {
     double left = std::clamp(seconds, 0.0, 3600.0);
     while (left > 0.0) {
         const double slice = std::min(1.0, left);
@@ -89,7 +89,7 @@ void PlantModel::step(double seconds) {
 
 // One slice of at most a second: the trip, the flows, the heat, then the
 // alarms and the trend.
-void PlantModel::advance(double seconds) {
+void PumpStationModel::advance(double seconds) {
     if (!trip_done_ && time_ + seconds >= trip_time) {
         trip_done_ = true;
         pumps_[feed_pump].tripped = true;
@@ -130,7 +130,7 @@ void PlantModel::advance(double seconds) {
     }
 }
 
-void PlantModel::update_alarms() {
+void PumpStationModel::update_alarms() {
     const Tank &feed_tank = tanks_[feed];
     if (feed_tank.level < feed_tank.low_alarm)
         raise("LT-101", "Feed tank level low", AlarmPriority::medium);
@@ -152,7 +152,7 @@ void PlantModel::update_alarms() {
         clear("LT-103");
 }
 
-void PlantModel::raise(std::string_view tag, std::string_view description, AlarmPriority priority) {
+void PumpStationModel::raise(std::string_view tag, std::string_view description, AlarmPriority priority) {
     for (const Alarm &alarm : alarms_)
         if (alarm.tag == tag && alarm.active)
             return;
@@ -167,7 +167,7 @@ void PlantModel::raise(std::string_view tag, std::string_view description, Alarm
 
 // The condition went away: the alarm goes inactive, and leaves the list
 // once acknowledged. The trip stays until the pump is reset.
-void PlantModel::clear(std::string_view tag) {
+void PumpStationModel::clear(std::string_view tag) {
     for (std::size_t index = 0U; index < alarms_.size(); ++index) {
         Alarm &alarm = alarms_[index];
         if (alarm.tag != tag || !alarm.active)
@@ -180,7 +180,7 @@ void PlantModel::clear(std::string_view tag) {
     }
 }
 
-void PlantModel::take_sample() {
+void PumpStationModel::take_sample() {
     TrendSample sample{};
     sample.time = time_;
     for (std::size_t index = 0U; index < tanks_.size(); ++index)
@@ -192,7 +192,7 @@ void PlantModel::take_sample() {
     ++trend_revision_;
 }
 
-bool PlantModel::start_line() {
+bool PumpStationModel::start_line() {
     bool changed = false;
     for (Pump &pump : pumps_) {
         if (!pump.running && !pump.tripped) {
@@ -207,7 +207,7 @@ bool PlantModel::start_line() {
     return changed;
 }
 
-bool PlantModel::stop_all() {
+bool PumpStationModel::stop_all() {
     bool changed = false;
     for (Pump &pump : pumps_) {
         if (pump.running) {
@@ -226,7 +226,7 @@ bool PlantModel::stop_all() {
     return changed;
 }
 
-bool PlantModel::acknowledge_all() {
+bool PumpStationModel::acknowledge_all() {
     bool changed = false;
     std::vector<Alarm> kept{};
     kept.reserve(alarms_.size());
@@ -246,7 +246,7 @@ bool PlantModel::acknowledge_all() {
     return changed;
 }
 
-bool PlantModel::toggle(Equipment equipment) {
+bool PumpStationModel::toggle(Equipment equipment) {
     switch (equipment) {
     case Equipment::p101:
     case Equipment::p102: {
@@ -286,18 +286,18 @@ bool PlantModel::toggle(Equipment equipment) {
     return false;
 }
 
-void PlantModel::set_setpoint(double celsius) { setpoint_ = std::clamp(celsius, 20.0, 95.0); }
+void PumpStationModel::set_setpoint(double celsius) { setpoint_ = std::clamp(celsius, 20.0, 95.0); }
 
-void PlantModel::set_automatic(bool automatic) { automatic_ = automatic; }
+void PumpStationModel::set_automatic(bool automatic) { automatic_ = automatic; }
 
-void PlantModel::set_pump_speed(std::size_t pump, double percent) {
+void PumpStationModel::set_pump_speed(std::size_t pump, double percent) {
     if (pump < pumps_.size())
         pumps_[pump].speed = std::clamp(percent, 0.0, 100.0);
 }
 
-void PlantModel::set_agitator(bool running) { agitator_ = running; }
+void PumpStationModel::set_agitator(bool running) { agitator_ = running; }
 
-std::size_t PlantModel::active_alarms() const noexcept {
+std::size_t PumpStationModel::active_alarms() const noexcept {
     std::size_t count = 0U;
     for (const Alarm &alarm : alarms_)
         if (alarm.active)
@@ -305,7 +305,7 @@ std::size_t PlantModel::active_alarms() const noexcept {
     return count;
 }
 
-std::size_t PlantModel::unacknowledged_alarms() const noexcept {
+std::size_t PumpStationModel::unacknowledged_alarms() const noexcept {
     std::size_t count = 0U;
     for (const Alarm &alarm : alarms_)
         if (!alarm.acknowledged)
@@ -313,7 +313,7 @@ std::size_t PlantModel::unacknowledged_alarms() const noexcept {
     return count;
 }
 
-std::string PlantModel::equipment_name(Equipment equipment) const {
+std::string PumpStationModel::equipment_name(Equipment equipment) const {
     switch (equipment) {
     case Equipment::v101:
         return "V-101  Supply valve";
@@ -337,7 +337,7 @@ std::string PlantModel::equipment_name(Equipment equipment) const {
     return "Nothing selected";
 }
 
-std::string PlantModel::equipment_state(Equipment equipment) const {
+std::string PumpStationModel::equipment_state(Equipment equipment) const {
     switch (equipment) {
     case Equipment::p101:
     case Equipment::p102: {
@@ -366,7 +366,7 @@ std::string PlantModel::equipment_state(Equipment equipment) const {
     return {};
 }
 
-std::string PlantModel::equipment_action(Equipment equipment) const {
+std::string PumpStationModel::equipment_action(Equipment equipment) const {
     switch (equipment) {
     case Equipment::p101:
     case Equipment::p102: {

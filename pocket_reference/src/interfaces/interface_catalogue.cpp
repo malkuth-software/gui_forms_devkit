@@ -3,8 +3,8 @@
 
 #include "../exhibits/claim_form.hpp"
 #include "../exhibits/node_graph_exhibit.hpp"
-#include "../exhibits/operator_station.hpp"
-#include "../exhibits/plant_equipment.hpp"
+#include "../exhibits/pump_station_desk.hpp"
+#include "../exhibits/pump_station_equipment.hpp"
 #include "../exhibits/signal_analyser.hpp"
 #include "../mockups/card_stream.hpp"
 #include "../mockups/chat_stress.hpp"
@@ -69,14 +69,14 @@ constexpr std::array catalogue{
                   "GUI.Forms' API reference, read from a pack: every control's page with its stock specimen, "
                   "search and history.",
                   gf::Size{1200.0, 800.0}, true, nullptr},
-    InterfaceSpec{exhibits::operator_station_id, "Operator Station", InterfaceGroup::exhibits,
-                  "A batch-blending line's operator station: plant mimic, a tripped pump, valves, trend and "
-                  "alarms, simulated live.",
-                  exhibits::operator_station_size, false, &exhibits::make_operator_station},
-    InterfaceSpec{exhibits::plant_equipment_id, "Plant Equipment", InterfaceGroup::exhibits,
-                  "The station's tanks, pumps and valves as the program's own control types, themed by two "
+    InterfaceSpec{exhibits::pump_station_desk_id, "Pump Station: operator's desk", InterfaceGroup::exhibits,
+                  "The pump station's operator's desk: a mimic of its batch-blending line, a tripped pump, valves, "
+                  "trend and alarms, simulated live.",
+                  exhibits::pump_station_desk_size, false, &exhibits::make_pump_station_desk},
+    InterfaceSpec{exhibits::pump_station_equipment_id, "Pump Station: equipment", InterfaceGroup::exhibits,
+                  "The pump station's tanks, pumps and valves as the program's own control types, themed by two "
                   "packages it ships: a daylight and a night control room.",
-                  exhibits::plant_equipment_size, false, &exhibits::make_plant_equipment},
+                  exhibits::pump_station_equipment_size, false, &exhibits::make_pump_station_equipment},
     InterfaceSpec{exhibits::signal_analyser_id, "Signal Analyser", InterfaceGroup::exhibits,
                   "A four-channel oscilloscope over synthetic signals: trigger, time cursors, FFT spectrum and "
                   "measurements.",

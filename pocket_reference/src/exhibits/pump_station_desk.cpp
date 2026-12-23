@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-#include "operator_station.hpp"
+#include "pump_station_desk.hpp"
 
 #include "exhibit_parts.hpp"
 
@@ -42,9 +42,9 @@ namespace {
 constexpr double board_width = 1008.0;
 constexpr double board_height = 440.0;
 constexpr double maximum_board_scale = 1.3;
-// Real time per tick and plant seconds per tick: twenty times real time.
+// Real time per tick and station seconds per tick: twenty times real time.
 constexpr std::chrono::milliseconds tick_interval{500};
-constexpr double plant_seconds_per_tick = 10.0;
+constexpr double pump_station_seconds_per_tick = 10.0;
 
 struct MimicFrame final {
     double scale{1.0};
@@ -254,23 +254,23 @@ gf::Color pump_colour(const Pump &pump) {
 }
 
 // The mimic's listener: the station's root.
-class PlantViewListener {
+class PumpStationViewListener {
   public:
-    virtual void plant_advanced() = 0;
+    virtual void pump_station_advanced() = 0;
     virtual void equipment_clicked(Equipment equipment) = 0;
 
   protected:
-    ~PlantViewListener() = default;
+    ~PumpStationViewListener() = default;
 };
 
 // -- the mimic -------------------------------------------------------------------
 
-class PlantMimic final : public gf::Control {
+class PumpStationMimic final : public gf::Control {
   public:
-    PlantMimic(gf::StableId stable_id, std::shared_ptr<PlantModel> model)
+    PumpStationMimic(gf::StableId stable_id, std::shared_ptr<PumpStationModel> model)
         : gf::Control(std::move(stable_id)), model_(std::move(model)) {}
 
-    void set_listener(PlantViewListener *listener) noexcept { listener_ = listener; }
+    void set_listener(PumpStationViewListener *listener) noexcept { listener_ = listener; }
 
     void set_selected(Equipment equipment) {
         if (selected_ == equipment)
@@ -281,7 +281,7 @@ class PlantMimic final : public gf::Control {
 
     void on_attached_to_window() override {
         gf::Control::on_attached_to_window();
-        const std::shared_ptr<PlantMimic> self = std::static_pointer_cast<PlantMimic>(shared_from_this());
+        const std::shared_ptr<PumpStationMimic> self = std::static_pointer_cast<PumpStationMimic>(shared_from_this());
         timer_.start(*this, tick_interval, Tick{self});
     }
 
@@ -325,10 +325,10 @@ class PlantMimic final : public gf::Control {
 
   private:
     struct Tick final {
-        std::weak_ptr<PlantMimic> mimic;
+        std::weak_ptr<PumpStationMimic> mimic;
         gf::AnimationTickResult operator()(gf::FrameTime now) const {
             static_cast<void>(now);
-            const std::shared_ptr<PlantMimic> live = mimic.lock();
+            const std::shared_ptr<PumpStationMimic> live = mimic.lock();
             if (!live)
                 return gf::AnimationTickResult::unchanged;
             const gf::AnimationTickResult result = (*live).advance();
@@ -337,15 +337,15 @@ class PlantMimic final : public gf::Control {
     };
 
     gf::AnimationTickResult advance() {
-        (*model_).step(plant_seconds_per_tick);
+        (*model_).step(pump_station_seconds_per_tick);
         invalidate(gf::Dirty::paint);
         if (listener_ != nullptr)
-            (*listener_).plant_advanced();
+            (*listener_).pump_station_advanced();
         return gf::AnimationTickResult::damaged;
     }
 
     void paint_board(gf::Painter &painter, const MimicFrame &frame) const {
-        const PlantModel &model = *model_;
+        const PumpStationModel &model = *model_;
         const std::array<Tank, 3> &tanks = model.tanks();
         const std::array<Pump, 2> &pumps = model.pumps();
         const std::array<Valve, 4> &valves = model.valves();
@@ -440,8 +440,8 @@ class PlantMimic final : public gf::Control {
                   "PRODUCT", palette::ink);
     }
 
-    std::shared_ptr<PlantModel> model_;
-    PlantViewListener *listener_{};
+    std::shared_ptr<PumpStationModel> model_;
+    PumpStationViewListener *listener_{};
     Equipment selected_{Equipment::p102};
     gf::AnimationTimer timer_{};
 };
@@ -458,7 +458,7 @@ constexpr std::array<std::string_view, 4> trend_names{{"T-101 %", "T-102 %", "T-
 
 class TrendChart final : public gf::Control {
   public:
-    TrendChart(gf::StableId stable_id, std::shared_ptr<PlantModel> model)
+    TrendChart(gf::StableId stable_id, std::shared_ptr<PumpStationModel> model)
         : gf::Control(std::move(stable_id)), model_(std::move(model)) {}
 
     // A sample was added: one repaint.
@@ -537,7 +537,7 @@ class TrendChart final : public gf::Control {
     }
 
   private:
-    std::shared_ptr<PlantModel> model_;
+    std::shared_ptr<PumpStationModel> model_;
     // The paint's points, refilled each paint (their capacity kept).
     std::vector<gf::Point> points_{};
 };
@@ -574,14 +574,14 @@ std::string_view priority_name(AlarmPriority priority) {
     return "Medium";
 }
 
-class OperatorStation final : public gf::Panel, public PlantViewListener {
+class PumpStationDesk final : public gf::Panel, public PumpStationViewListener {
   public:
-    explicit OperatorStation(gf::StableId stable_id) : gf::Panel(std::move(stable_id)) {}
+    explicit PumpStationDesk(gf::StableId stable_id) : gf::Panel(std::move(stable_id)) {}
 
     void build() {
-        const double width = operator_station_size.width;
-        const double height = operator_station_size.height;
-        model_ = std::make_shared<PlantModel>();
+        const double width = pump_station_desk_size.width;
+        const double height = pump_station_desk_size.height;
+        model_ = std::make_shared<PumpStationModel>();
 
         toolbar_ = gf::make_control<gf::ToolStrip>(gf::StableId("operator.commands"));
         std::vector<gf::ToolStripItemSpec> commands;
@@ -595,8 +595,8 @@ class OperatorStation final : public gf::Panel, public PlantViewListener {
         (*toolbar_).anchor = anchor_top_wide;
         add_at(*this, toolbar_, gf::Rect{0.0, 0.0, width, bar_height});
 
-        mimic_ = gf::make_control<PlantMimic>(gf::StableId("operator.mimic"), model_);
-        (*mimic_).accessible_name = "Line 2 plant mimic";
+        mimic_ = gf::make_control<PumpStationMimic>(gf::StableId("operator.mimic"), model_);
+        (*mimic_).accessible_name = "Line 2 pump station mimic";
         (*mimic_).anchor = anchor_all;
         add_at(*this, mimic_, gf::Rect{0.0, bar_height, width - side_width, height - bar_height - status_height - bottom_height});
 
@@ -621,26 +621,26 @@ class OperatorStation final : public gf::Panel, public PlantViewListener {
 
         status_ = gf::make_control<gf::StatusStrip>(gf::StableId("operator.status"));
         std::vector<gf::ToolStripItemSpec> status;
-        gf::ToolStripItemSpec plant = tool_item("status.plant", gf::ToolStripItemKind::label, "");
-        plant.spring = true;
-        status.push_back(std::move(plant));
+        gf::ToolStripItemSpec station = tool_item("status.station", gf::ToolStripItemKind::label, "");
+        station.spring = true;
+        status.push_back(std::move(station));
         status.push_back(tool_item("status.batch", gf::ToolStripItemKind::label, ""));
         (*status_).set_items(std::move(status));
         (*status_).anchor = anchor_bottom_wide;
         add_at(*this, status_, gf::Rect{0.0, height - status_height, width, status_height});
 
         (*mimic_).set_listener(this);
-        gf::on((*toolbar_).item_clicked(), *this, &OperatorStation::on_command);
-        gf::on((*setpoint_).value_changed(), *this, &OperatorStation::on_setpoint);
-        gf::on((*automatic_).checked_changed(), *this, &OperatorStation::on_automatic);
-        gf::on((*feed_speed_).value_changed(), *this, &OperatorStation::on_feed_speed);
-        gf::on((*transfer_speed_).value_changed(), *this, &OperatorStation::on_transfer_speed);
-        gf::on((*agitator_).checked_changed(), *this, &OperatorStation::on_agitator);
-        gf::on((*action_).clicked(), *this, &OperatorStation::on_action);
+        gf::on((*toolbar_).item_clicked(), *this, &PumpStationDesk::on_command);
+        gf::on((*setpoint_).value_changed(), *this, &PumpStationDesk::on_setpoint);
+        gf::on((*automatic_).checked_changed(), *this, &PumpStationDesk::on_automatic);
+        gf::on((*feed_speed_).value_changed(), *this, &PumpStationDesk::on_feed_speed);
+        gf::on((*transfer_speed_).value_changed(), *this, &PumpStationDesk::on_transfer_speed);
+        gf::on((*agitator_).checked_changed(), *this, &PumpStationDesk::on_agitator);
+        gf::on((*action_).clicked(), *this, &PumpStationDesk::on_action);
         refresh();
     }
 
-    void plant_advanced() override { refresh(); }
+    void pump_station_advanced() override { refresh(); }
 
     void equipment_clicked(Equipment equipment) override {
         if (equipment == selected_) {
@@ -793,11 +793,11 @@ class OperatorStation final : public gf::Panel, public PlantViewListener {
     }
 
     // What the panel, the alarms, the trend and the status bar show, from
-    // the plant: each control is written only when its text changes, the
+    // the pump station: each control is written only when its text changes, the
     // alarm rows when the list changed, the trend when a sample was added.
     void refresh() {
         const SyncScope syncing(syncing_);
-        const PlantModel &model = *model_;
+        const PumpStationModel &model = *model_;
         set_text(*setpoint_label_, "Setpoint " + std::to_string(static_cast<int>(std::lround(model.setpoint()))) +
                                        " °C");
         set_text(*heater_label_, "Heater output " + one_decimal(model.heater_output()) + " %");
@@ -834,12 +834,12 @@ class OperatorStation final : public gf::Panel, public PlantViewListener {
         }
         const std::size_t active = model.active_alarms();
         const std::size_t unacknowledged = model.unacknowledged_alarms();
-        const std::string plant = "Plant time " + clock_text(model.time()) + "    " + std::to_string(active) +
+        const std::string station = "Station time " + clock_text(model.time()) + "    " + std::to_string(active) +
                                   (active == 1U ? " active alarm, " : " active alarms, ") +
                                   std::to_string(unacknowledged) + " unacknowledged";
-        if (plant != plant_status_) {
-            plant_status_ = plant;
-            (*status_).set_item_text("status.plant", plant);
+        if (station != pump_station_status_) {
+            pump_station_status_ = station;
+            (*status_).set_item_text("status.station", station);
         }
         const std::string batch = "Batch B-2611-07 · T-102 " + one_decimal(model.tanks()[1].temperature) + " °C";
         if (batch != batch_status_) {
@@ -853,9 +853,9 @@ class OperatorStation final : public gf::Panel, public PlantViewListener {
             label.text = text;
     }
 
-    std::shared_ptr<PlantModel> model_{};
+    std::shared_ptr<PumpStationModel> model_{};
     std::shared_ptr<gf::ToolStrip> toolbar_{};
-    std::shared_ptr<PlantMimic> mimic_{};
+    std::shared_ptr<PumpStationMimic> mimic_{};
     std::shared_ptr<TrendChart> trend_{};
     std::shared_ptr<gf::ListView> alarms_{};
     std::shared_ptr<gf::StatusStrip> status_{};
@@ -874,17 +874,17 @@ class OperatorStation final : public gf::Panel, public PlantViewListener {
     Equipment selected_{Equipment::p102};
     std::uint64_t alarm_revision_{~std::uint64_t{0}};
     std::uint64_t trend_revision_{~std::uint64_t{0}};
-    std::string plant_status_{};
+    std::string pump_station_status_{};
     std::string batch_status_{};
     bool syncing_{};
 };
 
 } // namespace
 
-std::unique_ptr<gf::Window> make_operator_station() {
-    std::shared_ptr<OperatorStation> root = gf::make_control<OperatorStation>(gf::StableId("operator.root"));
+std::unique_ptr<gf::Window> make_pump_station_desk() {
+    std::shared_ptr<PumpStationDesk> root = gf::make_control<PumpStationDesk>(gf::StableId("operator.root"));
     (*root).build();
-    std::unique_ptr<gf::Window> window = std::make_unique<gf::Window>(root, operator_station_size);
+    std::unique_ptr<gf::Window> window = std::make_unique<gf::Window>(root, pump_station_desk_size);
     (*window).perform_layout();
     return window;
 }

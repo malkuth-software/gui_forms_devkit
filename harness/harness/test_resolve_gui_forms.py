@@ -97,7 +97,7 @@ class PinTests(unittest.TestCase):
             resolver.load_pin(path)
 
     def test_the_repository_file_names_the_revision_floor(self) -> None:
-        # The theme extension Pocket Reference's plant-equipment exhibit uses first reached
+        # The theme extension Pocket Reference's pump-station-equipment exhibit uses first reached
         # GUI.Forms main at fcb2638a4 (devkit.toml), after the layer-order header paths (b44331f45).
         loaded: resolver.Pin = resolver.load_pin(resolver.DEVKIT_FILE)
         self.assertEqual(loaded.minimum_revision, 'fcb2638a4327bd3dd2c035e65fd34a42a8f459d1')

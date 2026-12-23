@@ -1,8 +1,0 @@
-{
-  "format": "gui-forms-theme/1",
-  "name": "plant-night",
-  "version": "0.1.0",
-  "engine": ">=0.3",
-  "sheet": {"path": "plant_night.theme.css", "sha256": "070b0982a89644ed8f255f559f273ddd051b2c19e03444e7a758b96bc92b11f4"},
-  "published_values": ["mix-temperature"]
-}

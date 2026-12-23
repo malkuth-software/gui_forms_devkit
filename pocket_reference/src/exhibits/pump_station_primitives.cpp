@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-#include "plant_primitives.hpp"
+#include "pump_station_primitives.hpp"
 
 #include <gui_forms/engine/part_generator/part_generator.hpp>
 #include <gui_forms/types/engine_types/engine_types.hpp>
@@ -104,11 +104,11 @@ void add_primitive(gf::PrimitiveRegistry &registry, const gf::EnginePrimitive &p
     if (outcome == gf::RegistrationOutcome::registered)
         return;
     const std::string name(primitive.descriptor().name);
-    std::fprintf(stderr, "Plant equipment: %s not registered: %s\n", name.c_str(),
+    std::fprintf(stderr, "Pump station equipment: %s not registered: %s\n", name.c_str(),
                  gf::registration_outcome_name(outcome));
 }
 
-gf::PrimitiveRegistry make_plant_primitive_registry() {
+gf::PrimitiveRegistry make_pump_station_primitive_registry() {
     static const LiquidSurfacePrimitive liquid{};
     static const LampGlowPrimitive lamp{};
     gf::PrimitiveRegistry registry = gf::builtin_primitive_registry();
@@ -242,8 +242,8 @@ void LampGlowPrimitive::fill(const gf::PrimitiveParameterBlock &parameters, cons
     }
 }
 
-const gf::PrimitiveRegistry &plant_primitive_registry() {
-    static const gf::PrimitiveRegistry registry = make_plant_primitive_registry();
+const gf::PrimitiveRegistry &pump_station_primitive_registry() {
+    static const gf::PrimitiveRegistry registry = make_pump_station_primitive_registry();
     return registry;
 }
 

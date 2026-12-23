@@ -30,9 +30,9 @@
 //
 // Without --pack, the pack beside the program (the bundle's Resources on
 // macOS). --capture draws the window off screen into a PNG and exits.
-#include "exhibits/plant_controls.hpp"
-#include "exhibits/plant_effects.hpp"
-#include "exhibits/plant_primitives.hpp"
+#include "exhibits/pump_station_controls.hpp"
+#include "exhibits/pump_station_effects.hpp"
+#include "exhibits/pump_station_primitives.hpp"
 #include "interfaces/interface_catalogue.hpp"
 #include "interfaces/interface_launcher.hpp"
 #include "pocket_reference_theme.hpp"  // generated from themes/pocket_reference
@@ -327,20 +327,20 @@ int main(int argc, char **argv) {
         config.connect_host = options.screenshots.empty() && options.capture.empty();
         config.theme.base = gf::ThemeBase::windows_professional;
         config.theme.packages.push_back(pocket_reference::pocket_reference_theme());
-        // The program's own control types: the plant-equipment exhibit's,
+        // The program's own control types: the pump-station-equipment exhibit's,
         // so the program's theme, and a user theme the program is started
         // with, may name them. The effects its sheets may name: the
         // built-in ones and the exhibit's.
         std::vector<gf::ControlAnatomy> controls;
-        for (const gf::ControlAnatomy &plant : pocket_reference::exhibits::plant_control_anatomies())
-            controls.push_back(plant);
+        for (const gf::ControlAnatomy &station : pocket_reference::exhibits::pump_station_control_anatomies())
+            controls.push_back(station);
         config.theme.controls = std::span<const gf::ControlAnatomy>(controls.data(), controls.size());
-        config.theme.effects = &pocket_reference::exhibits::plant_effect_registry();
+        config.theme.effects = &pocket_reference::exhibits::pump_station_effect_registry();
         // The primitives its sheets may name: the built-in ones and the
         // exhibit's liquid surface, installed too so a user theme and a
         // control's own sheet may name them.
-        config.theme.primitives = &pocket_reference::exhibits::plant_primitive_registry();
-        gf::install_primitive_registry(&pocket_reference::exhibits::plant_primitive_registry());
+        config.theme.primitives = &pocket_reference::exhibits::pump_station_primitive_registry();
+        gf::install_primitive_registry(&pocket_reference::exhibits::pump_station_primitive_registry());
         gf::ApplicationCreateResult created = gf::Application::create(std::move(config));
         for (const gf::ThemeCompileDiagnostic &finding : created.findings)
             std::cerr << "Pocket Reference theme: " << finding.code << ' ' << finding.file << ':' << finding.line

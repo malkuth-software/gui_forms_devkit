@@ -4,15 +4,15 @@
 // size; every interface but the reference (which needs the pack) is made,
 // attached to an off-screen raster, laid out at its default size and drawn
 // without error; the exhibits open in the state they show (the claim
-// form's banner counts its two issues, the operator station lists its
+// form's banner counts its two issues, the operator's desk lists its
 // alarms, the analyser its measurements, the node graph its values); and
-// the models behind them behave: the plant's trip and alarms, the
+// the models behind them behave: the pump station's trip and alarms, the
 // analyser's FFT, measurements and autoset, the claim rules, the dataflow's
 // evaluation, lamps and flowing links, the chat's generated messages and
 // wrap.
 #include "exhibits/claim_rules.hpp"
 #include "exhibits/node_dataflow.hpp"
-#include "exhibits/plant_model.hpp"
+#include "exhibits/pump_station_model.hpp"
 #include "exhibits/signal_model.hpp"
 #include "interfaces/interface_catalogue.hpp"
 #include "interfaces/interface_launcher.hpp"
@@ -72,7 +72,7 @@ void test_list_names_every_interface() {
         require(pr::find_interface(spec.id) == &spec, std::string(spec.id) + ": found by its id");
     }
     for (const std::string_view id :
-         {"reference", "operator-station", "plant-equipment", "signal-analyser", "claim-form", "node-graph",
+         {"reference", "pump-station-desk", "pump-station-equipment", "signal-analyser", "claim-form", "node-graph",
           "chat-stress"})
         require(ids.contains(id), "the catalogue has " + std::string(id));
     require(pr::interfaces().front().id == "reference", "the reference comes first");
@@ -100,12 +100,12 @@ void check_opening_state(std::string_view id, gf::Window &window) {
     if (id == "claim-form") {
         const std::shared_ptr<gf::InfoBanner> banner = find_control<gf::InfoBanner>(window, "claim.banner");
         require((*banner).title.read() == "2 fields need attention", "the claim's banner counts its two issues");
-    } else if (id == "operator-station") {
+    } else if (id == "pump-station-desk") {
         const std::shared_ptr<gf::ListView> alarms = find_control<gf::ListView>(window, "operator.alarms");
-        require(!(*alarms).items().empty(), "the station lists the plant's alarms");
-    } else if (id == "plant-equipment") {
-        const std::shared_ptr<gf::ListView> parts = find_control<gf::ListView>(window, "plant.parts");
-        require(!(*parts).items().empty(), "the plant pane lists the selected pump's parts");
+        require(!(*alarms).items().empty(), "the operator's desk lists the pump station's alarms");
+    } else if (id == "pump-station-equipment") {
+        const std::shared_ptr<gf::ListView> parts = find_control<gf::ListView>(window, "station.parts");
+        require(!(*parts).items().empty(), "the pump station pane lists the selected pump's parts");
     } else if (id == "signal-analyser") {
         const std::shared_ptr<gf::ListView> table = find_control<gf::ListView>(window, "analyser.measurements");
         require((*table).items().size() == 7U, "the analyser lists seven measurements");
@@ -190,21 +190,21 @@ void test_frame_meter_readings_never_overlap(gf::OffscreenRaster &raster) {
 
 // -- the models ------------------------------------------------------------------------
 
-void test_plant() {
-    ex::PlantModel plant{};
-    require(std::fabs(plant.time() - ex::opened_at) < 0.5, "the plant opens at 06:30");
-    require(plant.pumps()[0].tripped, "P-101 is tripped when the station opens");
+void test_pump_station() {
+    ex::PumpStationModel station{};
+    require(std::fabs(station.time() - ex::opened_at) < 0.5, "the pump station opens at 06:30");
+    require(station.pumps()[0].tripped, "P-101 is tripped when the station opens");
     bool trip_alarm = false;
-    for (const ex::Alarm &alarm : plant.alarms())
+    for (const ex::Alarm &alarm : station.alarms())
         trip_alarm = trip_alarm || (alarm.tag == "P-101" && alarm.priority == ex::AlarmPriority::high);
     require(trip_alarm, "the trip is a high alarm");
-    require(plant.trend().size() >= 30U, "the trend holds the half hour before opening");
-    require(plant.unacknowledged_alarms() > 0U, "the alarms wait for the operator");
-    require(plant.acknowledge_all() && plant.unacknowledged_alarms() == 0U, "Acknowledge alarms acknowledges all");
-    require(plant.toggle(ex::Equipment::p101) && !plant.pumps()[0].tripped, "a click resets the trip");
-    const std::uint64_t revision = plant.trend_revision();
-    plant.step(120.0);
-    require(plant.trend_revision() > revision, "two plant minutes add trend samples");
+    require(station.trend().size() >= 30U, "the trend holds the half hour before opening");
+    require(station.unacknowledged_alarms() > 0U, "the alarms wait for the operator");
+    require(station.acknowledge_all() && station.unacknowledged_alarms() == 0U, "Acknowledge alarms acknowledges all");
+    require(station.toggle(ex::Equipment::p101) && !station.pumps()[0].tripped, "a click resets the trip");
+    const std::uint64_t revision = station.trend_revision();
+    station.step(120.0);
+    require(station.trend_revision() > revision, "two station minutes add trend samples");
     require(ex::clock_text(ex::opened_at) == "06:30:00", "the clock reads 06:30:00");
 }
 
@@ -341,7 +341,7 @@ void test_chat() {
 int main() {
     try {
         test_list_names_every_interface();
-        test_plant();
+        test_pump_station();
         test_signals();
         test_claim_rules();
         test_dataflow();

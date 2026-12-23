@@ -5,7 +5,7 @@
 // the canvas alone. CMakeLists.txt lists this file with
 // gui_forms_verify_effects, so the GUI.Forms plugin's effect pass checks
 // and records it where the toolchain can load the plugin.
-#include "plant_effects.hpp"
+#include "pump_station_effects.hpp"
 
 // Built without the plugin's effect pass, CMake defines this, and the
 // effect registered here runs labelled unverified: a theme may then not
@@ -40,7 +40,7 @@ double advanced_phase(double phase, std::uint32_t ticks, double period) noexcept
     return advanced;
 }
 
-gf::EffectRegistry make_plant_effect_registry() {
+gf::EffectRegistry make_pump_station_effect_registry() {
     gf::EffectRegistry registry = gf::built_in_effect_registry();
     const gf::EffectEntry beacon = gf::make_effect_entry<TripBeacon>();
     static_cast<void>(registry.add(beacon));
@@ -66,8 +66,8 @@ void TripBeacon::run(const gf::EffectView<PumpSymbol> &parent, const gf::EffectF
     canvas.stroke_circle(centre, radius, gf::effect_faded(frame.colours.primary, strength), ring_width);
 }
 
-const gf::EffectRegistry &plant_effect_registry() {
-    static const gf::EffectRegistry registry = make_plant_effect_registry();
+const gf::EffectRegistry &pump_station_effect_registry() {
+    static const gf::EffectRegistry registry = make_pump_station_effect_registry();
     return registry;
 }
 

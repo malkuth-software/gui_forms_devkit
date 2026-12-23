@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-// The plant-equipment exhibit's own control types (plant_equipment.hpp):
-// the equipment of the operator station's line as a program writes it for
+// The pump-station-equipment exhibit's own control types (pump_station_equipment.hpp):
+// the equipment of the pump station's line as a program writes it for
 // itself, themed with the rest of the window instead of drawn with a
 // palette in code. No toolkit ships these; they are the worked example of
 // theming an application's own controls (docs/theming-your-own-controls.md
@@ -27,8 +27,8 @@
 // from the published geometry, follows the framework's states
 // (follow_framework_states) and gives assistive technology a name, a role
 // and a value. No colour is written here: every part is painted through
-// paint_part, and the theme package (themes/plant_daylight,
-// themes/plant_night) gives each part, role and custom state its look.
+// paint_part, and the theme package (themes/pump_station_daylight,
+// themes/pump_station_night) gives each part, role and custom state its look.
 //
 // Style properties (the theme extension): the tank registers
 // --wall-thickness (an arrangement: the liquid's rectangle follows it),
@@ -57,31 +57,31 @@
 
 namespace pocket_reference::exhibits {
 
-class PlantSymbol;
+class PumpStationSymbol;
 
 // What a symbol tells the exhibit. Borrowed: the exhibit outlives the
 // symbols' use of it, or clears it.
-class PlantSymbolListener {
+class PumpStationSymbolListener {
   public:
     // A primary press on the symbol.
-    virtual void symbol_pressed(PlantSymbol &symbol) = 0;
+    virtual void symbol_pressed(PumpStationSymbol &symbol) = 0;
     // Space or Enter on a focused symbol that acts (a pump, a valve).
-    virtual void symbol_activated(PlantSymbol &symbol) = 0;
+    virtual void symbol_activated(PumpStationSymbol &symbol) = 0;
     // The pointer came over the symbol or left it, or its focus or focus
     // cue changed: anatomy_states already answers the new states.
-    virtual void symbol_states_changed(PlantSymbol &symbol) = 0;
+    virtual void symbol_states_changed(PumpStationSymbol &symbol) = 0;
 
   protected:
-    ~PlantSymbolListener() = default;
+    ~PumpStationSymbolListener() = default;
 };
 
 // What the four types share: the tag, the exhibit's selection (shown as
 // the standard `selected` state), the listener, the label and focus parts.
-class PlantSymbol : public gui_forms::Control {
+class PumpStationSymbol : public gui_forms::Control {
   public:
-    PlantSymbol(gui_forms::StableId stable_id, std::string tag);
+    PumpStationSymbol(gui_forms::StableId stable_id, std::string tag);
 
-    void set_listener(PlantSymbolListener *listener) noexcept { listener_ = listener; }
+    void set_listener(PumpStationSymbolListener *listener) noexcept { listener_ = listener; }
     [[nodiscard]] const std::string &tag() const & noexcept { return tag_; }
     const std::string &tag() const && = delete;
     // The exhibit's selection: a state change only (invalidate_states).
@@ -133,7 +133,7 @@ class PlantSymbol : public gui_forms::Control {
     void tell_states();
 
     std::string tag_;
-    PlantSymbolListener *listener_{};
+    PumpStationSymbolListener *listener_{};
     std::uint64_t layouts_{};
     bool selected_{};
 };
@@ -154,7 +154,7 @@ struct TankReading final {
     }
 };
 
-class ProcessTank final : public PlantSymbol {
+class ProcessTank final : public PumpStationSymbol {
   public:
     // `heater`: whether the vessel has a heater (its heater part is
     // present).
@@ -229,7 +229,7 @@ struct PumpReading final {
     }
 };
 
-class PumpSymbol final : public PlantSymbol {
+class PumpSymbol final : public PumpStationSymbol {
   public:
     PumpSymbol(gui_forms::StableId stable_id, std::string tag);
 
@@ -287,7 +287,7 @@ class PumpSymbol final : public PlantSymbol {
     // The lamp part as painted (its key, role, family and states).
     [[nodiscard]] gui_forms::PartPaint lamp_part(const gui_forms::PartGeometry &lamp) const;
     // Attaches the effect the theme names for the lamp in its present
-    // states (or detaches it), checked against the plant's registry.
+    // states (or detaches it), checked against the pump station's registry.
     void sync_effect(const gui_forms::PartPaint &lamp);
     [[nodiscard]] bool effect_moves() const noexcept;
     void update_ambient(bool painting);
@@ -306,7 +306,7 @@ class PumpSymbol final : public PlantSymbol {
 
 // -- valve-symbol ----------------------------------------------------------------
 
-class ValveSymbol final : public PlantSymbol {
+class ValveSymbol final : public PumpStationSymbol {
   public:
     ValveSymbol(gui_forms::StableId stable_id, std::string tag);
 
@@ -352,7 +352,7 @@ class ValveSymbol final : public PlantSymbol {
 
 // -- pipe-run --------------------------------------------------------------------
 
-class PipeRun final : public PlantSymbol {
+class PipeRun final : public PumpStationSymbol {
   public:
     // Horizontal when wider than tall, else vertical.
     explicit PipeRun(gui_forms::StableId stable_id);
@@ -386,9 +386,9 @@ class PipeRun final : public PlantSymbol {
 
 // The four anatomies, for ApplicationThemeConfig::controls and
 // ThemeCompileOptions::controls. Static storage.
-[[nodiscard]] std::span<const gui_forms::ControlAnatomy> plant_control_anatomies() noexcept;
-// The stock control anatomies followed by the plant's: what the exhibit's
+[[nodiscard]] std::span<const gui_forms::ControlAnatomy> pump_station_control_anatomies() noexcept;
+// The stock control anatomies followed by the pump station's: what the exhibit's
 // packages compile with. Static storage.
-[[nodiscard]] std::span<const gui_forms::ControlAnatomy> stock_and_plant_anatomies();
+[[nodiscard]] std::span<const gui_forms::ControlAnatomy> stock_and_pump_station_anatomies();
 
 } // namespace pocket_reference::exhibits

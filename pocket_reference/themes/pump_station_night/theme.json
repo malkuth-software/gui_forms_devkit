@@ -1,0 +1,8 @@
+{
+  "format": "gui-forms-theme/1",
+  "name": "pump-station-night",
+  "version": "0.1.0",
+  "engine": ">=0.3",
+  "sheet": {"path": "pump_station_night.theme.css", "sha256": "9320b9b58ecdafe19ffe48366d7cebaeb8c9716ac6bc8f672939a30c5deb7cdf"},
+  "published_values": ["mix-temperature"]
+}

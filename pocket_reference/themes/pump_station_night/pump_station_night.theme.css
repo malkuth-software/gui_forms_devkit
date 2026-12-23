@@ -1,0 +1,130 @@
+/* SPDX-License-Identifier: MIT */
+/* The pump-station-equipment exhibit's night control room, over the
+   windows-professional base: a dark room. The package declares the dark
+   scheme alone, and the exhibit shows it in a window set to dark, so the
+   stock controls beside the equipment take their dark records too.
+
+   Light text on the dark ground is the green-on-black anchor, #82b361
+   (about 8.6:1 on black), and nothing is brighter; a lamp that is off is
+   dark; a state shows in an outline or a lamp. */
+
+:root {
+  color-scheme: dark;
+  color-roles: pump-station-running from success-on-paper, pump-station-stopped from muted-ink-on-paper, pump-station-tripped from invalid-ink-on-tint, pump-station-warning from pending-ink-on-tint, pump-station-liquid from ink-on-soft-paper, pump-station-ink from ink-on-paper, pump-station-disabled from disabled-ink-on-paper;
+  pump-station-running: #82b361 on #0e120e;
+  pump-station-stopped: #5d6a5e on #0e120e;
+  pump-station-tripped: #d9584a on #241010;
+  pump-station-warning: #c49640 on #221a0a;
+  pump-station-liquid: #6f97a8 on #12303a;
+  pump-station-ink: #82b361 on #0e120e;
+  pump-station-disabled: #4f564f on #0e120e;
+}
+
+panel.pump-station-board::part(face) {
+  background: #0e120e;
+  border: none;
+}
+
+/* -- By class and part: these reach the three equipment types at once. ---
+   A text colour is a named part's, never a role's; an outline is a focus
+   cue's, so the selected equipment's is its selection-focus part's. */
+
+.equipment::part(label) { color: role(pump-station-ink); }
+.equipment::part(label):disabled { color: role(pump-station-disabled); }
+.equipment::role(face):hover { border-color: role(pump-station-ink foreground); }
+.equipment::part(selection-focus):state(selected) { outline: 1px solid role(pump-station-ink foreground); outline-offset: 3px; }
+.equipment::role(face):disabled { opacity: 0.6; }
+
+/* -- process-tank --------------------------------------------------------- */
+
+/* The night room draws the equipment to another drawing standard, with no
+   code for it in the program: a heavy wall, conical heads, a mark every
+   12.5 %, ISA symbols, heavier lines. */
+process-tank::part(shell) {
+  background: linear-gradient(to right, #161c16, #222a22 40%, #141a14);
+  border: 1px solid role(pump-station-stopped foreground);
+  --wall-thickness: 3px;
+  --head-shape: cone;
+}
+process-tank::part(liquid) {
+  primitive: liquid-surface;
+  meniscus: 1;
+  bands: 5;
+  shade: 0.3;
+  --liquid-colour: role(pump-station-liquid background);
+  transition: --liquid-colour 200ms ease-out;
+}
+process-tank::part(liquid):state(high-level) {
+  --liquid-colour: color-mix(in oklab, role(pump-station-liquid background), role(pump-station-warning foreground) 35%);
+}
+process-tank::part(liquid):state(low-level) {
+  --liquid-colour: color-mix(in oklab, role(pump-station-liquid background), role(pump-station-tripped background) 50%);
+}
+process-tank::part(level-marks) { background: role(pump-station-stopped foreground); color: role(pump-station-stopped foreground); --level-marks: 8; }
+process-tank::part(setpoint-mark) { background: role(pump-station-warning foreground); color: role(pump-station-warning foreground); }
+process-tank::part(setpoint-mark):state(high-level) { background: role(pump-station-tripped foreground); color: role(pump-station-tripped foreground); }
+process-tank::part(label):state(high-level) { color: role(pump-station-tripped); }
+process-tank::part(label):state(low-level) { color: role(pump-station-warning); }
+
+/* The heater lamp: out while off; lit while heating, its glow following
+   the mix temperature the program publishes, drawn by the program's
+   lamp-glow primitive. */
+process-tank::part(heater) {
+  background: #080a08;
+  border: 1px solid role(pump-station-stopped foreground);
+}
+process-tank::part(heater):state(heating) {
+  background: linear-gradient(to bottom, #c98a32, #8a4a12);
+  primitive: lamp-glow;
+  strength: clamp(0.3, calc((var(--mix-temperature) - 20) / 60), 1);
+}
+
+/* -- pump-symbol ---------------------------------------------------------- */
+
+pump-symbol::part(casing) {
+  background: radial-gradient(at 40% 35%, #242c24, #161c16);
+  border: 1px solid role(pump-station-stopped foreground);
+}
+pump-symbol::part(casing):state(running) { border-color: role(pump-station-running foreground); }
+pump-symbol::part(casing):state(tripped) { border-color: role(pump-station-tripped foreground); }
+pump-symbol::part(impeller) { glyph-color: role(pump-station-stopped foreground); }
+pump-symbol::part(impeller):state(running) { glyph-color: role(pump-station-running foreground); }
+pump-symbol, valve-symbol { --symbol-standard: isa; }
+pump-symbol::part(ports) { background: role(pump-station-stopped foreground); color: role(pump-station-stopped foreground); --line-weight: 2.5px; }
+pump-symbol::part(lamp) {
+  background: #080a08;
+  border: 1px solid role(pump-station-stopped foreground);
+}
+pump-symbol::part(lamp):state(running) { background: radial-gradient(at 40% 35%, #a6cf86, #5f8f45); }
+pump-symbol::part(lamp):state(tripped) {
+  background: radial-gradient(at 40% 35%, #e98a7e, #b33a2e);
+  effect: trip-beacon;
+  effect-primary: role(pump-station-tripped);
+  effect-secondary: role(pump-station-tripped);
+}
+pump-symbol::part(label):state(tripped) { color: role(pump-station-tripped); }
+
+/* -- valve-symbol --------------------------------------------------------- */
+
+valve-symbol::part(body) {
+  background: #181e18;
+  border: 1px solid role(pump-station-stopped foreground);
+}
+valve-symbol::part(body):state(valve-open) {
+  background: color-mix(in oklab, #181e18, role(pump-station-running foreground) 14%);
+  border-color: role(pump-station-running foreground);
+}
+valve-symbol::part(stem) { background: role(pump-station-stopped foreground); color: role(pump-station-stopped foreground); --line-weight: 2px; }
+valve-symbol::part(actuator) {
+  background: linear-gradient(to bottom, #222a22, #141a14);
+  border: 1px solid role(pump-station-stopped foreground);
+}
+
+/* -- pipe-run ------------------------------------------------------------- */
+
+pipe-run::part(wall) {
+  background: #222a22;
+  border: none;
+}
+pipe-run::part(bore) { background: #121712; }
+pipe-run::part(bore):state(flowing) { background: role(pump-station-liquid background); }

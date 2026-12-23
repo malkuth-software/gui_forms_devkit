@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
-#include "plant_equipment.hpp"
+#include "pump_station_equipment.hpp"
 
 #include "exhibit_parts.hpp"
-#include "plant_controls.hpp"
-#include "plant_effects.hpp"
-#include "plant_model.hpp"
-#include "plant_primitives.hpp"
-#include "plant_daylight_theme.hpp" // generated from themes/plant_daylight
-#include "plant_night_theme.hpp"    // generated from themes/plant_night
+#include "pump_station_controls.hpp"
+#include "pump_station_effects.hpp"
+#include "pump_station_model.hpp"
+#include "pump_station_primitives.hpp"
+#include "pump_station_daylight_theme.hpp" // generated from themes/pump_station_daylight
+#include "pump_station_night_theme.hpp"    // generated from themes/pump_station_night
 
 #include <gui_forms/animation/animation_timer/animation_timer.hpp>
 #include <gui_forms/control/product/resolved_product.hpp>
@@ -42,9 +42,9 @@
 namespace pocket_reference::exhibits {
 namespace {
 
-// Real time per tick and plant seconds per tick: twenty times real time.
+// Real time per tick and station seconds per tick: twenty times real time.
 constexpr std::chrono::milliseconds tick_interval{500};
-constexpr double plant_seconds_per_tick = 10.0;
+constexpr double pump_station_seconds_per_tick = 10.0;
 
 constexpr double side_width = 300.0;
 constexpr double bar_height = 28.0;
@@ -148,11 +148,11 @@ std::string_view trimmed(std::string_view text) noexcept {
 }
 
 // The most at-rule blocks the reader follows into; deeper ones are read
-// as their outermost block (the plant's sheets nest one).
+// as their outermost block (the pump station's sheets nest one).
 constexpr std::size_t maximum_block_depth = 4U;
 
 // The style rules of `sheet` whose selector names `type` (kebab case) or the
-// class `.equipment`, which reaches every plant symbol: their first line,
+// class `.equipment`, which reaches every pump station symbol: their first line,
 // their selector (after any @media they sit in) and their declarations.
 // A lexical reader, not the compiler: comments are skipped, at-rule blocks
 // entered, and each style rule read to its closing brace (style rules do
@@ -228,25 +228,25 @@ void collect_rules(std::string_view sheet, std::string_view type, std::vector<Sh
 
 // -- the board -------------------------------------------------------------------
 
-class PlantTickListener {
+class PumpStationTickListener {
   public:
-    virtual void plant_tick() = 0;
+    virtual void pump_station_tick() = 0;
 
   protected:
-    ~PlantTickListener() = default;
+    ~PumpStationTickListener() = default;
 };
 
 // The board the equipment stands on: a stock panel (its ground is the
-// sheet's `panel.plant-board::part(face)`) that carries the plant's timer.
-class PlantBoard final : public gf::Panel {
+// sheet's `panel.pump-station-board::part(face)`) that carries the pump station's timer.
+class PumpStationBoard final : public gf::Panel {
   public:
-    explicit PlantBoard(gf::StableId stable_id) : gf::Panel(std::move(stable_id)) {}
+    explicit PumpStationBoard(gf::StableId stable_id) : gf::Panel(std::move(stable_id)) {}
 
-    void set_listener(PlantTickListener *listener) noexcept { listener_ = listener; }
+    void set_listener(PumpStationTickListener *listener) noexcept { listener_ = listener; }
 
     void on_attached_to_window() override {
         gf::Panel::on_attached_to_window();
-        const std::shared_ptr<PlantBoard> self = std::static_pointer_cast<PlantBoard>(shared_from_this());
+        const std::shared_ptr<PumpStationBoard> self = std::static_pointer_cast<PumpStationBoard>(shared_from_this());
         timer_.start(*this, tick_interval, Tick{self});
     }
 
@@ -262,22 +262,22 @@ class PlantBoard final : public gf::Panel {
 
   private:
     struct Tick final {
-        std::weak_ptr<PlantBoard> board;
+        std::weak_ptr<PumpStationBoard> board;
         gf::AnimationTickResult operator()(gf::FrameTime now) const {
             static_cast<void>(now);
-            const std::shared_ptr<PlantBoard> live = board.lock();
+            const std::shared_ptr<PumpStationBoard> live = board.lock();
             if (!live || (*live).listener_ == nullptr)
                 return gf::AnimationTickResult::unchanged;
-            (*(*live).listener_).plant_tick();
+            (*(*live).listener_).pump_station_tick();
             // The tick writes to the equipment and the pane, which mark their
             // own damage; the board itself is not painted by it. `damaged`
             // would have the timer wait for a paint of the board that never
-            // comes, and the plant would stand still after one tick.
+            // comes, and the pump station would stand still after one tick.
             return gf::AnimationTickResult::unchanged;
         }
     };
 
-    PlantTickListener *listener_{};
+    PumpStationTickListener *listener_{};
     gf::AnimationTimer timer_{};
 };
 
@@ -315,19 +315,19 @@ struct Placement final {
 };
 
 constexpr std::array<Placement, 3> tank_places{{
-    {"plant.t101", gf::Rect{88.0, 118.0, 168.0, 330.0}},
-    {"plant.t102", gf::Rect{378.0, 98.0, 198.0, 360.0}},
-    {"plant.t103", gf::Rect{678.0, 118.0, 168.0, 330.0}},
+    {"station.t101", gf::Rect{88.0, 118.0, 168.0, 330.0}},
+    {"station.t102", gf::Rect{378.0, 98.0, 198.0, 360.0}},
+    {"station.t103", gf::Rect{678.0, 118.0, 168.0, 330.0}},
 }};
 constexpr std::array<Placement, 2> pump_places{{
-    {"plant.p101", gf::Rect{214.0, 466.0, 72.0, 82.0}},
-    {"plant.p102", gf::Rect{494.0, 466.0, 72.0, 82.0}},
+    {"station.p101", gf::Rect{214.0, 466.0, 72.0, 82.0}},
+    {"station.p102", gf::Rect{494.0, 466.0, 72.0, 82.0}},
 }};
 constexpr std::array<Placement, 4> valve_places{{
-    {"plant.v101", gf::Rect{16.0, 164.0, 64.0, 84.0}},
-    {"plant.v102", gf::Rect{298.0, 464.0, 64.0, 84.0}},
-    {"plant.v103", gf::Rect{578.0, 464.0, 64.0, 84.0}},
-    {"plant.v104", gf::Rect{788.0, 464.0, 64.0, 84.0}},
+    {"station.v101", gf::Rect{16.0, 164.0, 64.0, 84.0}},
+    {"station.v102", gf::Rect{298.0, 464.0, 64.0, 84.0}},
+    {"station.v103", gf::Rect{578.0, 464.0, 64.0, 84.0}},
+    {"station.v104", gf::Rect{788.0, 464.0, 64.0, 84.0}},
 }};
 constexpr std::array<std::string_view, 4> valve_tags{{"V-101", "V-102", "V-103", "V-104"}};
 constexpr std::array<Equipment, 4> valve_equipment{{Equipment::v101, Equipment::v102, Equipment::v103, Equipment::v104}};
@@ -355,11 +355,11 @@ constexpr std::array<PipePlace, 13> pipe_places{{
     {gf::Rect{744.0, 494.0, 136.0, 12.0}, Line::dispatch},
 }};
 
-std::string_view room_name(PlantRoom room) noexcept {
+std::string_view room_name(PumpStationRoom room) noexcept {
     switch (room) {
-    case PlantRoom::daylight:
+    case PumpStationRoom::daylight:
         return "Daylight control room";
-    case PlantRoom::night:
+    case PumpStationRoom::night:
         return "Night control room";
     }
     return "Daylight control room";
@@ -376,46 +376,46 @@ class SyncScope final {
     bool &flag_;
 };
 
-class PlantEquipment final : public gf::Panel, public PlantSymbolListener, public PlantTickListener {
+class PumpStationEquipment final : public gf::Panel, public PumpStationSymbolListener, public PumpStationTickListener {
   public:
-    explicit PlantEquipment(gf::StableId stable_id) : gf::Panel(std::move(stable_id)) {}
+    explicit PumpStationEquipment(gf::StableId stable_id) : gf::Panel(std::move(stable_id)) {}
 
     void build() {
-        const double width = plant_equipment_size.width;
-        const double height = plant_equipment_size.height;
-        model_ = std::make_shared<PlantModel>();
-        daylight_package_ = plant_room_package(PlantRoom::daylight);
-        night_package_ = plant_room_package(PlantRoom::night);
+        const double width = pump_station_equipment_size.width;
+        const double height = pump_station_equipment_size.height;
+        model_ = std::make_shared<PumpStationModel>();
+        daylight_package_ = pump_station_room_package(PumpStationRoom::daylight);
+        night_package_ = pump_station_room_package(PumpStationRoom::night);
 
-        toolbar_ = gf::make_control<gf::ToolStrip>(gf::StableId("plant.commands"));
+        toolbar_ = gf::make_control<gf::ToolStrip>(gf::StableId("station.commands"));
         (*toolbar_).anchor = anchor_top_wide;
         add_at(*this, toolbar_, gf::Rect{0.0, 0.0, width, bar_height});
         write_toolbar();
 
-        board_ = gf::make_control<PlantBoard>(gf::StableId("plant.board"));
-        static_cast<void>((*board_).add_class("plant-board"));
-        (*board_).accessible_name = "Line 2 plant";
+        board_ = gf::make_control<PumpStationBoard>(gf::StableId("station.board"));
+        static_cast<void>((*board_).add_class("pump-station-board"));
+        (*board_).accessible_name = "Line 2 pump station";
         (*board_).anchor = anchor_all;
         add_at(*this, board_, gf::Rect{0.0, bar_height, width - side_width, height - bar_height - status_height});
         build_board();
 
         build_side(width, height);
 
-        status_ = gf::make_control<gf::StatusStrip>(gf::StableId("plant.status"));
+        status_ = gf::make_control<gf::StatusStrip>(gf::StableId("station.status"));
         std::vector<gf::ToolStripItemSpec> status;
-        gf::ToolStripItemSpec plant = tool_item("status.plant", gf::ToolStripItemKind::label, "");
-        plant.spring = true;
-        status.push_back(std::move(plant));
+        gf::ToolStripItemSpec station = tool_item("status.station", gf::ToolStripItemKind::label, "");
+        station.spring = true;
+        status.push_back(std::move(station));
         status.push_back(tool_item("status.room", gf::ToolStripItemKind::label, std::string(room_name(room_))));
         (*status_).set_items(std::move(status));
         (*status_).anchor = anchor_bottom_wide;
         add_at(*this, status_, gf::Rect{0.0, height - status_height, width, status_height});
 
         (*board_).set_listener(this);
-        gf::on((*toolbar_).item_clicked(), *this, &PlantEquipment::on_command);
-        gf::on((*toolbar_).drop_down_item_invoked(), *this, &PlantEquipment::on_room_chosen);
-        gf::on((*action_).clicked(), *this, &PlantEquipment::on_action);
-        gf::on((*operator_control_).checked_changed(), *this, &PlantEquipment::on_operator_control);
+        gf::on((*toolbar_).item_clicked(), *this, &PumpStationEquipment::on_command);
+        gf::on((*toolbar_).drop_down_item_invoked(), *this, &PumpStationEquipment::on_room_chosen);
+        gf::on((*action_).clicked(), *this, &PumpStationEquipment::on_action);
+        gf::on((*operator_control_).checked_changed(), *this, &PumpStationEquipment::on_operator_control);
         sync_symbols();
         select(pumps_[0].get());
     }
@@ -424,13 +424,13 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
     // daylight room. A refused package is reported on stderr and leaves
     // the window's theme as it was.
     void install_rooms(gf::Window &window) {
-        const gf::ThemeCompileOptions options = plant_compile_options();
+        const gf::ThemeCompileOptions options = pump_station_compile_options();
         daylight_ = compile_room(window, daylight_package_, options);
         night_ = compile_room(window, night_package_, options);
-        apply_room(window, PlantRoom::daylight);
+        apply_room(window, PumpStationRoom::daylight);
     }
 
-    bool show_room(PlantRoom room) {
+    bool show_room(PumpStationRoom room) {
         const gf::BorrowedPointer<gf::Window> shown_in = window();
         if (shown_in == nullptr)
             return false;
@@ -440,14 +440,14 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
 
     void advance(std::size_t ticks) {
         for (std::size_t tick = 0U; tick < ticks; ++tick)
-            (*model_).step(plant_seconds_per_tick);
+            (*model_).step(pump_station_seconds_per_tick);
         sync_symbols();
         refresh();
     }
 
-    void plant_tick() override { advance(1U); }
+    void pump_station_tick() override { advance(1U); }
 
-    void symbol_pressed(PlantSymbol &symbol) override {
+    void symbol_pressed(PumpStationSymbol &symbol) override {
         if (&symbol == selected_) {
             act_on(symbol);
             return;
@@ -455,14 +455,14 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
         select(&symbol);
     }
 
-    void symbol_activated(PlantSymbol &symbol) override {
+    void symbol_activated(PumpStationSymbol &symbol) override {
         if (&symbol != selected_)
             select(&symbol);
         if (symbol.acts())
             act_on(symbol);
     }
 
-    void symbol_states_changed(PlantSymbol &symbol) override {
+    void symbol_states_changed(PumpStationSymbol &symbol) override {
         if (&symbol == selected_)
             refresh();
     }
@@ -493,27 +493,27 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
     // shown: written when the room changes.
     void write_toolbar() {
         std::vector<gf::ToolStripItemSpec> commands;
-        commands.push_back(tool_item("plant.start", gf::ToolStripItemKind::button, "Start line"));
-        commands.push_back(tool_item("plant.stop", gf::ToolStripItemKind::button, "Stop all"));
-        commands.push_back(tool_item("plant.acknowledge", gf::ToolStripItemKind::button, "Acknowledge alarms"));
-        commands.push_back(tool_item("plant.separator", gf::ToolStripItemKind::separator, ""));
-        gf::ToolStripItemSpec rooms = tool_item("plant.room", gf::ToolStripItemKind::drop_down_button, "Room");
-        gf::MenuItemSpec daylight("room.daylight", gf::MenuItemKind::radio, {}, std::string(room_name(PlantRoom::daylight)));
-        daylight.checked = room_ == PlantRoom::daylight;
-        gf::MenuItemSpec night("room.night", gf::MenuItemKind::radio, {}, std::string(room_name(PlantRoom::night)));
-        night.checked = room_ == PlantRoom::night;
+        commands.push_back(tool_item("station.start", gf::ToolStripItemKind::button, "Start line"));
+        commands.push_back(tool_item("station.stop", gf::ToolStripItemKind::button, "Stop all"));
+        commands.push_back(tool_item("station.acknowledge", gf::ToolStripItemKind::button, "Acknowledge alarms"));
+        commands.push_back(tool_item("station.separator", gf::ToolStripItemKind::separator, ""));
+        gf::ToolStripItemSpec rooms = tool_item("station.room", gf::ToolStripItemKind::drop_down_button, "Room");
+        gf::MenuItemSpec daylight("room.daylight", gf::MenuItemKind::radio, {}, std::string(room_name(PumpStationRoom::daylight)));
+        daylight.checked = room_ == PumpStationRoom::daylight;
+        gf::MenuItemSpec night("room.night", gf::MenuItemKind::radio, {}, std::string(room_name(PumpStationRoom::night)));
+        night.checked = room_ == PumpStationRoom::night;
         rooms.drop_down.push_back(std::move(daylight));
         rooms.drop_down.push_back(std::move(night));
         commands.push_back(std::move(rooms));
-        commands.push_back(tool_item("plant.note", gf::ToolStripItemKind::label,
+        commands.push_back(tool_item("station.note", gf::ToolStripItemKind::label,
                                      "Line 2 equipment as the program's own control types (simulation)"));
         (*toolbar_).set_items(std::move(commands));
     }
 
     void build_board() {
-        PlantBoard &board = *board_;
+        PumpStationBoard &board = *board_;
         for (const PipePlace &place : pipe_places) {
-            const std::string id = "plant.pipe." + std::to_string(pipes_.size());
+            const std::string id = "station.pipe." + std::to_string(pipes_.size());
             std::shared_ptr<PipeRun> pipe = gf::make_control<PipeRun>(gf::StableId(id));
             add_at(board, pipe, place.bounds);
             pipes_.push_back(std::move(pipe));
@@ -547,7 +547,7 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
         }
     }
 
-    void prepare_symbol(PlantSymbol &symbol) {
+    void prepare_symbol(PumpStationSymbol &symbol) {
         // One class on every symbol, so a rule by the class reaches the
         // three types at once (`.equipment::part(label)`).
         static_cast<void>(symbol.add_class("equipment"));
@@ -555,39 +555,39 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
     }
 
     void build_side(double width, double height) {
-        side_ = gf::make_control<gf::Panel>(gf::StableId("plant.pane"));
-        static_cast<void>((*side_).add_class("plant-pane"));
+        side_ = gf::make_control<gf::Panel>(gf::StableId("station.pane"));
+        static_cast<void>((*side_).add_class("pump-station-pane"));
         (*side_).anchor = anchor_right_tall;
         add_at(*this, side_, gf::Rect{width - side_width, bar_height, side_width, height - bar_height - status_height});
         gf::Panel &side = *side_;
         const double inner = side_width - 24.0;
-        add_at(side, make_label("plant.pane.selected", "Selected equipment", 12.0, 700), gf::Rect{12.0, 10.0, inner, 20.0});
-        selected_name_ = make_label("plant.selected.name", "", 12.0);
+        add_at(side, make_label("station.pane.selected", "Selected equipment", 12.0, 700), gf::Rect{12.0, 10.0, inner, 20.0});
+        selected_name_ = make_label("station.selected.name", "", 12.0);
         add_at(side, selected_name_, gf::Rect{12.0, 32.0, inner, 20.0});
-        selected_states_ = make_label("plant.selected.states", "", 11.0);
+        selected_states_ = make_label("station.selected.states", "", 11.0);
         add_at(side, selected_states_, gf::Rect{12.0, 52.0, inner, 20.0});
-        action_ = gf::make_control<gf::Button>(gf::StableId("plant.selected.action"), "Stop");
+        action_ = gf::make_control<gf::Button>(gf::StableId("station.selected.action"), "Stop");
         add_at(side, action_, gf::Rect{12.0, 76.0, 120.0, 28.0});
-        operator_control_ = gf::make_control<gf::CheckBox>(gf::StableId("plant.operator"), "Operator control");
+        operator_control_ = gf::make_control<gf::CheckBox>(gf::StableId("station.operator"), "Operator control");
         (*operator_control_).checked = true;
         add_at(side, operator_control_, gf::Rect{142.0, 78.0, inner - 130.0, 24.0});
 
-        add_at(side, make_label("plant.pane.parts", "Parts", 12.0, 700), gf::Rect{12.0, 114.0, inner, 20.0});
-        parts_ = details_list("plant.parts", "Parts of the selected equipment",
+        add_at(side, make_label("station.pane.parts", "Parts", 12.0, 700), gf::Rect{12.0, 114.0, inner, 20.0});
+        parts_ = details_list("station.parts", "Parts of the selected equipment",
                               {gf::ListViewColumn{"part", "Part", 96.0}, gf::ListViewColumn{"role", "Role", 80.0},
                                gf::ListViewColumn{"shown", "Shown", 96.0}});
         add_at(side, parts_, gf::Rect{12.0, 136.0, inner, 132.0});
 
-        rules_caption_ = make_label("plant.pane.rules", "", 12.0, 700);
+        rules_caption_ = make_label("station.pane.rules", "", 12.0, 700);
         add_at(side, rules_caption_, gf::Rect{12.0, 276.0, inner, 20.0});
-        rules_ = details_list("plant.rules", "Rules of the active package that name it",
+        rules_ = details_list("station.rules", "Rules of the active package that name it",
                               {gf::ListViewColumn{"line", "Line", 40.0}, gf::ListViewColumn{"selector", "Selector", 150.0},
                                gf::ListViewColumn{"declarations", "Declarations", 260.0}});
         add_at(side, rules_, gf::Rect{12.0, 298.0, inner, 150.0});
 
-        add_at(side, make_label("plant.pane.resolved", "What its parts resolve to", 12.0, 700),
+        add_at(side, make_label("station.pane.resolved", "What its parts resolve to", 12.0, 700),
                gf::Rect{12.0, 456.0, inner, 20.0});
-        resolved_ = details_list("plant.resolved", "What the selected equipment's parts resolve to",
+        resolved_ = details_list("station.resolved", "What the selected equipment's parts resolve to",
                                  {gf::ListViewColumn{"part", "Part", 84.0}, gf::ListViewColumn{"drawn", "Drawn by", 96.0},
                                   gf::ListViewColumn{"effect", "Effect", 80.0}, gf::ListViewColumn{"text", "Text", 64.0}});
         add_at(side, resolved_, gf::Rect{12.0, 478.0, inner, 132.0});
@@ -611,12 +611,12 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
         gf::ThemeCompileResult compiled =
             (*window.resources()).compile_theme_package(package, gf::ThemeLibrary{}, options);
         for (const gf::ThemeCompileDiagnostic &finding : compiled.diagnostics())
-            std::cerr << "Plant equipment theme: " << gf::format_theme_diagnostic(finding) << '\n';
+            std::cerr << "Pump station equipment theme: " << gf::format_theme_diagnostic(finding) << '\n';
         return compiled;
     }
 
-    void apply_room(gf::Window &window, PlantRoom room) {
-        const gf::ThemeCompileResult &compiled = room == PlantRoom::daylight ? daylight_ : night_;
+    void apply_room(gf::Window &window, PumpStationRoom room) {
+        const gf::ThemeCompileResult &compiled = room == PumpStationRoom::daylight ? daylight_ : night_;
         room_ = room;
         if (compiled.succeeded())
             window.set_theme_override(compiled.theme());
@@ -624,7 +624,7 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
         // scheme alone, and the window's stock controls take their dark
         // records with it. The daylight room follows the application.
         gf::PresentationOverrides overrides{};
-        if (room == PlantRoom::night)
+        if (room == PumpStationRoom::night)
             overrides.colour_scheme = stxlib::Optional<gf::ColourScheme>::of(gf::ColourScheme::dark);
         window.set_presentation_overrides(overrides);
         write_toolbar();
@@ -635,15 +635,15 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
     }
 
     const gf::ThemePackage &active_package() const noexcept {
-        if (room_ == PlantRoom::night)
+        if (room_ == PumpStationRoom::night)
             return night_package_;
         return daylight_package_;
     }
 
-    // The plant's state onto the symbols: each setter marks only what
+    // The pump station's state onto the symbols: each setter marks only what
     // changed.
     void sync_symbols() {
-        const PlantModel &model = *model_;
+        const PumpStationModel &model = *model_;
         const std::array<Tank, 3> &tanks = model.tanks();
         for (std::size_t index = 0U; index < tanks.size(); ++index) {
             TankReading reading{};
@@ -687,7 +687,7 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
         }
     }
 
-    Equipment equipment_of(const PlantSymbol &symbol) const noexcept {
+    Equipment equipment_of(const PumpStationSymbol &symbol) const noexcept {
         for (std::size_t index = 0U; index < pumps_.size(); ++index) {
             if (pumps_[index].get() == &symbol)
                 return pump_equipment[index];
@@ -702,7 +702,7 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
         return Equipment::none;
     }
 
-    void select(PlantSymbol *symbol) {
+    void select(PumpStationSymbol *symbol) {
         if (symbol == selected_)
             return;
         if (selected_ != nullptr)
@@ -715,7 +715,7 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
         refresh();
     }
 
-    void act_on(PlantSymbol &symbol) {
+    void act_on(PumpStationSymbol &symbol) {
         const Equipment equipment = equipment_of(symbol);
         if (equipment == Equipment::none || !symbol.enabled.read())
             return;
@@ -725,11 +725,11 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
     }
 
     void on_command(const gf::ToolStripItemClick &click) {
-        if (click.item_id == "plant.start")
+        if (click.item_id == "station.start")
             static_cast<void>((*model_).start_line());
-        else if (click.item_id == "plant.stop")
+        else if (click.item_id == "station.stop")
             static_cast<void>((*model_).stop_all());
-        else if (click.item_id == "plant.acknowledge")
+        else if (click.item_id == "station.acknowledge")
             static_cast<void>((*model_).acknowledge_all());
         else
             return;
@@ -739,9 +739,9 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
 
     void on_room_chosen(const gf::ToolStripDropDownInvocation &invocation) {
         if (invocation.choice.item_id == "room.daylight")
-            static_cast<void>(show_room(PlantRoom::daylight));
+            static_cast<void>(show_room(PumpStationRoom::daylight));
         else if (invocation.choice.item_id == "room.night")
-            static_cast<void>(show_room(PlantRoom::night));
+            static_cast<void>(show_room(PumpStationRoom::night));
     }
 
     void on_action(gf::ButtonBase &button) {
@@ -765,7 +765,7 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
     // states changed.
     void refresh() {
         const SyncScope syncing(syncing_);
-        const PlantModel &model = *model_;
+        const PumpStationModel &model = *model_;
         if (selected_ != nullptr) {
             const Equipment equipment = equipment_of(*selected_);
             set_text(*selected_name_, std::string((*selected_).accessible_name.read()));
@@ -784,12 +784,12 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
                 fill_resolved();
             }
         }
-        const std::string plant = "Plant time " + clock_text(model.time()) + "    T-102 " +
+        const std::string station = "Station time " + clock_text(model.time()) + "    T-102 " +
                                   one_decimal(model.tanks()[1].temperature) + " °C    " +
                                   std::to_string(model.unacknowledged_alarms()) + " alarms unacknowledged";
-        if (plant != plant_status_) {
-            plant_status_ = plant;
-            (*status_).set_item_text("status.plant", plant);
+        if (station != pump_station_status_) {
+            pump_station_status_ = station;
+            (*status_).set_item_text("status.station", station);
         }
     }
 
@@ -810,7 +810,7 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
 
     // The standard states the type declares and holds, and its custom
     // states, as a sheet writes them.
-    static std::string state_names(const PlantSymbol &symbol, gf::AnatomyStateSet states) {
+    static std::string state_names(const PumpStationSymbol &symbol, gf::AnatomyStateSet states) {
         std::string names;
         const gf::ControlAnatomy &anatomy = symbol.anatomy();
         for (const gf::AnatomyState state : anatomy.states) {
@@ -832,7 +832,7 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
     void fill_parts() {
         if (selected_ == nullptr || parts_ == nullptr)
             return;
-        const PlantSymbol &symbol = *selected_;
+        const PumpStationSymbol &symbol = *selected_;
         const gf::ControlAnatomy &anatomy = symbol.anatomy();
         const gf::PartGeometryBuffer published = symbol.published_parts();
         std::vector<gf::ListViewItem> rows;
@@ -869,7 +869,7 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
     void fill_resolved() {
         if (selected_ == nullptr || resolved_ == nullptr || window() == nullptr)
             return;
-        const PlantSymbol &symbol = *selected_;
+        const PumpStationSymbol &symbol = *selected_;
         const gf::ControlAnatomy &anatomy = symbol.anatomy();
         const gf::PartGeometryBuffer published = symbol.published_parts();
         const gf::AnatomyStateSet states = symbol.anatomy_states();
@@ -915,14 +915,14 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
         show_rows(*resolved_, shown_resolved_, std::move(rows));
     }
 
-    std::shared_ptr<PlantModel> model_{};
+    std::shared_ptr<PumpStationModel> model_{};
     gf::ThemePackage daylight_package_{};
     gf::ThemePackage night_package_{};
     gf::ThemeCompileResult daylight_ = gf::ThemeCompileResult::refused({});
     gf::ThemeCompileResult night_ = gf::ThemeCompileResult::refused({});
-    PlantRoom room_{PlantRoom::daylight};
+    PumpStationRoom room_{PumpStationRoom::daylight};
     std::shared_ptr<gf::ToolStrip> toolbar_{};
-    std::shared_ptr<PlantBoard> board_{};
+    std::shared_ptr<PumpStationBoard> board_{};
     std::shared_ptr<gf::StatusStrip> status_{};
     std::shared_ptr<gf::Panel> side_{};
     std::shared_ptr<gf::Label> selected_name_{};
@@ -938,59 +938,59 @@ class PlantEquipment final : public gf::Panel, public PlantSymbolListener, publi
     std::array<std::shared_ptr<ValveSymbol>, 4> valves_{};
     std::vector<std::shared_ptr<PipeRun>> pipes_{};
     // Borrowed from the arrays above, which own every symbol.
-    PlantSymbol *selected_{};
+    PumpStationSymbol *selected_{};
     gf::AnatomyStateSet shown_states_{};
     std::vector<gf::ListViewItem> shown_parts_{};
     std::vector<gf::ListViewItem> shown_resolved_{};
     std::vector<SheetRule> sheet_rules_{};
-    std::string plant_status_{};
+    std::string pump_station_status_{};
     double published_mix_{-1000.0};
     bool syncing_{};
 };
 
-std::shared_ptr<PlantEquipment> root_of(gf::Window &window) {
-    const std::shared_ptr<PlantEquipment> root = std::dynamic_pointer_cast<PlantEquipment>(window.find("plant.root"));
+std::shared_ptr<PumpStationEquipment> root_of(gf::Window &window) {
+    const std::shared_ptr<PumpStationEquipment> root = std::dynamic_pointer_cast<PumpStationEquipment>(window.find("station.root"));
     return root;
 }
 
 } // namespace
 
-gf::ThemePackage plant_room_package(PlantRoom room) {
-    if (room == PlantRoom::night)
-        return pocket_reference::plant_night_theme();
-    return pocket_reference::plant_daylight_theme();
+gf::ThemePackage pump_station_room_package(PumpStationRoom room) {
+    if (room == PumpStationRoom::night)
+        return pocket_reference::pump_station_night_theme();
+    return pocket_reference::pump_station_daylight_theme();
 }
 
-gf::ThemeCompileOptions plant_compile_options() {
+gf::ThemeCompileOptions pump_station_compile_options() {
     gf::ThemeCompileOptions options{};
     options.base = gf::ThemeBase::windows_professional;
-    options.controls = stock_and_plant_anatomies();
-    options.effects = &plant_effect_registry();
-    options.primitives = &plant_primitive_registry();
+    options.controls = stock_and_pump_station_anatomies();
+    options.effects = &pump_station_effect_registry();
+    options.primitives = &pump_station_primitive_registry();
     const std::array<std::string, 1> &values = published_values();
     options.published_values = std::span<const std::string>(values.data(), values.size());
     return options;
 }
 
-std::unique_ptr<gf::Window> make_plant_equipment() {
-    std::shared_ptr<PlantEquipment> root = gf::make_control<PlantEquipment>(gf::StableId("plant.root"));
+std::unique_ptr<gf::Window> make_pump_station_equipment() {
+    std::shared_ptr<PumpStationEquipment> root = gf::make_control<PumpStationEquipment>(gf::StableId("station.root"));
     (*root).build();
-    std::unique_ptr<gf::Window> window = std::make_unique<gf::Window>(root, plant_equipment_size);
+    std::unique_ptr<gf::Window> window = std::make_unique<gf::Window>(root, pump_station_equipment_size);
     (*root).install_rooms(*window);
     (*window).perform_layout();
     return window;
 }
 
-bool show_plant_room(gf::Window &window, PlantRoom room) {
-    const std::shared_ptr<PlantEquipment> root = root_of(window);
+bool show_pump_station_room(gf::Window &window, PumpStationRoom room) {
+    const std::shared_ptr<PumpStationEquipment> root = root_of(window);
     if (!root)
         return false;
     const bool shown = (*root).show_room(room);
     return shown;
 }
 
-bool advance_plant_equipment(gf::Window &window, std::size_t ticks) {
-    const std::shared_ptr<PlantEquipment> root = root_of(window);
+bool advance_pump_station_equipment(gf::Window &window, std::size_t ticks) {
+    const std::shared_ptr<PumpStationEquipment> root = root_of(window);
     if (!root)
         return false;
     (*root).advance(ticks);

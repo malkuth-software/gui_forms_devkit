@@ -1,13 +1,14 @@
 # Theming your own controls
 
-Pocket Reference's `plant-equipment` exhibit is the worked example. It
-takes the operator station's plant and draws its tanks, pumps, valves and
-pipes as four control types the program writes for itself, then themes
-them with two packages the program ships: a daylight control room and a
-night one, swapped from the exhibit's Room menu. The code is in
-`pocket_reference/src/exhibits/plant_controls.*`, `plant_effects.*` and
-`plant_equipment.*`; the packages in `pocket_reference/themes/plant_daylight`
-and `plant_night`; the tests in `pocket_reference/tests/plant_equipment_tests.cpp`.
+Pocket Reference's `pump-station-equipment` exhibit is the worked example.
+It takes the pump station and draws its tanks, pumps, valves and pipes as
+four control types the program writes for itself, then themes them with two
+packages the program ships: a daylight control room and a night one, swapped
+from the exhibit's Room menu. The code is in
+`pocket_reference/src/exhibits/pump_station_controls.*`,
+`pump_station_effects.*` and `pump_station_equipment.*`; the packages in
+`pocket_reference/themes/pump_station_daylight` and `pump_station_night`;
+the tests in `pocket_reference/tests/pump_station_equipment_tests.cpp`.
 
 In Windows Forms terms: no `OnPaint` picks a `Brush`. The control is an
 owner-drawn control whose drawing is split into named parts, like a WPF
@@ -49,13 +50,13 @@ constexpr gf::ControlAnatomy pump_anatomy_record{
 The program passes its types to every compile, beside the stock ones:
 
 ```cpp
-config.theme.controls = /* plant_control_anatomies() */;
-config.theme.effects = &pocket_reference::exhibits::plant_effect_registry();
+config.theme.controls = /* pump_station_control_anatomies() */;
+config.theme.effects = &pocket_reference::exhibits::pump_station_effect_registry();
 ```
 
-and the exhibit compiles its own packages with `plant_compile_options()`:
+and the exhibit compiles its own packages with `pump_station_compile_options()`:
 the windows-professional base, `stock_control_anatomies()` followed by the
-plant's, the effect registry, and the published value it reads.
+pump station's, the effect registry, and the published value it reads.
 
 A selector naming a type the compile was not given is warning W106 and
 its rule is dropped: the package still compiles, and the rules for your
@@ -103,17 +104,17 @@ the rest.
 
 ```css
 :root {
-  color-roles: plant-running from success-on-paper, plant-tripped from invalid-ink-on-tint, ...;
-  plant-running: #185c2a on #f2f4f5;
+  color-roles: pump-station-running from success-on-paper, pump-station-tripped from invalid-ink-on-tint, ...;
+  pump-station-running: #185c2a on #f2f4f5;
 }
-@media (prefers-color-scheme: dark) { :root { plant-running: #82b361 on #141a14; } }
+@media (prefers-color-scheme: dark) { :root { pump-station-running: #82b361 on #141a14; } }
 
 /* By class and part: reaches all three equipment types (each carries the class). */
-.equipment::part(label) { color: role(plant-ink); }
-.equipment::part(selection-focus):state(selected) { outline: 2px solid role(plant-ink foreground); outline-offset: 2px; }
+.equipment::part(label) { color: role(pump-station-ink); }
+.equipment::part(selection-focus):state(selected) { outline: 2px solid role(pump-station-ink foreground); outline-offset: 2px; }
 
 /* By type and custom state: each type its own. */
-pump-symbol::part(casing):state(tripped) { border-color: role(plant-tripped foreground); }
+pump-symbol::part(casing):state(tripped) { border-color: role(pump-station-tripped foreground); }
 process-tank::part(liquid):state(high-level) { background: ...; }
 ```
 
@@ -123,20 +124,20 @@ process-tank::part(liquid):state(high-level) { background: ...; }
   its face: a part whose name ends `-focus` is an inner focus cue, whose
   outline a sheet may set, and the routine paints it round the face while
   the equipment is selected.
-- **Application color roles** (`plant-running`, `plant-stopped`,
-  `plant-tripped`, `plant-warning`, `plant-liquid`, and `plant-ink`,
-  `plant-disabled` for text) replace the palette the operator station
+- **Application color roles** (`pump-station-running`, `pump-station-stopped`,
+  `pump-station-tripped`, `pump-station-warning`, `pump-station-liquid`, and `pump-station-ink`,
+  `pump-station-disabled` for text) replace the palette the operator's desk
   writes in `exhibit_parts.hpp`. Each falls back to a built-in role, so
   forced high contrast still knows what it means.
 - **An application effect.** A tripped pump's lamp names one:
 
   ```css
   pump-symbol::part(lamp):state(tripped) {
-    effect: trip-beacon; effect-primary: role(plant-tripped); effect-secondary: role(plant-tripped);
+    effect: trip-beacon; effect-primary: role(pump-station-tripped); effect-secondary: role(pump-station-tripped);
   }
   ```
 
-  `TripBeacon` (`plant_effects.hpp`) is an effect program registered as the
+  `TripBeacon` (`pump_station_effects.hpp`) is an effect program registered as the
   toolkit's are: `make_effect_entry<TripBeacon>()` added to a copy of
   `built_in_effect_registry()`. The pump asks `product::part_plan` for its
   lamp's `effect`, checks it with `check_effect_selection` against that
@@ -159,7 +160,7 @@ process-tank::part(liquid):state(high-level) { background: ...; }
   ```
 
   A primitive's parameter takes such an expression; `opacity`, `scale` and
-  `translate` refuse one (E405). `lamp-glow` (`plant_primitives.hpp`) is
+  `translate` refuse one (E405). `lamp-glow` (`pump_station_primitives.hpp`) is
   the program's own primitive: it draws the part's material as the engine
   does and scales it by `strength`, the look `opacity` gives.
 
@@ -178,7 +179,7 @@ records.
 
 A user theme layers over a theme given to a window this way: the
 resolver takes the user theme's rules from the window whatever theme a
-control is drawn in. It can name the plant's types because the program
+control is drawn in. It can name the pump station's types because the program
 passes them in `ApplicationThemeConfig::controls`.
 
 ## Properties of your own, and a primitive (the theme extension)
@@ -268,7 +269,7 @@ declaration's initial value with `authored` false; the daylight room
 leaves `--symbol-standard` alone and draws ISO symbols.
 
 The tank's liquid is drawn by the program's own primitive,
-`liquid-surface` (`plant_primitives.hpp`), an `EnginePrimitive` registered
+`liquid-surface` (`pump_station_primitives.hpp`), an `EnginePrimitive` registered
 in a copy of `builtin_primitive_registry()` and passed as
 `ThemeCompileOptions::primitives` and `ApplicationThemeConfig::primitives`
 (and installed with `install_primitive_registry` for user themes):
@@ -285,19 +286,19 @@ pixel, a bound that holds for a part one pixel wide.
 
 The types, the primitives, the effect and the published value are also
 written as a control declarations file,
-`pocket_reference/plant_equipment.controls`, the text
+`pocket_reference/pump_station_equipment.controls`, the text
 `write_control_declarations(source)` gives for a `ControlDeclarationsSource`
-of the plant's anatomies, its primitive registry, its effect registry less
+of the pump station's anatomies, its primitive registry, its effect registry less
 `built_in_effect_registry()`, and `mix-temperature`; a test holds the
 committed file equal to it and reads it back. The build checks each
 package against it:
 
 ```cmake
-gui_forms_add_theme_check(pocket_reference_interfaces themes/plant_night BASE windows-professional
-                          CONTROLS plant_equipment.controls)
+gui_forms_add_theme_check(pocket_reference_interfaces themes/pump_station_night BASE windows-professional
+                          CONTROLS pump_station_equipment.controls)
 ```
 
-The check compiles the packages as the program does: the plant's types
+The check compiles the packages as the program does: the pump station's types
 beside the stock ones, stand-ins of `liquid-surface` and `lamp-glow` checked
 by name and parameter, `trip-beacon` beside the built-in effects (checked by name; it
 registers unverified there, because verification is a record in the

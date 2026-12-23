@@ -93,18 +93,18 @@ endif()
 
 # The interfaces the Mockups menu, --interface and --screenshots open
 # (src/interfaces/interface_catalogue.hpp): the exhibits, the chat-stress
-# mockup, the catalogue and its launcher. The plant-equipment exhibit
+# mockup, the catalogue and its launcher. The pump-station-equipment exhibit
 # brings the program's own control types, its effect program and the two
-# theme packages it ships (themes/plant_daylight, themes/plant_night). In the devkit the catalogue also
+# theme packages it ships (themes/pump_station_daylight, themes/pump_station_night). In the devkit the catalogue also
 # lists the showcase views and the mockup factory, from the devkit's view
 # libraries (views/), when every one of them is built.
 add_library(pocket_reference_interfaces STATIC
-  src/exhibits/plant_model.cpp src/exhibits/operator_station.cpp
+  src/exhibits/pump_station_model.cpp src/exhibits/pump_station_desk.cpp
   src/exhibits/signal_model.cpp src/exhibits/signal_analyser.cpp
   src/exhibits/claim_rules.cpp src/exhibits/claim_form.cpp
   src/exhibits/node_dataflow.cpp src/exhibits/node_graph_exhibit.cpp
-  src/exhibits/plant_controls.cpp src/exhibits/plant_effects.cpp src/exhibits/plant_equipment.cpp
-  src/exhibits/plant_primitives.cpp
+  src/exhibits/pump_station_controls.cpp src/exhibits/pump_station_effects.cpp src/exhibits/pump_station_equipment.cpp
+  src/exhibits/pump_station_primitives.cpp
   src/mockups/chat_stress.cpp src/mockups/frame_meter.cpp src/mockups/speed_stage.cpp src/mockups/market_board.cpp
   src/mockups/card_stream.cpp src/mockups/tile_sweep.cpp
   src/interfaces/interface_catalogue.cpp src/interfaces/interface_launcher.cpp)
@@ -115,22 +115,22 @@ target_link_libraries(pocket_reference_interfaces PUBLIC GUIForms::Application)
 # bounds and records it where the toolchain loads the plugin. Unverified, a
 # theme may not select it, and the pump's lamp is drawn without it.
 if(COMMAND gui_forms_verify_effects)
-  gui_forms_verify_effects(pocket_reference_interfaces SOURCES src/exhibits/plant_effects.cpp)
+  gui_forms_verify_effects(pocket_reference_interfaces SOURCES src/exhibits/pump_station_effects.cpp)
 endif()
-# The plant-equipment exhibit's two rooms, packages the program ships and
+# The pump-station-equipment exhibit's two rooms, packages the program ships and
 # swaps at run time, each checked at build time with the program's own
 # control types and primitive from its declarations file
-# (plant_equipment.controls, written by write_control_declarations; the
-# plant tests hold it equal to what the code declares). Each package is
+# (pump_station_equipment.controls, written by write_control_declarations; the
+# pump station tests hold it equal to what the code declares). Each package is
 # checked alone, as the exhibit compiles it.
-gui_forms_add_theme(pocket_reference_interfaces themes/plant_daylight FUNCTION plant_daylight_theme
+gui_forms_add_theme(pocket_reference_interfaces themes/pump_station_daylight FUNCTION pump_station_daylight_theme
                     NAMESPACE pocket_reference)
-gui_forms_add_theme(pocket_reference_interfaces themes/plant_night FUNCTION plant_night_theme
+gui_forms_add_theme(pocket_reference_interfaces themes/pump_station_night FUNCTION pump_station_night_theme
                     NAMESPACE pocket_reference)
-gui_forms_add_theme_check(pocket_reference_interfaces themes/plant_daylight BASE windows-professional
-                          CONTROLS plant_equipment.controls)
-gui_forms_add_theme_check(pocket_reference_interfaces themes/plant_night BASE windows-professional
-                          CONTROLS plant_equipment.controls)
+gui_forms_add_theme_check(pocket_reference_interfaces themes/pump_station_daylight BASE windows-professional
+                          CONTROLS pump_station_equipment.controls)
+gui_forms_add_theme_check(pocket_reference_interfaces themes/pump_station_night BASE windows-professional
+                          CONTROLS pump_station_equipment.controls)
 set(pocket_reference_devkit_views process_control data_workbench touch_start correspondence code_zoom mockup_factory)
 set(pocket_reference_has_devkit_views TRUE)
 foreach(view IN LISTS pocket_reference_devkit_views)
@@ -215,23 +215,23 @@ target_link_libraries(pocket-reference-layout-audit-tests PRIVATE GUIForms::Appl
                                                                   pocket_reference_coder)
 # The interfaces: --list-interfaces names every one; each but the reference
 # is made, laid out and drawn off screen at its default size; the exhibits'
-# models (plant, signals, claim rules, dataflow, chat) behave.
+# models (pump station, signals, claim rules, dataflow, chat) behave.
 add_executable(pocket-reference-interface-tests tests/interface_tests.cpp)
 target_link_libraries(pocket-reference-interface-tests PRIVATE pocket_reference_interfaces GUIForms::Application)
 gui_forms_use_library_allocator(pocket-reference-interface-tests)
-# The plant-equipment exhibit's controls and packages: every declared part
+# The pump-station-equipment exhibit's controls and packages: every declared part
 # painted with its key under published checking, each custom state selects
 # its rules, the colour roles follow light and dark, both packages compile
 # with the program's types (and lose their rules without them), and a tick
 # lays nothing out.
-add_executable(pocket-reference-plant-tests tests/plant_equipment_tests.cpp)
-target_link_libraries(pocket-reference-plant-tests PRIVATE pocket_reference_interfaces GUIForms::Application)
-target_compile_definitions(pocket-reference-plant-tests PRIVATE
-                           POCKET_REFERENCE_PLANT_CONTROLS="${CMAKE_CURRENT_SOURCE_DIR}/plant_equipment.controls")
-gui_forms_use_library_allocator(pocket-reference-plant-tests)
+add_executable(pocket-reference-pump-station-tests tests/pump_station_equipment_tests.cpp)
+target_link_libraries(pocket-reference-pump-station-tests PRIVATE pocket_reference_interfaces GUIForms::Application)
+target_compile_definitions(pocket-reference-pump-station-tests PRIVATE
+                           POCKET_REFERENCE_PUMP_STATION_CONTROLS="${CMAKE_CURRENT_SOURCE_DIR}/pump_station_equipment.controls")
+gui_forms_use_library_allocator(pocket-reference-pump-station-tests)
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   enable_testing()
-  add_test(NAME pocket_reference_plant_tests COMMAND pocket-reference-plant-tests)
+  add_test(NAME pocket_reference_pump_station_tests COMMAND pocket-reference-pump-station-tests)
   add_test(NAME pocket_reference_help_tests COMMAND pocket-reference-help-tests)
   add_test(NAME pocket_reference_index_tests COMMAND pocket-reference-index-tests)
   add_test(NAME pocket_reference_layout_audit_tests COMMAND pocket-reference-layout-audit-tests)

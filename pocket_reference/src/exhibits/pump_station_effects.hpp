@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-// The plant-equipment exhibit's effect program and the registry its themes
+// The pump-station-equipment exhibit's effect program and the registry its themes
 // name effects from. `trip_beacon` (written `trip-beacon` in a sheet) is a
 // slow ring that swells and fades round a pump's status lamp; the sheets
 // select it for a tripped pump's lamp:
 //
 //   pump-symbol::part(lamp):state(tripped) {
 //     effect: trip-beacon;
-//     effect-primary: role(plant-tripped);
-//     effect-secondary: role(plant-tripped);
+//     effect-primary: role(pump-station-tripped);
+//     effect-secondary: role(pump-station-tripped);
 //   }
 //
 // It is registered the way the toolkit's own effects are: one class with a
@@ -23,7 +23,7 @@
 // the ring only while motion is allowed, and otherwise draws the still
 // pose, the ring held at its middle strength. The ring swells once every
 // 1.6 seconds, well under three flashes a second.
-#include "plant_controls.hpp"
+#include "pump_station_controls.hpp"
 
 #include <gui_forms/engine/effect/effect.hpp>
 #include <gui_forms/engine/effect_canvas/effect_canvas.hpp>
@@ -69,8 +69,8 @@ class TripBeacon final {
     double phase_{};
 };
 
-// The built-in effects and the plant's, made once. Static storage, never
+// The built-in effects and the pump station's, made once. Static storage, never
 // changed after it is made.
-[[nodiscard]] const gui_forms::EffectRegistry &plant_effect_registry();
+[[nodiscard]] const gui_forms::EffectRegistry &pump_station_effect_registry();
 
 } // namespace pocket_reference::exhibits

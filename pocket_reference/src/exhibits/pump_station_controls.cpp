@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-#include "plant_controls.hpp"
+#include "pump_station_controls.hpp"
 
-#include "plant_effects.hpp"
-#include "plant_model.hpp"
+#include "pump_station_effects.hpp"
+#include "pump_station_model.hpp"
 
 #include <gui_forms/control/product/resolved_product.hpp>
 #include <gui_forms/dirty.hpp>
@@ -122,7 +122,7 @@ constexpr std::array<gf::StylePropertyDeclaration, 4> tank_style_properties{{
 }};
 
 // Two drafting conventions for a symbol's outline: ISO 10628 (a pump's
-// plain casing; a valve's two triangles) and ISA 5.1 as plant drawings
+// plain casing; a valve's two triangles) and ISA 5.1 as process drawings
 // commonly draw it (a pump's tangential discharge nozzle; a ball in the
 // valve's body).
 constexpr std::array<std::string_view, 2> symbol_standards{{"iso", "isa"}};
@@ -237,19 +237,19 @@ constexpr gf::ControlAnatomy pipe_anatomy_record{
     .item_systems = {},
 };
 
-constexpr std::array<gf::ControlAnatomy, 4> plant_anatomies{{
+constexpr std::array<gf::ControlAnatomy, 4> pump_station_anatomies{{
     tank_anatomy_record,
     pump_anatomy_record,
     valve_anatomy_record,
     pipe_anatomy_record,
 }};
 
-std::vector<gf::ControlAnatomy> make_stock_and_plant() {
+std::vector<gf::ControlAnatomy> make_stock_and_pump_station() {
     const std::span<const gf::ControlAnatomy> stock = gf::stock_control_anatomies();
     std::vector<gf::ControlAnatomy> joined{};
-    joined.reserve(stock.size() + plant_anatomies.size());
+    joined.reserve(stock.size() + pump_station_anatomies.size());
     joined.insert(joined.end(), stock.begin(), stock.end());
-    joined.insert(joined.end(), plant_anatomies.begin(), plant_anatomies.end());
+    joined.insert(joined.end(), pump_station_anatomies.begin(), pump_station_anatomies.end());
     return joined;
 }
 
@@ -347,13 +347,13 @@ std::string spoken_name(const std::string &own, const std::string &tag) {
 
 } // namespace
 
-// -- PlantSymbol -----------------------------------------------------------------
+// -- PumpStationSymbol -----------------------------------------------------------------
 
-PlantSymbol::PlantSymbol(gf::StableId stable_id, std::string tag)
+PumpStationSymbol::PumpStationSymbol(gf::StableId stable_id, std::string tag)
     : gf::Control(std::move(stable_id)), tag_(std::move(tag)) {}
 
 // The families as the four routines paint them, by part name.
-gf::ControlVisualRole PlantSymbol::part_family(std::string_view part) const noexcept {
+gf::ControlVisualRole PumpStationSymbol::part_family(std::string_view part) const noexcept {
     if (part == "shell")
         return gf::ControlVisualRole::card;
     if (part == "liquid" || part == "bore")
@@ -369,14 +369,14 @@ gf::ControlVisualRole PlantSymbol::part_family(std::string_view part) const noex
     return gf::ControlVisualRole::panel;
 }
 
-gf::PartGeometryBuffer PlantSymbol::published_parts() const {
+gf::PartGeometryBuffer PumpStationSymbol::published_parts() const {
     gf::PartGeometryBuffer buffer{};
     buffer.count = std::min(anatomy().parts.size(), gf::maximum_control_parts);
     fill_part_geometry(std::span<gf::PartGeometry>(buffer.geometry.data(), buffer.count));
     return buffer;
 }
 
-void PlantSymbol::set_selected(bool selected) {
+void PumpStationSymbol::set_selected(bool selected) {
     if (selected_ == selected)
         return;
     selected_ = selected;
@@ -384,14 +384,14 @@ void PlantSymbol::set_selected(bool selected) {
     invalidate(gf::Dirty::semantics);
 }
 
-gf::AnatomyStateSet PlantSymbol::symbol_states() const {
+gf::AnatomyStateSet PumpStationSymbol::symbol_states() const {
     gf::AnatomyStateSet states = base_anatomy_states();
     if (selected_)
         states.insert(gf::AnatomyState::selected);
     return states;
 }
 
-gf::FontSpec PlantSymbol::label_font() noexcept {
+gf::FontSpec PumpStationSymbol::label_font() noexcept {
     gf::FontSpec font{};
     font.role = gf::FontRole::control;
     font.size = 11.0;
@@ -399,7 +399,7 @@ gf::FontSpec PlantSymbol::label_font() noexcept {
     return font;
 }
 
-void PlantSymbol::paint_label(gf::Painter &painter, const gf::PartGeometry &geometry, std::string_view text,
+void PumpStationSymbol::paint_label(gf::Painter &painter, const gf::PartGeometry &geometry, std::string_view text,
                               gf::PartTextAlignment alignment) const {
     if (!geometry.present || text.empty())
         return;
@@ -415,7 +415,7 @@ void PlantSymbol::paint_label(gf::Painter &painter, const gf::PartGeometry &geom
     gf::paint_part(painter, *this, label);
 }
 
-void PlantSymbol::paint_focus(gf::Painter &painter, const gf::PartGeometry &geometry) const {
+void PumpStationSymbol::paint_focus(gf::Painter &painter, const gf::PartGeometry &geometry) const {
     const gf::AnatomyStateSet states = geometry.drawn_state_set();
     if (!geometry.present || !states.contains(gf::AnatomyState::focus_visible))
         return;
@@ -428,7 +428,7 @@ void PlantSymbol::paint_focus(gf::Painter &painter, const gf::PartGeometry &geom
     gf::paint_part(painter, *this, focus);
 }
 
-gf::PartGeometry PlantSymbol::selection_cue(gf::Rect face, gf::AnatomyStateSet shown) noexcept {
+gf::PartGeometry PumpStationSymbol::selection_cue(gf::Rect face, gf::AnatomyStateSet shown) noexcept {
     gf::PartGeometry cue = gf::PartGeometry::from_bounds(face);
     // A cue draws its outline in the focus-visible state.
     shown.insert(gf::AnatomyState::focus_visible);
@@ -436,7 +436,7 @@ gf::PartGeometry PlantSymbol::selection_cue(gf::Rect face, gf::AnatomyStateSet s
     return cue;
 }
 
-void PlantSymbol::paint_selection(gf::Painter &painter, const gf::PartGeometry &geometry,
+void PumpStationSymbol::paint_selection(gf::Painter &painter, const gf::PartGeometry &geometry,
                                   double corner_radius) const {
     const gf::AnatomyStateSet states = geometry.drawn_state_set();
     if (!geometry.present || !states.contains(gf::AnatomyState::selected))
@@ -451,32 +451,32 @@ void PlantSymbol::paint_selection(gf::Painter &painter, const gf::PartGeometry &
     gf::paint_part(painter, *this, cue);
 }
 
-void PlantSymbol::tell_states() {
+void PumpStationSymbol::tell_states() {
     if (listener_ != nullptr)
         (*listener_).symbol_states_changed(*this);
 }
 
-void PlantSymbol::on_mouse_enter() {
+void PumpStationSymbol::on_mouse_enter() {
     gf::Control::on_mouse_enter();
     tell_states();
 }
 
-void PlantSymbol::on_mouse_leave() {
+void PumpStationSymbol::on_mouse_leave() {
     gf::Control::on_mouse_leave();
     tell_states();
 }
 
-void PlantSymbol::on_focus_changed(bool focused) {
+void PumpStationSymbol::on_focus_changed(bool focused) {
     gf::Control::on_focus_changed(focused);
     tell_states();
 }
 
-void PlantSymbol::on_focus_cue_changed(bool visible) {
+void PumpStationSymbol::on_focus_cue_changed(bool visible) {
     gf::Control::on_focus_cue_changed(visible);
     tell_states();
 }
 
-void PlantSymbol::on_mouse_down(gf::MouseEventArgs &arguments) {
+void PumpStationSymbol::on_mouse_down(gf::MouseEventArgs &arguments) {
     gf::Control::on_mouse_down(arguments);
     if (arguments.handled || arguments.button != gf::PointerButton::primary || listener_ == nullptr)
         return;
@@ -484,7 +484,7 @@ void PlantSymbol::on_mouse_down(gf::MouseEventArgs &arguments) {
     arguments.handled = true;
 }
 
-void PlantSymbol::on_key_down(gf::KeyEventArgs &arguments) {
+void PumpStationSymbol::on_key_down(gf::KeyEventArgs &arguments) {
     gf::Control::on_key_down(arguments);
     if (arguments.handled || listener_ == nullptr || !enabled.read())
         return;
@@ -499,7 +499,7 @@ void PlantSymbol::on_key_down(gf::KeyEventArgs &arguments) {
 // -- ProcessTank -----------------------------------------------------------------
 
 ProcessTank::ProcessTank(gf::StableId stable_id, std::string tag, bool heater)
-    : PlantSymbol(std::move(stable_id), std::move(tag)), heater_(heater) {
+    : PumpStationSymbol(std::move(stable_id), std::move(tag)), heater_(heater) {
     focusable = true;
     tab_stop = true;
     paint_declared_parts(typeid(ProcessTank));
@@ -535,7 +535,7 @@ gf::AnatomyStateSet ProcessTank::anatomy_states() const {
 }
 
 void ProcessTank::arrange(gf::Rect final_bounds) {
-    PlantSymbol::arrange(final_bounds);
+    PumpStationSymbol::arrange(final_bounds);
     note_layout();
     const gf::Rect client = client_rectangle();
     Layout layout{};
@@ -755,7 +755,7 @@ gf::SemanticDescriptor ProcessTank::semantic_descriptor() const {
 
 // -- PumpSymbol ------------------------------------------------------------------
 
-PumpSymbol::PumpSymbol(gf::StableId stable_id, std::string tag) : PlantSymbol(std::move(stable_id), std::move(tag)) {
+PumpSymbol::PumpSymbol(gf::StableId stable_id, std::string tag) : PumpStationSymbol(std::move(stable_id), std::move(tag)) {
     focusable = true;
     tab_stop = true;
     paint_declared_parts(typeid(PumpSymbol));
@@ -790,7 +790,7 @@ gf::AnatomyStateSet PumpSymbol::anatomy_states() const {
 }
 
 void PumpSymbol::arrange(gf::Rect final_bounds) {
-    PlantSymbol::arrange(final_bounds);
+    PumpStationSymbol::arrange(final_bounds);
     note_layout();
     const gf::Rect client = client_rectangle();
     Layout layout{};
@@ -903,7 +903,7 @@ void PumpSymbol::sync_effect(const gf::PartPaint &lamp) {
     const gf::Rect box = layout_.lamp;
     const gf::EffectEntry *entry = nullptr;
     const gf::EffectSelectionOutcome outcome =
-        gf::check_effect_selection(plant_effect_registry(), asked, source, gf::EffectView<PumpSymbol>::parent_name,
+        gf::check_effect_selection(pump_station_effect_registry(), asked, source, gf::EffectView<PumpSymbol>::parent_name,
                                    gf::Size{box.width, box.height}, surface_scale(), entry);
     const bool changed = outcome != selection_.outcome || source != selection_.source || asked != selection_.name;
     if (changed) {
@@ -970,7 +970,7 @@ bool PumpSymbol::on_ambient_frame(gf::FrameTime now) {
 void PumpSymbol::on_detached_from_window() noexcept {
     if (window() != nullptr)
         (*window()).motion_clock().withdraw_control_ambient(*this);
-    PlantSymbol::on_detached_from_window();
+    PumpStationSymbol::on_detached_from_window();
 }
 
 void PumpSymbol::on_paint(gf::Painter &painter, gf::Rect local_damage) {
@@ -1063,7 +1063,7 @@ gf::SemanticDescriptor PumpSymbol::semantic_descriptor() const {
 
 // -- ValveSymbol -----------------------------------------------------------------
 
-ValveSymbol::ValveSymbol(gf::StableId stable_id, std::string tag) : PlantSymbol(std::move(stable_id), std::move(tag)) {
+ValveSymbol::ValveSymbol(gf::StableId stable_id, std::string tag) : PumpStationSymbol(std::move(stable_id), std::move(tag)) {
     focusable = true;
     tab_stop = true;
     paint_declared_parts(typeid(ValveSymbol));
@@ -1089,7 +1089,7 @@ gf::AnatomyStateSet ValveSymbol::anatomy_states() const {
 }
 
 void ValveSymbol::arrange(gf::Rect final_bounds) {
-    PlantSymbol::arrange(final_bounds);
+    PumpStationSymbol::arrange(final_bounds);
     note_layout();
     const gf::Rect client = client_rectangle();
     Layout layout{};
@@ -1205,7 +1205,7 @@ gf::SemanticDescriptor ValveSymbol::semantic_descriptor() const {
 
 // -- PipeRun ---------------------------------------------------------------------
 
-PipeRun::PipeRun(gf::StableId stable_id) : PlantSymbol(std::move(stable_id), std::string{}) {
+PipeRun::PipeRun(gf::StableId stable_id) : PumpStationSymbol(std::move(stable_id), std::string{}) {
     paint_declared_parts(typeid(PipeRun));
     follow_framework_states(typeid(PipeRun));
 }
@@ -1237,7 +1237,7 @@ bool PipeRun::hit_test_local(gf::Point local_point) const {
 }
 
 void PipeRun::arrange(gf::Rect final_bounds) {
-    PlantSymbol::arrange(final_bounds);
+    PumpStationSymbol::arrange(final_bounds);
     note_layout();
     const gf::Rect client = client_rectangle();
     wall_ = client;
@@ -1297,10 +1297,10 @@ gf::SemanticDescriptor PipeRun::semantic_descriptor() const {
 
 // -- the lists -------------------------------------------------------------------
 
-std::span<const gf::ControlAnatomy> plant_control_anatomies() noexcept { return plant_anatomies; }
+std::span<const gf::ControlAnatomy> pump_station_control_anatomies() noexcept { return pump_station_anatomies; }
 
-std::span<const gf::ControlAnatomy> stock_and_plant_anatomies() {
-    static const std::vector<gf::ControlAnatomy> joined = make_stock_and_plant();
+std::span<const gf::ControlAnatomy> stock_and_pump_station_anatomies() {
+    static const std::vector<gf::ControlAnatomy> joined = make_stock_and_pump_station();
     return std::span<const gf::ControlAnatomy>(joined.data(), joined.size());
 }
 

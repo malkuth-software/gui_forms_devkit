@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 // Small shared pieces of Pocket Reference's exhibits (the light programs its
-// Mockups menu opens: operator_station, signal_analyser, claim_form,
+// Mockups menu opens: pump_station_desk, signal_analyser, claim_form,
 // node_graph): placing a child at its bounds, labels in a size and weight,
 // the anchor sets, and the windows-professional palette the drawn parts use
 // so that they sit with the stock controls.

@@ -24,7 +24,7 @@ minimum = "1.0.6"
 # It also carries attach_gallery_window (the Gallery run as an application,
 # programs/shell/gallery_application_run.hpp), which came without a version bump.
 # The theme extension (registered style properties, application primitives,
-# product::part_value), which Pocket Reference's plant-equipment exhibit uses,
+# product::part_value), which Pocket Reference's pump-station-equipment exhibit uses,
 # first reached main at fcb2638a4, also without a version bump.
 minimum_revision = "fcb2638a4327bd3dd2c035e65fd34a42a8f459d1"
 # "main": the newest build-<sha> pre-release carrying every platform's SDK and
