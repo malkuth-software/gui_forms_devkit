@@ -33,6 +33,10 @@
 #include "gui_host.hpp"
 #endif
 
+#ifdef POCKET_REFERENCE_WORLD_MAP
+#include "../map/map_page.hpp"
+#endif
+
 #include <gui_forms/control/stable_id/stable_id.hpp>
 #include <gui_forms/controls/panel.hpp>
 
@@ -195,6 +199,12 @@ constexpr std::array catalogue{
          "Sign-in, settings, record and dashboard screens written as form documents, ready to copy into an "
          "application.",
          &mockups::show_ui_templates),
+#ifdef POCKET_REFERENCE_WORLD_MAP
+    InterfaceSpec{map::world_map_id, "World Map", InterfaceGroup::mockups,
+                  "The world's capitals on a map that pans, zooms, pinches and flings: nearby capitals join into "
+                  "numbered discs, and a click opens a fan of cards.",
+                  map::world_map_size, false, nullptr, &map::show_world_map, true},
+#endif
 #ifdef POCKET_REFERENCE_BRIDGE_PANELS
     page("avionics-panel", "Avionics panel",
          "A flight deck panel in the OpenBridge and ARINC 661 styles: heading, attitude, air data, an engine "

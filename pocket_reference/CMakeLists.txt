@@ -218,6 +218,30 @@ if(TARGET GUIForms::A661)
   target_link_libraries(pocket_reference_interfaces PRIVATE GUIForms::A661)
   target_compile_definitions(pocket_reference_interfaces PRIVATE POCKET_REFERENCE_BRIDGE_PANELS)
 endif()
+# The World Map mockup (src/map/): the model, the tiles, the two controls and
+# the page around them, over stx_map, which the GUI.Forms SDK carries with its
+# other stx packages: built and listed where that package is found.
+if(NOT TARGET stx_map::stx_map)
+  find_package(stx_map 1.0 CONFIG QUIET HINTS "${pocket_reference_sdk_prefix}")
+endif()
+if(TARGET stx_map::stx_map)
+  add_library(pocket_reference_map STATIC
+    src/map/capitals.cpp src/map/world_map.cpp src/map/map_tiles.cpp src/map/clusters.cpp
+    src/map/fan_geometry.cpp src/map/map_camera.cpp src/map/fan_out.cpp src/map/map_view.cpp
+    src/map/map_page.cpp)
+  target_compile_features(pocket_reference_map PUBLIC cxx_std_20)
+  target_include_directories(pocket_reference_map PUBLIC src)
+  target_link_libraries(pocket_reference_map PUBLIC GUIForms::Application stx_map::stx_map)
+  gui_forms_add_theme(pocket_reference_map themes/world_map FUNCTION world_map_theme_package
+                      NAMESPACE pocket_reference::map)
+  target_link_libraries(pocket_reference_interfaces PRIVATE pocket_reference_map)
+  target_compile_definitions(pocket_reference_interfaces PRIVATE POCKET_REFERENCE_WORLD_MAP)
+  # The map's model without a window: the camera, the tiles, the cut and the
+  # fan's geometry, each over a family of views, levels and text scales.
+  add_executable(pocket-reference-map-model-tests tests/map_model_tests.cpp)
+  target_link_libraries(pocket-reference-map-model-tests PRIVATE pocket_reference_map)
+  gui_forms_use_library_allocator(pocket-reference-map-model-tests)
+endif()
 # The embedded guest's demonstration host, from the devkit's view library.
 if(TARGET gui_forms_devkit_view_gui_host)
   target_link_libraries(pocket_reference_interfaces PRIVATE gui_forms_devkit_view_gui_host)
@@ -329,6 +353,9 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   add_test(NAME pocket_reference_index_tests COMMAND pocket-reference-index-tests)
   add_test(NAME pocket_reference_layout_audit_tests COMMAND pocket-reference-layout-audit-tests)
   add_test(NAME pocket_reference_interface_tests COMMAND pocket-reference-interface-tests)
+  if(TARGET pocket-reference-map-model-tests)
+    add_test(NAME pocket_reference_map_model_tests COMMAND pocket-reference-map-model-tests)
+  endif()
 endif()
 
 # All the program's C++ allocations come from STXlib's allocator, as in
