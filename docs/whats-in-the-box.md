@@ -154,7 +154,8 @@ page explains the patterns.
 
 | Program | Model | Linux |
 |---|---|---|
-| GUI.Forms Gallery | `GUIForms::GalleryModel` (SDK) | `gui-forms-gallery` |
+| GUI.Forms Controls (the stock controls) | `GUIForms::GalleryControls` (SDK) | `gui-forms-controls` |
+| GUI.Forms Graphics (3D, LCD panes, instruments, live surfaces, plots) | `GUIForms::GalleryGraphics` (SDK) | `gui-forms-graphics` |
 | GUI.Forms Process Control | `views/process_control` | `gui-forms-process-control` |
 | GUI.Forms Data Workbench | `views/data_workbench` | `gui-forms-data-workbench` |
 | GUI.Forms Mockup | `views/mockup_factory` | `gui-forms-mockup` |
@@ -169,7 +170,8 @@ Every program links `GUIForms::Application` and takes the shared command
 line in `programs/shell/program_options.hpp` (`--smoke-test`, `--capture`,
 `--size` and the MCP options, among others; see the [Reference](reference.md#program-command-line)).
 `programs/packaging/programs.json` names the programs that are packaged
-for download: the Gallery, Explore and Correspondence.
+for download: GUI.Forms Controls, GUI.Forms Graphics, Explore and
+Correspondence.
 
 ## Mockups and gui-forms-mockup
 

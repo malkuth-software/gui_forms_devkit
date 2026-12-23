@@ -23,23 +23,28 @@ class ManifestTests(unittest.TestCase):
     def test_checked_in_manifest_validates(self) -> None:
         manifest = pp.load_manifest()
         ids = [program.id for program in manifest.programs]
-        self.assertEqual(ids, ["gallery", "explore", "correspondence"])
-        self.assertTrue(manifest.program("gallery").enabled)
+        self.assertEqual(ids, ["controls", "graphics", "explore", "correspondence"])
+        self.assertTrue(manifest.program("controls").enabled)
+        self.assertTrue(manifest.program("graphics").enabled)
         self.assertTrue(manifest.program("explore").enabled)
         self.assertTrue(manifest.program("correspondence").enabled)
-        self.assertEqual(manifest.program("gallery").required_platforms, ("macos-arm64", "windows-x64"))
-        self.assertEqual(manifest.program("gallery").automation_flag, "--mcp-fcfs")
+        self.assertEqual(manifest.program("controls").required_platforms, ("macos-arm64", "windows-x64"))
+        self.assertEqual(manifest.program("controls").automation_flag, "--mcp-fcfs")
         self.assertIsNone(manifest.program("explore").automation_flag)
         self.assertIn("--product-only", manifest.program("explore").smoke["extra_arguments"])
 
     def test_manifest_names_the_built_outputs(self) -> None:
-        gallery = pp.load_manifest().program("gallery")
-        self.assertEqual(gallery.platforms["macos-arm64"].bundle, "GUI.Forms Gallery.app")
-        self.assertEqual(gallery.platforms["macos-arm64"].target, "gui_forms_gallery")
-        self.assertEqual(gallery.platforms["windows-x64"].executable, "GUI.Forms Gallery.exe")
-        self.assertEqual(gallery.platforms["windows-x64"].target, "gui_forms_gallery_windows")
-        self.assertFalse(gallery.platforms["linux-x64"].planned)
-        self.assertEqual(gallery.platforms["linux-x64"].executable, "gui-forms-gallery")
+        controls = pp.load_manifest().program("controls")
+        self.assertEqual(controls.platforms["macos-arm64"].bundle, "GUI.Forms Controls.app")
+        self.assertEqual(controls.platforms["macos-arm64"].target, "gui_forms_gallery_controls")
+        self.assertEqual(controls.platforms["windows-x64"].executable, "GUI.Forms Controls.exe")
+        self.assertEqual(controls.platforms["windows-x64"].target, "gui_forms_gallery_controls_windows")
+        self.assertFalse(controls.platforms["linux-x64"].planned)
+        self.assertEqual(controls.platforms["linux-x64"].executable, "gui-forms-controls")
+        graphics = pp.load_manifest().program("graphics")
+        self.assertEqual(graphics.platforms["macos-arm64"].bundle, "GUI.Forms Graphics.app")
+        self.assertEqual(graphics.platforms["windows-x64"].target, "gui_forms_gallery_graphics_windows")
+        self.assertEqual(graphics.platforms["linux-arm64"].executable, "gui-forms-graphics")
         explore = pp.load_manifest().program("explore")
         self.assertEqual(explore.platforms["macos-arm64"].bundle, "File Manager Demoboard.app")
         self.assertEqual(explore.display_name, "GUI.Forms Explore (preview)")
@@ -60,15 +65,15 @@ class ManifestTests(unittest.TestCase):
         manifest = pp.load_manifest()
         self.assertTrue(all(name.startswith("OFL-Noto") for name in manifest.fonts["fallback_notices"]))
         self.assertFalse(any("Noto" in name for name in manifest.fonts["notices"]))
-        gallery = manifest.program("gallery")
-        self.assertTrue(gallery.fallback_fonts)
-        self.assertIn("OFL-NotoEmoji.txt", manifest.font_notices(gallery))
-        without = dataclasses.replace(gallery, fallback_fonts=False)
+        controls = manifest.program("controls")
+        self.assertTrue(controls.fallback_fonts)
+        self.assertIn("OFL-NotoEmoji.txt", manifest.font_notices(controls))
+        without = dataclasses.replace(controls, fallback_fonts=False)
         self.assertEqual(manifest.font_notices(without), manifest.fonts["notices"])
 
     def test_a_package_carries_font_licences_and_no_face_file(self) -> None:
         manifest = pp.load_manifest()
-        without = dataclasses.replace(manifest.program("gallery"), fallback_fonts=False)
+        without = dataclasses.replace(manifest.program("controls"), fallback_fonts=False)
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
             fonts = root / "fonts"
@@ -87,9 +92,9 @@ class ManifestTests(unittest.TestCase):
             packager.copy_fonts(fonts, without)
             names = {path.name for path in fonts.iterdir()}
             self.assertEqual(names, set(manifest.font_notices(without)))
-            packager.copy_fonts(fonts, manifest.program("gallery"))
+            packager.copy_fonts(fonts, manifest.program("controls"))
             names = {path.name for path in fonts.iterdir()}
-            self.assertEqual(names, set(manifest.font_notices(manifest.program("gallery"))))
+            self.assertEqual(names, set(manifest.font_notices(manifest.program("controls"))))
             self.assertFalse(any(Path(name).suffix in pp.FACE_SUFFIXES for name in names))
 
     def test_notice_list_is_well_formed(self) -> None:
@@ -293,10 +298,10 @@ class ManifestTests(unittest.TestCase):
     def test_validation_rejects_structural_mistakes(self) -> None:
         self.assert_rejected(lambda d: d.__setitem__("schema", 2), "schema")
         self.assert_rejected(lambda d: d["programs"].append(copy.deepcopy(d["programs"][0])), "duplicate id")
-        self.assert_rejected(lambda d: d["programs"][0].__setitem__("id", "Gallery App"), "must match")
+        self.assert_rejected(lambda d: d["programs"][0].__setitem__("id", "Controls App"), "must match")
         self.assert_rejected(lambda d: d["programs"][0]["platforms"].__setitem__("freebsd-x64", {}), "unknown platform")
         self.assert_rejected(lambda d: d["programs"][0]["platforms"]["macos-arm64"].pop("bundle"), "bundle")
-        self.assert_rejected(lambda d: d["programs"][0]["platforms"]["windows-x64"].__setitem__("executable", "Gallery"), r"\.exe")
+        self.assert_rejected(lambda d: d["programs"][0]["platforms"]["windows-x64"].__setitem__("executable", "Controls"), r"\.exe")
         self.assert_rejected(lambda d: d["programs"][0]["platforms"]["windows-x64"].__setitem__("fonts", "host"), "fonts must be")
         self.assert_rejected(lambda d: (d["programs"][0]["platforms"]["linux-x64"].__setitem__("planned", True), d["programs"][0].__setitem__("required_platforms", ["linux-x64"])), "planned")
         self.assert_rejected(lambda d: d["programs"][0].pop("automation_flag"), "automation_flag")
@@ -312,10 +317,10 @@ class ManifestTests(unittest.TestCase):
 class ArtifactNameTests(unittest.TestCase):
     def test_names_follow_prefix_id_version_platform(self) -> None:
         manifest = pp.load_manifest()
-        gallery = manifest.program("gallery")
-        self.assertEqual(pp.artifact_names(manifest, gallery, "0.1.7", "macos-arm64"),
-                         {"archive": "gui-forms-gallery-0.1.7-macos-arm64.zip", "installer": "gui-forms-gallery-0.1.7-macos-arm64.pkg"})
-        self.assertEqual(pp.artifact_names(manifest, gallery, "0.1.7", "windows-x64")["installer"], "gui-forms-gallery-0.1.7-windows-x64-setup.exe")
+        controls = manifest.program("controls")
+        self.assertEqual(pp.artifact_names(manifest, controls, "0.1.7", "macos-arm64"),
+                         {"archive": "gui-forms-controls-0.1.7-macos-arm64.zip", "installer": "gui-forms-controls-0.1.7-macos-arm64.pkg"})
+        self.assertEqual(pp.artifact_names(manifest, controls, "0.1.7", "windows-x64")["installer"], "gui-forms-controls-0.1.7-windows-x64-setup.exe")
         linux = pp.artifact_names(manifest, manifest.program("explore"), "0.1.7", "linux-arm64")
         self.assertEqual(linux, {"archive": "gui-forms-explore-0.1.7-linux-arm64.tar.gz", "installer": "gui-forms-explore-0.1.7-linux-arm64.deb"})
 
@@ -325,10 +330,10 @@ class PlanTests(unittest.TestCase):
         manifest = pp.load_manifest()
         with tempfile.TemporaryDirectory() as directory:
             build = Path(directory)
-            (build / "GUI.Forms Gallery.app/Contents/MacOS").mkdir(parents=True)
+            (build / "GUI.Forms Controls.app/Contents/MacOS").mkdir(parents=True)
             plans = {plan.program.id: plan for plan in pp.make_plan(manifest, "macos-arm64", build)}
-            self.assertTrue(plans["gallery"].packages)
-            self.assertEqual(plans["gallery"].built, build / "GUI.Forms Gallery.app")
+            self.assertTrue(plans["controls"].packages)
+            self.assertEqual(plans["controls"].built, build / "GUI.Forms Controls.app")
             self.assertFalse(plans["explore"].packages)
             self.assertIn("not built", plans["explore"].reason)
             self.assertIn("gui_forms_file_manager_demoboard", plans["explore"].reason)
@@ -341,33 +346,33 @@ class PlanTests(unittest.TestCase):
         manifest = pp.validate_manifest(data)
         with tempfile.TemporaryDirectory() as directory:
             plans = pp.make_plan(manifest, "linux-x64", Path(directory))
-            gallery = next(plan for plan in plans if plan.program.id == "gallery")
-            self.assertFalse(gallery.packages)
-            self.assertIn("planned target", gallery.reason)
+            controls = next(plan for plan in plans if plan.program.id == "controls")
+            self.assertFalse(controls.packages)
+            self.assertIn("planned target", controls.reason)
 
     def test_executables_are_found_below_the_build_root(self) -> None:
         manifest = pp.load_manifest()
         with tempfile.TemporaryDirectory() as directory:
             build = Path(directory)
             (build / "demo").mkdir()
-            (build / "demo/GUI.Forms Gallery.exe").write_bytes(b"MZ")
-            (build / "CMakeFiles/GUI.Forms Gallery.exe").parent.mkdir(parents=True)
+            (build / "demo/GUI.Forms Controls.exe").write_bytes(b"MZ")
+            (build / "CMakeFiles/GUI.Forms Controls.exe").parent.mkdir(parents=True)
             plans = pp.make_plan(manifest, "windows-x64", build)
-            gallery = next(plan for plan in plans if plan.program.id == "gallery")
-            self.assertEqual(gallery.built, build / "demo/GUI.Forms Gallery.exe")
+            controls = next(plan for plan in plans if plan.program.id == "controls")
+            self.assertEqual(controls.built, build / "demo/GUI.Forms Controls.exe")
 
     def test_windows_arm64_packages_from_the_windows_x64_entry(self) -> None:
         manifest = pp.load_manifest()
         with tempfile.TemporaryDirectory() as directory:
             build = Path(directory)
             (build / "demo").mkdir()
-            (build / "demo/GUI.Forms Gallery.exe").write_bytes(b"MZ")
+            (build / "demo/GUI.Forms Controls.exe").write_bytes(b"MZ")
             plans = pp.make_plan(manifest, "windows-arm64", build)
-            gallery = next(plan for plan in plans if plan.program.id == "gallery")
-            self.assertEqual(gallery.built, build / "demo/GUI.Forms Gallery.exe")
-            self.assertIs(gallery.entry, manifest.program("gallery").platforms["windows-x64"])
-        self.assertEqual(pp.artifact_names(manifest, manifest.program("gallery"), "0.1.7", "windows-arm64")["installer"],
-                         "gui-forms-gallery-0.1.7-windows-arm64-setup.exe")
+            controls = next(plan for plan in plans if plan.program.id == "controls")
+            self.assertEqual(controls.built, build / "demo/GUI.Forms Controls.exe")
+            self.assertIs(controls.entry, manifest.program("controls").platforms["windows-x64"])
+        self.assertEqual(pp.artifact_names(manifest, manifest.program("controls"), "0.1.7", "windows-arm64")["installer"],
+                         "gui-forms-controls-0.1.7-windows-arm64-setup.exe")
         # No fallback for other platforms: a program without a Linux entry stays unpackaged there.
         self.assertIsNone(pp.ENTRY_FALLBACK.get("linux-arm64"))
 
@@ -447,20 +452,20 @@ class StagingTests(unittest.TestCase):
 
     def test_nsis_script_fills_every_placeholder(self) -> None:
         manifest = pp.load_manifest()
-        gallery = manifest.program("gallery")
+        controls = manifest.program("controls")
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            bundle = root / "GUI.Forms Gallery"
+            bundle = root / "GUI.Forms Controls"
             (bundle / "fonts").mkdir(parents=True)
-            (bundle / "GUI.Forms Gallery.exe").write_bytes(b"MZ")
+            (bundle / "GUI.Forms Controls.exe").write_bytes(b"MZ")
             (bundle / "fonts/OFL-Carlito.txt").write_bytes(b"licence")
             packager = pp.Packager(manifest, "windows-x64", root, "0.1.7", root, "abc", False, None, None, True, log=lambda *_: None)
             script = root / "installer.nsi"
-            packager.write_nsis_script(bundle, gallery, gallery.platforms["windows-x64"], root / "setup.exe", script)
+            packager.write_nsis_script(bundle, controls, controls.platforms["windows-x64"], root / "setup.exe", script)
             text = script.read_text()
             self.assertNotRegex(text.split("\n", 1)[1], r"@[A-Z0-9_]+@")
-            self.assertIn('InstallDir "$LOCALAPPDATA\\Rainstar\\GUI.Forms\\gallery"', text)
-            self.assertIn('WriteRegStr HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\RainstarGUIForms-gallery" "DisplayName" "GUI.Forms Gallery"', text)
+            self.assertIn('InstallDir "$LOCALAPPDATA\\Rainstar\\GUI.Forms\\controls"', text)
+            self.assertIn('WriteRegStr HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\RainstarGUIForms-controls" "DisplayName" "GUI.Forms Controls"', text)
             self.assertIn('Delete "$INSTDIR\\fonts\\OFL-Carlito.txt"', text)
             self.assertIn('RMDir "$INSTDIR\\fonts"', text)
             self.assertIn('VIProductVersion "0.1.7.0"', text)
@@ -469,9 +474,9 @@ class StagingTests(unittest.TestCase):
             # last program, and Apps & features gets an icon and a size.
             self.assertIn('RMDir "$LOCALAPPDATA\\Rainstar\\GUI.Forms"\n  RMDir "$LOCALAPPDATA\\Rainstar"', text)
             self.assertNotIn('RMDir "$LOCALAPPDATA"', text)
-            self.assertIn('"DisplayIcon" \'$\\"$INSTDIR\\GUI.Forms Gallery.exe$\\",0\'', text)
+            self.assertIn('"DisplayIcon" \'$\\"$INSTDIR\\GUI.Forms Controls.exe$\\",0\'', text)
             self.assertIn('"EstimatedSize" 1', text)
-            self.assertIn('"$INSTDIR\\GUI.Forms Gallery.exe" ""', text)
+            self.assertIn('"$INSTDIR\\GUI.Forms Controls.exe" ""', text)
 
     def test_explore_shortcut_starts_the_product(self) -> None:
         # Windows field report D7: the installed Explore started the
@@ -501,7 +506,7 @@ class DryRunTests(unittest.TestCase):
     def test_dry_run_prints_a_plan_without_tools_or_files(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             build = Path(directory) / "build"
-            (build / "GUI.Forms Gallery.app/Contents/MacOS").mkdir(parents=True)
+            (build / "GUI.Forms Controls.app/Contents/MacOS").mkdir(parents=True)
             out = Path(directory) / "dist"
             buffer = io.StringIO()
             with contextlib.redirect_stdout(buffer):
@@ -511,8 +516,8 @@ class DryRunTests(unittest.TestCase):
             self.assertEqual(status, 0)
             self.assertFalse(out.exists())
             self.assertIn("[dry run]", text)
-            self.assertIn("gui-forms-gallery-0.1.7-macos-arm64.zip", text)
-            self.assertIn("org.rainstar.guiforms.gallery", text)
+            self.assertIn("gui-forms-controls-0.1.7-macos-arm64.zip", text)
+            self.assertIn("org.rainstar.guiforms.controls", text)
             self.assertIn("skipped: not built", text)
             self.assertIn("GUI.Forms Correspondence [correspondence]: skipped: not built", text)
 

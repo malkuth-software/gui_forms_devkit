@@ -16,8 +16,8 @@
 # and their receipts (with `package`), the devkit cache archive
 # (devkit_cache.py pack) and .ci/inputs.json, which publish_cache.py checks.
 # With `package` it also uploads pocket-reference-<platform>-gf<sha12> and
-# gallery-<platform>-gf<sha12> (the GUI.Forms commit built against; the
-# Gallery has no Linux package yet), each with .ci/gui_forms-resolved.json,
+# gallery-<platform>-gf<sha12>, both Gallery programs (the GUI.Forms commit
+# built against), each with .ci/gui_forms-resolved.json,
 # kept 3 days: runnable builds to compare without building (COLDSTONE).
 #
 # `head` (gui-forms-head.yml): `revision` is any GUI.Forms commit, such as a
@@ -292,7 +292,8 @@ jobs:
           if-no-files-found: ${{ runner.os == 'Linux' && 'ignore' || 'error' }}
           retention-days: 3
           path: |
-            dist/*-gallery-*
+            dist/gui-forms-controls-*
+            dist/gui-forms-graphics-*
             .ci/gui_forms-resolved.json
       # The cache keeps what this build used (ci_cache.py evict), with each
       # object's inputs, for the next run and the cache proof's expectation.

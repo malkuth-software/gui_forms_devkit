@@ -27,8 +27,8 @@ where each part came from and what moved out of GUI.Forms.
 | `tools/{publication_version,check_mcp_launch}.py` | `programs/tools/` (copied: the package and smoke tools import them) |
 
 Kept in gui_forms, against the first cut of the design, because the
-installed `GalleryModel` component or its `Lab` and `DemoControls`
-dependencies build them (CMakeLists.txt, `gui_forms_gallery_model`):
+installed Gallery models (then one `GalleryModel` component) or their `Lab`
+and `DemoControls` dependencies build them (CMakeLists.txt, `gui_forms_gallery_model`):
 `demo/gallery.cpp`, `gallery.hpp`, `gallery_instrument.*`, `gallery_parts.*`,
 `gallery_assets.hpp`, `gallery.form`, `gallery_form_pages.form`,
 `demo/composites/`, `demo/themes/{gallery,industrial,gost_paints}`,

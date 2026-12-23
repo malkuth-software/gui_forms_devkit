@@ -1,4 +1,5 @@
-# The demonstration programs, over the prebuilt SDK: the Gallery, the
+# The demonstration programs, over the prebuilt SDK: the two
+# Gallery programs (GUI.Forms Controls and GUI.Forms Graphics), the
 # demonstrator views' programs, the labs, Correspondence and the File
 # Manager demoboard (Explore). Each program links GUIForms::Application (the
 # engine and the host) and its model; the target names and output names are
@@ -102,10 +103,12 @@ target_include_directories(gui_forms_devkit_file_manager_demoboard PUBLIC
 target_link_libraries(gui_forms_devkit_file_manager_demoboard PUBLIC GUIForms::Controls GUIForms::Lab)
 
 # --- The programs, per host -----------------------------------------------------
-# One table: <id> <model> <macOS bundle name> <bundle id suffix> <Linux name or "-">.
+# One table: <id> <model> <macOS bundle name> <bundle id suffix> <Linux name or "-">
+# [<main>]. The main is host/<os>/<main>_main.*, the id's own when not given.
 # A lab's model is gui_forms_devkit_lab_<id>; a view's is gui_forms_devkit_view_<id>.
 set(_devkit_programs
-    "gallery|GUIForms::GalleryModel|GUI.Forms Gallery|gallery|gui-forms-gallery"
+    "gallery_controls|GUIForms::GalleryControls|GUI.Forms Controls|controls|gui-forms-controls|gallery"
+    "gallery_graphics|GUIForms::GalleryGraphics|GUI.Forms Graphics|graphics|gui-forms-graphics|gallery"
     "process_control|gui_forms_devkit_view_process_control|GUI.Forms Process Control|process-control|gui-forms-process-control"
     "data_workbench|gui_forms_devkit_view_data_workbench|GUI.Forms Data Workbench|data-workbench|gui-forms-data-workbench"
     "mockup|gui_forms_devkit_view_mockup_factory|GUI.Forms Mockup|mockup|gui-forms-mockup"
@@ -129,51 +132,66 @@ foreach(_devkit_row IN LISTS _devkit_programs)
     list(GET _devkit_fields 2 display)
     list(GET _devkit_fields 3 bundle_id)
     list(GET _devkit_fields 4 linux_name)
+    list(LENGTH _devkit_fields _devkit_field_count)
+    set(main ${id})
+    if(_devkit_field_count GREATER 5)
+        list(GET _devkit_fields 5 main)
+    endif()
     if(APPLE)
         gui_forms_devkit_program(gui_forms_${id} OUTPUT "${display}"
-            SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/host/macos/${id}_main.mm" LINKS ${model}
+            SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/host/macos/${main}_main.mm" LINKS ${model}
             BUNDLE_NAME "${display}" BUNDLE_ID "local.guiforms.${bundle_id}")
     elseif(WIN32)
         gui_forms_devkit_program(gui_forms_${id}_windows OUTPUT "${display}"
-            SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/host/windows/${id}_main.cpp" LINKS ${model})
+            SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/host/windows/${main}_main.cpp" LINKS ${model})
     elseif(NOT linux_name STREQUAL "-")
         gui_forms_devkit_program(gui_forms_${id}_linux OUTPUT "${linux_name}"
-            SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/host/linux/${id}_main.cpp" LINKS ${model})
+            SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/host/linux/${main}_main.cpp" LINKS ${model})
     endif()
 endforeach()
 
-# A review build starts at the dense version browser. Keep ordinary
-# Gallery builds and the other demonstration programs unchanged.
-option(GUI_FORMS_DEVKIT_REVIEW_THEMES "Start the Gallery in the theme review" OFF)
-if(GUI_FORMS_DEVKIT_REVIEW_THEMES)
-    foreach(program IN ITEMS gui_forms_gallery gui_forms_gallery_windows gui_forms_gallery_linux)
-        if(TARGET ${program})
-            target_compile_definitions(${program} PRIVATE GUI_FORMS_GALLERY_REVIEW_THEMES=1)
-            gui_forms_application_identity(${program}
-                NAME "GUI.Forms Gallery" ID local.guiforms.gallery.faces
-                VERSION "${GUIForms_VERSION}" VENDOR "GUI.Forms"
-                ICON assets/gallery-review.svg
-                DESCRIPTION "Gui.Prototype and GUI.Theme")
-        endif()
-    endforeach()
+# --- The two Gallery programs -----------------------------------------------------
+# One main per host serves both; the definition says which it is
+# (programs/shell/gallery_program.hpp).
+if(APPLE)
+    set(_devkit_host_suffix "")
+elseif(WIN32)
+    set(_devkit_host_suffix "_windows")
+else()
+    set(_devkit_host_suffix "_linux")
 endif()
+foreach(_devkit_gallery IN ITEMS controls graphics)
+    target_compile_definitions(gui_forms_gallery_${_devkit_gallery}${_devkit_host_suffix} PRIVATE
+        GUI_FORMS_GALLERY_PROGRAM=${_devkit_gallery})
+endforeach()
 
-# The Gallery's identity (GUI.Forms application identity): its icon, name,
-# version and identifier in the executable and package, and the icon its
-# windows show. An SDK older than the function builds it without them; a
-# review build has its own above.
-if(NOT GUI_FORMS_DEVKIT_REVIEW_THEMES AND COMMAND gui_forms_application_identity)
-    if(APPLE)
-        set(_devkit_gallery gui_forms_gallery)
-    elseif(WIN32)
-        set(_devkit_gallery gui_forms_gallery_windows)
-    else()
-        set(_devkit_gallery gui_forms_gallery_linux)
-    endif()
-    gui_forms_application_identity(${_devkit_gallery}
-        NAME "GUI.Forms Gallery" ID local.guiforms.gallery VERSION "${GUIForms_VERSION_MAJOR}.${GUIForms_VERSION_MINOR}"
+# Their identities (GUI.Forms application identity): icon, name, version and
+# identifier in the executable and package, and the icon their windows show.
+# An SDK older than the function builds them without. A review build starts
+# GUI.Forms Controls at the control spectrum, under an identity of its own;
+# GUI.Forms Graphics and the other programs are unchanged by it.
+option(GUI_FORMS_DEVKIT_REVIEW_THEMES "Start GUI.Forms Controls in the theme review" OFF)
+if(GUI_FORMS_DEVKIT_REVIEW_THEMES)
+    target_compile_definitions(gui_forms_gallery_controls${_devkit_host_suffix} PRIVATE
+        GUI_FORMS_GALLERY_REVIEW_THEMES=1)
+    gui_forms_application_identity(gui_forms_gallery_controls${_devkit_host_suffix}
+        NAME "GUI.Forms Controls" ID local.guiforms.controls.faces
+        VERSION "${GUIForms_VERSION}" VENDOR "GUI.Forms"
+        ICON assets/gallery-review.svg
+        DESCRIPTION "Gui.Prototype and GUI.Theme")
+elseif(COMMAND gui_forms_application_identity)
+    gui_forms_application_identity(gui_forms_gallery_controls${_devkit_host_suffix}
+        NAME "GUI.Forms Controls" ID local.guiforms.controls
+        VERSION "${GUIForms_VERSION_MAJOR}.${GUIForms_VERSION_MINOR}"
         VENDOR "GUI.Forms" ICON "${CMAKE_CURRENT_SOURCE_DIR}/assets/gallery-icon.svg"
-        DESCRIPTION "Every GUI.Forms control" CATEGORIES "Development;")
+        DESCRIPTION "The stock GUI.Forms controls" CATEGORIES "Development;")
+endif()
+if(COMMAND gui_forms_application_identity)
+    gui_forms_application_identity(gui_forms_gallery_graphics${_devkit_host_suffix}
+        NAME "GUI.Forms Graphics" ID local.guiforms.graphics
+        VERSION "${GUIForms_VERSION_MAJOR}.${GUIForms_VERSION_MINOR}"
+        VENDOR "GUI.Forms" ICON "${CMAKE_CURRENT_SOURCE_DIR}/assets/graphics-icon.svg"
+        DESCRIPTION "GUI.Forms 3D, instruments, panels and plots" CATEGORIES "Development;")
 endif()
 
 # Explore (the File Manager demoboard).
