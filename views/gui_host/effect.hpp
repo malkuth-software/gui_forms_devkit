@@ -170,7 +170,8 @@ public:
     // in. Each search_next then looks at one plug-in, which may run its code.
     virtual void begin_search() = 0;
     [[nodiscard]] virtual SearchStep search_next() = 0;
-    // The files a person may pick, as a file dialog's filter.
+    // The files a person may pick, as a file dialog's filter; empty for a
+    // format that reads no files.
     [[nodiscard]] virtual std::string_view file_filter() const noexcept = 0;
     // Looks at the plug-in a person picked.
     [[nodiscard]] virtual Outcome add_file(const std::string& path) = 0;
@@ -200,11 +201,11 @@ public:
     EffectCatalogue() = default;
 
     void add(std::unique_ptr<EffectFormat> format);
-    [[nodiscard]] bool empty() const noexcept { return formats_.empty(); }
     // The formats' searches, one after another.
     void begin_search();
     [[nodiscard]] SearchStep search_next();
-    // Every format's files, as one file dialog filter.
+    // Every format's files, as one file dialog filter; empty when no format
+    // reads files.
     [[nodiscard]] std::string file_filter() const;
     [[nodiscard]] Outcome add_file(const std::string& path);
     [[nodiscard]] std::vector<EffectDescription> effects() const;
@@ -224,8 +225,9 @@ private:
     std::size_t searching_{};
 };
 
-// The catalogue of the formats built into this program. A format's adapter
-// adds itself in this function's body, and nowhere else.
+// The catalogue of the formats built into this program: the built-in
+// effects (built_in_format.hpp) first, then the plug-in formats. A format's
+// adapter adds itself in this function's body, and nowhere else.
 [[nodiscard]] EffectCatalogue built_in_effects();
 
 } // namespace gui_forms::gui_host

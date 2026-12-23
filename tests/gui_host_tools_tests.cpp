@@ -14,6 +14,7 @@
 // refused by hand is refused by the tool with the window's own reason.
 #include "gui_host/effect.hpp"
 #include "gui_host/effect_rack.hpp"
+#include "gui_host/kit/trim.hpp"
 #include "gui_host/patch_document.hpp"
 #include "gui_host/patch_history.hpp"
 #include "gui_host/patch_tools.hpp"
@@ -38,80 +39,19 @@ void require(bool condition, const std::string& message) {
     std::exit(1);
 }
 
-constexpr std::string_view test_format = "Test";
-constexpr std::string_view trim_class = "trim";
-constexpr std::uint32_t gain_id = 7U;
-
-// An effect that is only its parameter.
-class TrimEffect final : public Effect {
-public:
-    TrimEffect() = default;
-
-    Outcome prepare(const EffectSetup& setup) override {
-        static_cast<void>(setup);
-        return Outcome::done();
-    }
-    void release() noexcept override {}
-    bool begin() noexcept override { return true; }
-    void end() noexcept override {}
-    bool process(const EffectBlock& block) noexcept override {
-        static_cast<void>(block);
-        return true;
-    }
-    std::uint32_t latency_frames() const noexcept override { return 0U; }
-    std::vector<EffectParameter> parameters() const override {
-        return {EffectParameter{.id = gain_id, .name = "Gain", .unit = "dB", .minimum = -60.0, .maximum = 12.0,
-                                .initial = 0.0}};
-    }
-    double parameter(std::uint32_t id) const noexcept override { return id == gain_id ? gain_ : 0.0; }
-    bool set_parameter(std::uint32_t id, double value) noexcept override {
-        if (id != gain_id || value < -60.0 || value > 12.0) return false;
-        gain_ = value;
-        return true;
-    }
-    bool attend() noexcept override { return false; }
-    void give_up() noexcept override {}
-    bool given_up() const noexcept override { return false; }
-
-private:
-    double gain_{};
-};
-
-class TestFormat final : public EffectFormat {
-public:
-    TestFormat() = default;
-
-    std::string_view id() const noexcept override { return test_format; }
-    void begin_search() override {}
-    SearchStep search_next() override { return SearchStep{.finished = true}; }
-    std::string_view file_filter() const noexcept override { return "Test|*.test"; }
-    Outcome add_file(const std::string& path) override {
-        static_cast<void>(path);
-        return Outcome::refused("Not a test effect.");
-    }
-    std::vector<EffectDescription> effects() const override {
-        EffectDescription trim{};
-        trim.identity = EffectIdentity{.format = std::string(test_format), .class_id = std::string(trim_class),
-                                       .name = "Trim"};
-        trim.vendor = "Tests";
-        return {trim};
-    }
-    EffectCreation make(std::string_view class_id) override {
-        if (class_id != trim_class) return EffectCreation::refused("No such test effect.");
-        return EffectCreation::made(std::make_shared<TrimEffect>());
-    }
-};
-
-[[nodiscard]] EffectCatalogue test_catalogue() {
-    EffectCatalogue catalogue{};
-    catalogue.add(std::make_unique<TestFormat>());
-    return catalogue;
+// Trim, the built-in effect, as GUI_Host has it.
+[[nodiscard]] std::uint32_t gain_of_trim() {
+    const plug_in_kit::Description& trim = plug_in_kit::trim::description();
+    require(trim.parameters.size() == 1U && trim.parameters[0].name == "Gain", "Trim has its Gain");
+    return trim.parameters[0].id;
 }
+
+const std::uint32_t gain_id = gain_of_trim();
 
 // The window, as far as the tools see it.
 class TestHost final : public PatchToolHost {
 public:
-    TestHost() : rack_(test_catalogue()) { hold_effects(document_, rack_); }
+    TestHost() : rack_(built_in_effects()) { hold_effects(document_, rack_); }
 
     PatchDocument& tool_document() noexcept override { return document_; }
     EffectRack& tool_rack() noexcept override { return rack_; }
@@ -215,7 +155,7 @@ void apply_both(TestHost& hand, TestHost& tool, Sequence& sequence, int step) {
     case 0: {
         const int x = static_cast<int>(sequence.below(800U));
         const int y = static_cast<int>(sequence.below(500U));
-        change = "{\"op\":\"place\",\"effect\":{\"format\":\"Test\",\"class_id\":\"trim\"},\"x\":" +
+        change = "{\"op\":\"place\",\"effect\":{\"format\":\"Built-in\",\"class_id\":\"trim\"},\"x\":" +
                  std::to_string(x) + ",\"y\":" + std::to_string(y) + "}";
         // The add panel's Add.
         NodeId added{};
@@ -330,11 +270,11 @@ void apply_both(TestHost& hand, TestHost& tool, Sequence& sequence, int step) {
     default: {
         if (effects.empty()) return;
         const std::string& key = effects[sequence.below(static_cast<std::uint32_t>(effects.size()))];
-        // Now and then outside the range, which both refuse.
+        // Now and then outside the range (-60 to 12), which both refuse.
         const int value = static_cast<int>(sequence.below(90U)) - 70;
         change = "{\"op\":\"set\",\"node\":\"" + key + "\",\"name\":\"Gain\",\"value\":" + std::to_string(value) + "}";
         // The parameter panel's track bar is held to the range.
-        if (value < -60) {
+        if (value < -60 || value > 12) {
             hand_refusal = "Gain takes";
         } else {
             // A drag: movements on the way, then the value, as one step.
@@ -407,14 +347,14 @@ void test_a_list_is_one_step_or_none() {
     TestHost host{};
     const std::string before = state_of(host);
     const PatchReply refused = edit_reply(
-        host, "{\"changes\":[{\"op\":\"place\",\"effect\":{\"format\":\"Test\",\"class_id\":\"trim\"},\"x\":100,"
+        host, "{\"changes\":[{\"op\":\"place\",\"effect\":{\"format\":\"Built-in\",\"class_id\":\"trim\"},\"x\":100,"
               "\"y\":40,\"as\":\"t\"},{\"op\":\"connect\",\"from\":{\"node\":\"input\"},\"to\":{\"node\":\"t\"}}]}");
     require(refused.fault == PatchFault::refused && refused.message.starts_with("Change 2: "),
             "the second change is named as refused");
     require(state_of(host) == before, "a refused list changes nothing");
     const PatchReply taken = edit_reply(
         host, "{\"changes\":[{\"op\":\"disconnect\",\"node\":\"input\"},{\"op\":\"place\",\"effect\":{\"format\":"
-              "\"Test\",\"class_id\":\"trim\"},\"x\":100,\"y\":40,\"as\":\"t\"},{\"op\":\"connect\",\"from\":"
+              "\"Built-in\",\"class_id\":\"trim\"},\"x\":100,\"y\":40,\"as\":\"t\"},{\"op\":\"connect\",\"from\":"
               "{\"node\":\"input\"},\"to\":{\"node\":\"t\"}},{\"op\":\"connect\",\"from\":{\"node\":\"t\"},\"to\":"
               "{\"node\":\"output\"}},{\"op\":\"set\",\"node\":\"t\",\"name\":\"Gain\",\"value\":-6}]}");
     require(taken.fault == PatchFault::none, "the list is taken: " + taken.message);

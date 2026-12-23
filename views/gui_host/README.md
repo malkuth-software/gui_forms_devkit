@@ -11,10 +11,10 @@ The patch opens with **Input** linked to **Output**, which passes the sound stra
 through. **Start Audio** (F5) starts it, and nothing else does. With an input chosen, the
 program first warns that a microphone near speakers can howl.
 
-- **Add effect** (Ctrl+E, or a double-click on the canvas) adds an effect. **Look for
-  effects** loads the plug-ins in the system's VST3 folders one by one to see what they hold,
-  and **Choose file** loads one you pick; nothing is loaded before that. A build with no
-  effect format says so.
+- **Add effect** (Ctrl+E, or a double-click on the canvas) adds an effect. **Trim** (-60 to
+  +12 dB) is built in. **Look for effects** loads the plug-ins in the system's VST3 folders
+  one by one to see what they hold, and **Choose file** loads one you pick; nothing is loaded
+  before that. A build with no plug-in format offers only Trim, and says so.
 - Drag from an output to an input to run a cable. The patch is one chain: a port takes one
   cable, nothing is mixed or split, and nothing feeds itself. A cable that is refused says
   why above the patch.
@@ -132,6 +132,8 @@ there, and so does a wait for a lock that its crashed or hanging audio half hold
 | File | What it holds |
 |---|---|
 | `effect.hpp` | the effect interface, and the formats a build has |
+| `kit/` | the plug-in kit's author interface at its smallest, and Trim, written against it once |
+| `built_in_format` | the kit's part inside GUI_Host: its effects made without a bundle |
 | `patch_document` | the graph, its rules and the layout file |
 | `patch_history` | the one undo list: the graph's steps and the effects' values, in order |
 | `effect_rack` | the running copy behind each effect node |
@@ -166,7 +168,8 @@ callback never waits, locks or allocates.
 8. In Audio Settings, apply another device while it plays, and one that does not work.
 9. Do 2 to 5 with the keyboard alone, then with a screen reader: every node, port and cable
    has a name.
-10. Look for effects, add one, and play through it. Move its parameters while it plays. Add a
+10. Add Trim, play through it and drag its Gain: no clicks, and one Undo takes the drag
+    back. Look for effects, add one, and play through it. Move its parameters while it plays. Add a
     second copy, bypass each, and take them out and undo it.
 11. Choose a file that is not a plug-in, an instrument, a plug-in for another machine, and an
     ordinary VST3 effect: each is refused with its reason, and the ordinary one politely, by
