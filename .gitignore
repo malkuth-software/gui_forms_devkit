@@ -1,6 +1,7 @@
 /build*/
 /.build/
 /.sdk/
+/dist/
 /.ci/
 /.harness-cache/
 # What bootstrap.py and the tools put in a workspace rooted here: the in-house
