@@ -50,16 +50,12 @@ set_property(GLOBAL PROPERTY GUI_FORMS_DEVKIT_FONT_PROGRAMS "")
 # <build>/package_parts/<target>.txt: the third-party parts the program holds
 # beyond the SDK's, one per line and empty for none, which
 # programs/tools/package_programs.py reads for the notices to ship
-# (packaging/licenses.json, part). GUI_Host's VST3 adapter is the one there is.
+# (packaging/licenses.json, part). No program holds one now.
 function(gui_forms_devkit_record_parts target)
     set(parts "")
     foreach(model IN LISTS ARGN)
         if(NOT TARGET ${model})
             continue()
-        endif()
-        get_target_property(definitions ${model} COMPILE_DEFINITIONS)
-        if("GUI_HOST_WITH_VST3" IN_LIST definitions)
-            string(APPEND parts "vst3_pluginterfaces\n")
         endif()
     endforeach()
     file(WRITE "${PROJECT_BINARY_DIR}/package_parts/${target}.txt" "${parts}")

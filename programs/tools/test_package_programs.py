@@ -161,12 +161,17 @@ class ManifestTests(unittest.TestCase):
             self.assertEqual((licenses / "GUIForms.txt").read_text(encoding="utf-8"), "$GUI_FORMS_SDK/LICENSE")
             self.assertTrue((licenses / "LLVM" / "libunwind-LICENSE.TXT").is_file())
             # A part's notice ships with the programs whose build record lists
-            # the part, named in their notices file, and with no other.
-            parted = [notice for notice in data["notices"] if notice.get("part")]
-            self.assertTrue(parted)
+            # the part, named in their notices file, and with no other. No
+            # program holds a part now, so the test makes one up.
+            made_up = root / "made-up-LICENSE.txt"
+            made_up.write_text("made up", encoding="utf-8")
+            parted = [{"name": "made_up.txt", "source": str(made_up), "part": "made_up", "title": "A made-up part"}]
+            with_part = root / "licenses.json"
+            with_part.write_text(json.dumps({**data, "notices": data["notices"] + parted}), encoding="utf-8")
             (root / "package_parts" / "full.txt").write_text(
                 "".join(notice["part"] + "\n" for notice in parted), encoding="utf-8")
-            packager.copy_notices(root / "full", "full")
+            with mock.patch.object(pp, "LICENSES_PATH", with_part):
+                packager.copy_notices(root / "full", "full")
             named = (root / "full" / pp.NOTICES_NAME).read_text(encoding="utf-8")
             for notice in parted:
                 self.assertFalse((licenses / notice["name"]).exists(), notice["name"])
