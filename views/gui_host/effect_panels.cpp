@@ -3,13 +3,10 @@
 #include "flex_place.hpp"
 
 #include <algorithm>
-#include <array>
-#include <charconv>
 #include <cstddef>
 #include <memory>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -44,17 +41,6 @@ constexpr Insets panel_padding{18.0, 16.0, 18.0, 16.0};
     const bool same =
         left.identity.format == right.identity.format && left.identity.class_id == right.identity.class_id;
     return same;
-}
-
-// A value to three decimals.
-[[nodiscard]] std::string number_text(double value) {
-    std::array<char, 64> digits{};
-    const std::to_chars_result written =
-        std::to_chars(digits.data(), digits.data() + digits.size(), value, std::chars_format::fixed, 3);
-    if (written.ec != std::errc{}) {
-        return "?";
-    }
-    return std::string(digits.data(), written.ptr);
 }
 
 } // namespace
@@ -249,7 +235,7 @@ void ParameterPanel::show_value() {
     (*value_).value = value;
     filling_ = false;
     (*value_).enabled = true;
-    std::string reading = shown.name + ": " + number_text(value);
+    std::string reading = shown.name + ": " + value_text(value);
     if (!shown.unit.empty()) {
         reading.push_back(' ');
         reading.append(shown.unit);
