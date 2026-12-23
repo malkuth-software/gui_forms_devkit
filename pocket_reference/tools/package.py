@@ -54,11 +54,12 @@ def copy_notices(toolkit: Path, destination: Path) -> None:
     destination.mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / "LICENSE", destination.parent / "LICENSE")
     copy_tree_writable(notices, destination / "GUIForms")
-    # The World Map mockup's decoder and map data; an SDK without stx_map
-    # builds the program without them.
+    # The World Map mockup's decoder and map data, which the devkit's build
+    # always links.
     map_notices = toolkit / "share/licenses/stx_map"
-    if map_notices.is_dir():
-        copy_tree_writable(map_notices, destination / "stx_map")
+    if not map_notices.is_dir():
+        raise RuntimeError(str(toolkit) + " has no stx_map notices (share/licenses/stx_map)")
+    copy_tree_writable(map_notices, destination / "stx_map")
 
 
 def macos_dependencies(image: Path) -> list[str]:

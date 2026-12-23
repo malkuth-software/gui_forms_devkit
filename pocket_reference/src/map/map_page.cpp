@@ -29,6 +29,8 @@ namespace {
 constexpr std::string_view status_text_item = "map.status.text";
 constexpr std::string_view map_hint = "Capitals of the world. Drag or scroll to pan, use the wheel or pinch to zoom, "
                                       "click a mark to see its capitals.";
+constexpr std::string_view map_source = "stx_map: Natural Earth";
+constexpr std::string_view theme_refused = "The map's theme was refused: see standard error";
 
 // The stock controls' anatomies and the map's two, which its sheet names.
 std::vector<gf::ControlAnatomy> make_page_anatomies() {
@@ -44,8 +46,9 @@ std::span<const gf::ControlAnatomy> page_anatomies() {
     return std::span<const gf::ControlAnatomy>(joined.data(), joined.size());
 }
 
-// The map's theme over the program's own base. Null, and the page keeps its
-// place's theme, when the package is refused.
+// The map's theme over the program's own base. Null when the package is
+// refused: the page then keeps its place's theme and says so in its status
+// line, and the findings are on standard error.
 std::shared_ptr<const gf::Theme> compile_map_theme(gf::ApplicationResources &resources) {
     gf::ThemeCompileOptions options{};
     options.base = gf::ThemeBase::windows_professional;
@@ -84,7 +87,7 @@ public:
         status_ = gf::make_control<gf::StatusStrip>(gf::StableId("map.status"));
         std::vector<gf::ToolStripItemSpec> items;
         items.push_back(status_label(status_text_item, map_hint, true));
-        items.push_back(status_label("map.status.source", "stx_map: Natural Earth", false));
+        items.push_back(status_label("map.status.source", theme ? map_source : theme_refused, false));
         (*status_).set_items(std::move(items));
         (*status_).dock = gf::DockStyle::bottom;
         add_child(status_);

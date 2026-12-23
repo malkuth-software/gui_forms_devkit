@@ -8,10 +8,11 @@
 //
 // The views and the mockup factory are the devkit's view libraries; they
 // are listed when the program is built in the devkit
-// (POCKET_REFERENCE_DEVKIT_VIEWS), and absent from a standalone build. The
+// (POCKET_REFERENCE_DEVKIT_VIEWS), and absent when this folder is built alone. The
 // GUI Host view is listed when its library is built
-// (POCKET_REFERENCE_GUI_HOST), and the bridge panels when GUI.Forms has the
-// ARINC 661 component they read (POCKET_REFERENCE_BRIDGE_PANELS).
+// (POCKET_REFERENCE_GUI_HOST). The bridge panels (POCKET_REFERENCE_BRIDGE_PANELS)
+// and the World Map (POCKET_REFERENCE_WORLD_MAP) are always in the devkit's
+// build, which requires the packages they read.
 #include "interface_place.hpp"
 
 #include <gui_forms/control/control/control.hpp>
