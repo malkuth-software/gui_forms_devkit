@@ -12,6 +12,7 @@
 #include <string_view>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 namespace gui_forms::gui_host::vst3 {
 namespace {
@@ -23,6 +24,11 @@ constexpr std::string_view mark_family = "GUI.Forms ";
 // The VST3 category of an audio effect's processor.
 constexpr std::string_view effect_category = "Audio Module Class";
 
+// The most bytes of a plug-in's name a sentence quotes.
+constexpr std::size_t maximum_name_bytes = 64U;
+// A CID: 16 bytes as 32 hexadecimal digits.
+constexpr std::size_t class_id_digits = 32U;
+
 [[nodiscard]] std::string quoted(std::string_view name) {
     std::string text("\xE2\x80\x9C");
     text.append(name);
@@ -30,24 +36,67 @@ constexpr std::string_view effect_category = "Audio Module Class";
     return text;
 }
 
-[[nodiscard]] Outcome ordinary(std::string_view name) {
-    return Outcome::refused(quoted(name) +
-                            " can't be used in GUI Host. GUI Host plays only effects made for it with the GUI.Forms "
-                            "plug-in kit, so that you, and any assistant you allow, can see and control everything "
-                            "they do. This one is an ordinary VST3 effect. It will keep working in your other music "
-                            "programs. Nothing of it was loaded.");
+// A name from a file, fit to quote: control characters become spaces, and
+// a long one is cut at a character's start and ends in an ellipsis.
+[[nodiscard]] std::string clean_name(std::string_view name) {
+    std::string clean{};
+    for (const char byte : name) {
+        const unsigned char code = static_cast<unsigned char>(byte);
+        clean.push_back(code < 0x20U || code == 0x7FU ? ' ' : byte);
+    }
+    if (clean.size() <= maximum_name_bytes) {
+        return clean;
+    }
+    std::size_t cut = maximum_name_bytes;
+    while (cut > 0U && (static_cast<unsigned char>(clean[cut]) & 0xC0U) == 0x80U) {
+        --cut;
+    }
+    clean.resize(cut);
+    clean.append("\xE2\x80\xA6");
+    return clean;
 }
 
-[[nodiscard]] Outcome damaged(std::string_view name) {
-    return Outcome::refused(quoted(name) +
-                            " can't be used in GUI Host: its description can't be read, so it was left alone. "
-                            "Nothing of it was loaded.");
+[[nodiscard]] MarkCheck refusal(RefusalKind kind, std::string name) {
+    MarkCheck check{};
+    check.refused = kind;
+    check.name = std::move(name);
+    const std::string who = quoted(check.name);
+    switch (kind) {
+    case RefusalKind::ordinary:
+        check.sentence = who + " can't be used in GUI Host. GUI Host plays only effects made for it with the "
+                               "GUI.Forms plug-in kit, so that you, and any assistant you allow, can see and control "
+                               "everything they do. This one is an ordinary VST3 effect. It will keep working in "
+                               "your other music programs.";
+        break;
+    case RefusalKind::not_yet:
+        check.sentence = who + " was made for GUI Host, but this version of GUI Host cannot open plug-ins yet.";
+        break;
+    case RefusalKind::other_version:
+        check.sentence = who + " was made for another version of GUI Host. Its maker may have an update.";
+        break;
+    case RefusalKind::no_effect:
+        check.sentence = who + " holds no audio effect that fits in this patch.";
+        break;
+    case RefusalKind::damaged:
+    case RefusalKind::not_a_plug_in:
+    case RefusalKind::none: check.sentence = who + " can't be used in GUI Host: its description can't be read."; break;
+    }
+    check.sentence.append(" Nothing of it was loaded.");
+    return check;
 }
 
-[[nodiscard]] Outcome other_version(std::string_view name) {
-    return Outcome::refused(quoted(name) +
-                            " was made for another version of GUI Host. Its maker may have an update. Nothing of it "
-                            "was loaded.");
+[[nodiscard]] bool class_id_text(std::string_view text) noexcept {
+    if (text.size() != class_id_digits) {
+        return false;
+    }
+    for (const char digit : text) {
+        const bool hex = (digit >= '0' && digit <= '9') || (digit >= 'A' && digit <= 'F') ||
+                         (digit >= 'a' && digit <= 'f');
+        if (!hex) {
+            return false;
+        }
+    }
+    return true;
 }
 
 // A member's text, or empty.
@@ -101,62 +150,65 @@ struct Description final {
 
 } // namespace
 
-Outcome check_standard_mark(const std::filesystem::path& bundle) {
+MarkCheck check_standard_mark(const std::filesystem::path& bundle) {
     const std::u8string stem = bundle.stem().u8string();
-    const std::string fallback(stem.begin(), stem.end());
+    const std::string fallback = clean_name(std::string(stem.begin(), stem.end()));
     const Description description = read_description(bundle);
     if (description.state == DescriptionState::absent) {
         // A bundle of an older SDK, or one made without the kit.
-        return ordinary(fallback);
+        return refusal(RefusalKind::ordinary, fallback);
     }
     if (description.state == DescriptionState::unreadable) {
-        return damaged(fallback);
+        return refusal(RefusalKind::damaged, fallback);
     }
     const stx_json::ReadResult result = stx_json::read(description.bytes);
     const stx_json::Document* const document = result.document();
     if (document == nullptr) {
-        return damaged(fallback);
+        return refusal(RefusalKind::damaged, fallback);
     }
     const stx_json::ValueRef root = (*document).root();
     const std::string_view named = text_of(*document, root, "Name");
-    const std::string name = named.empty() ? fallback : std::string(named);
+    const std::string name = named.empty() ? fallback : clean_name(named);
     const std::optional<stx_json::ValueRef> classes = (*document).member(root, "Classes");
     if (!classes.has_value() || !(*document).is(*classes, stx_json::Kind::array)) {
-        return damaged(name);
+        return refusal(RefusalKind::damaged, name);
     }
     bool effects = false;
-    bool every_marked = true;
     bool another_version = false;
+    std::vector<std::string> marked{};
     for (std::optional<stx_json::ValueRef> held = (*document).first(*classes); held.has_value();
          held = (*document).next(*held)) {
         if (text_of(*document, *held, "Category") != effect_category) {
             continue;
         }
         effects = true;
-        bool marked = false;
+        bool mark = false;
         const std::optional<stx_json::ValueRef> kinds = (*document).member(*held, "Sub Categories");
         for (std::optional<stx_json::ValueRef> kind = kinds.has_value() ? (*document).first(*kinds) : std::nullopt;
              kind.has_value(); kind = (*document).next(*kind)) {
             const std::string_view seen = (*document).string(*kind).value_or(std::string_view{});
             if (seen == standard_mark) {
-                marked = true;
+                mark = true;
             } else if (seen.starts_with(mark_family)) {
                 another_version = true;
             }
         }
-        every_marked = every_marked && marked;
+        const std::string_view id = text_of(*document, *held, "CID");
+        if (mark && class_id_text(id)) {
+            marked.emplace_back(id);
+        }
     }
     if (!effects) {
-        return Outcome::refused(quoted(name) + " holds no audio effect that fits in this patch. Nothing of it was "
-                                               "loaded.");
+        return refusal(RefusalKind::no_effect, name);
     }
-    if (every_marked) {
-        return Outcome::done();
+    if (!marked.empty()) {
+        // The port is not asked for yet, so nothing is opened (DESIGN.md,
+        // section 3, step 2).
+        MarkCheck check = refusal(RefusalKind::not_yet, name);
+        check.class_ids = std::move(marked);
+        return check;
     }
-    if (another_version) {
-        return other_version(name);
-    }
-    return ordinary(name);
+    return refusal(another_version ? RefusalKind::other_version : RefusalKind::ordinary, name);
 }
 
 } // namespace gui_forms::gui_host::vst3

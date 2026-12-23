@@ -121,9 +121,8 @@ public:
     void begin_search() override {}
     SearchStep search_next() override { return SearchStep{.finished = true}; }
     std::string_view file_filter() const noexcept override { return std::string_view{}; }
-    Outcome add_file(const std::string& path) override {
-        static_cast<void>(path);
-        return Outcome::refused("Built-in effects come with GUI Host and are not files.");
+    Look add_file(const std::string& path) override {
+        return Look{.looked_at = path, .refused = RefusalKind::not_a_plug_in, .problem = std::string{}};
     }
 
     std::vector<EffectDescription> effects() const override {

@@ -90,46 +90,6 @@ if(TARGET GUIForms::Audio)
                 gui_host/gui_host.cpp gui_host/host_commands.cpp gui_host/host_root.cpp gui_host/host_tools.cpp
                 gui_host/patch_canvas.cpp gui_host/patch_document.cpp gui_host/patch_theme.cpp
                 gui_host/patch_history.cpp gui_host/patch_tools.cpp
+                gui_host/vst3/plug_in_folders.cpp gui_host/vst3/plug_in_format.cpp gui_host/vst3/standard_mark.cpp
         LINKS GUIForms::Audio stx_json::stx_json)
-
-    # Its VST3 effects, on the systems the format has. They need the headers
-    # of Steinberg's vst3_pluginterfaces (MIT), and none of its sources.
-    option(GUI_FORMS_DEVKIT_VST3 "Give the gui_host view VST3 effects; fetches vst3_pluginterfaces" ON)
-    set(GUI_FORMS_DEVKIT_VST3_PLUGINTERFACES_DIR "" CACHE PATH
-        "A copy of vst3_pluginterfaces to use instead of fetching it")
-    if(GUI_FORMS_DEVKIT_VST3 AND CMAKE_SYSTEM_NAME MATCHES "^(Windows|Darwin|Linux)$")
-        set(_devkit_vst3_source "${GUI_FORMS_DEVKIT_VST3_PLUGINTERFACES_DIR}")
-        if(NOT _devkit_vst3_source)
-            include(FetchContent)
-            # Release v3.8.1_build_84.
-            FetchContent_Declare(vst3_pluginterfaces
-                GIT_REPOSITORY https://github.com/steinbergmedia/vst3_pluginterfaces.git
-                GIT_TAG 4f547e8e102b47de4a8b8aaf343c73b700786372)
-            FetchContent_MakeAvailable(vst3_pluginterfaces)
-            set(_devkit_vst3_source "${vst3_pluginterfaces_SOURCE_DIR}")
-        endif()
-        if(NOT EXISTS "${_devkit_vst3_source}/vst/ivstcomponent.h")
-            message(FATAL_ERROR "No vst3_pluginterfaces in '${_devkit_vst3_source}'")
-        endif()
-        # The headers include each other as pluginterfaces/..., so they are
-        # copied to a folder of that name.
-        set(_devkit_vst3_headers "${CMAKE_CURRENT_BINARY_DIR}/generated/vst3")
-        file(COPY "${_devkit_vst3_source}/base" "${_devkit_vst3_source}/gui" "${_devkit_vst3_source}/vst"
-            DESTINATION "${_devkit_vst3_headers}/pluginterfaces" FILES_MATCHING PATTERN "*.h")
-        target_sources(gui_forms_devkit_view_gui_host PRIVATE
-            gui_host/vst3/host_objects.cpp gui_host/vst3/interfaces.cpp gui_host/vst3/module.cpp
-            gui_host/vst3/parameter_flow.cpp gui_host/vst3/plug_in.cpp gui_host/vst3/plug_in_format.cpp
-            gui_host/vst3/standard_mark.cpp)
-        if(WIN32)
-            target_sources(gui_forms_devkit_view_gui_host PRIVATE gui_host/vst3/native_module_windows.cpp)
-        elseif(APPLE)
-            target_sources(gui_forms_devkit_view_gui_host PRIVATE gui_host/vst3/native_module_macos.cpp)
-            target_link_libraries(gui_forms_devkit_view_gui_host PRIVATE "-framework CoreFoundation")
-        else()
-            target_sources(gui_forms_devkit_view_gui_host PRIVATE gui_host/vst3/native_module_linux.cpp)
-            target_link_libraries(gui_forms_devkit_view_gui_host PRIVATE ${CMAKE_DL_LIBS})
-        endif()
-        target_include_directories(gui_forms_devkit_view_gui_host SYSTEM PRIVATE "${_devkit_vst3_headers}")
-        target_compile_definitions(gui_forms_devkit_view_gui_host PRIVATE GUI_HOST_WITH_VST3)
-    endif()
 endif()

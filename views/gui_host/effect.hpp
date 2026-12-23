@@ -3,6 +3,7 @@
 #include "gui_forms/application/application.hpp"
 #include "gui_forms/window.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -146,18 +147,43 @@ private:
     std::variant<std::shared_ptr<Effect>, std::string> state_;
 };
 
-// One step of looking for installed effects.
-struct SearchStep final {
-    // Whether there was nothing left to look at.
-    bool finished{};
-    // What was looked at, for people.
+// Why a plug-in that was looked at is not offered.
+enum class RefusalKind : std::uint8_t {
+    // It is offered.
+    none,
+    // Not made with the GUI.Forms plug-in kit.
+    ordinary,
+    // Made with the kit, but this GUI Host opens no plug-in yet.
+    not_yet,
+    // Made for another version of the kit's standard.
+    other_version,
+    // Its description cannot be read.
+    damaged,
+    // It holds no audio effect.
+    no_effect,
+    // The file picked is not a plug-in of any format here.
+    not_a_plug_in,
+};
+
+// What looking at one plug-in came to.
+struct Look final {
+    // The plug-in, as people read it and as the catalogue keys it: a
+    // search and a picked file name one plug-in alike.
     std::string looked_at{};
-    // Why it holds nothing usable; empty when it does.
+    RefusalKind refused{RefusalKind::none};
+    // The sentence a person reads; empty when it is offered.
     std::string problem{};
 };
 
-// One plug-in format. Nothing is looked for, and no plug-in's code runs,
-// until a person asks for it.
+// One step of looking for installed effects.
+struct SearchStep final {
+    // Whether there was nothing left to look at; `look` is then empty.
+    bool finished{};
+    Look look{};
+};
+
+// One plug-in format. Nothing is looked for until a person asks for it, and
+// no plug-in's code runs in this version: a format reads files alone.
 class EffectFormat {
 public:
     virtual ~EffectFormat() = default;
@@ -167,14 +193,15 @@ public:
     // The name a layout file keeps, and the one people see.
     [[nodiscard]] virtual std::string_view id() const noexcept = 0;
     // Starts looking through the places this format's effects are installed
-    // in. Each search_next then looks at one plug-in, which may run its code.
+    // in. Each search_next then looks at one plug-in.
     virtual void begin_search() = 0;
     [[nodiscard]] virtual SearchStep search_next() = 0;
     // The files a person may pick, as a file dialog's filter; empty for a
     // format that reads no files.
     [[nodiscard]] virtual std::string_view file_filter() const noexcept = 0;
-    // Looks at the plug-in a person picked.
-    [[nodiscard]] virtual Outcome add_file(const std::string& path) = 0;
+    // Looks at the plug-in a person picked; not_a_plug_in when the file is
+    // not one of this format's.
+    [[nodiscard]] virtual Look add_file(const std::string& path) = 0;
     // The effects found so far that this format can make.
     [[nodiscard]] virtual std::vector<EffectDescription> effects() const = 0;
     // The effect of `class_id`, among those found and not given up. The id
@@ -189,6 +216,7 @@ protected:
 // reads it.
 struct EffectRefusal final {
     std::string looked_at{};
+    RefusalKind kind{RefusalKind::ordinary};
     std::string reason{};
 };
 
@@ -204,10 +232,15 @@ public:
     // The formats' searches, one after another.
     void begin_search();
     [[nodiscard]] SearchStep search_next();
+    // What the last finished search came to, in one sentence for a person:
+    // how many plug-ins it looked at, how many were refused and why. Empty
+    // before a search has finished.
+    [[nodiscard]] std::string search_summary() const;
     // Every format's files, as one file dialog filter; empty when no format
     // reads files.
     [[nodiscard]] std::string file_filter() const;
-    [[nodiscard]] Outcome add_file(const std::string& path);
+    // The first format's look that is not not_a_plug_in, else that.
+    [[nodiscard]] Look add_file(const std::string& path);
     [[nodiscard]] std::vector<EffectDescription> effects() const;
     // A new effect for `identity`; a refusal says what is missing.
     [[nodiscard]] EffectCreation make(const EffectIdentity& identity) const;
@@ -217,12 +250,17 @@ public:
     const std::vector<EffectRefusal>& refusals() const&& = delete;
 
 private:
-    void note(std::string looked_at, std::string_view reason);
+    void note(const Look& look);
 
     std::vector<std::unique_ptr<EffectFormat>> formats_{};
     std::vector<EffectRefusal> refusals_{};
     // The format whose search is under way; formats_.size() for none.
     std::size_t searching_{};
+    // The search under way or last finished: plug-ins looked at, and the
+    // refused by kind (indexed by RefusalKind).
+    std::size_t looked_{};
+    std::array<std::size_t, 7> refused_{};
+    bool searched_{};
 };
 
 // The catalogue of the formats built into this program: the built-in

@@ -12,9 +12,9 @@ through. **Start Audio** (F5) starts it, and nothing else does. With an input ch
 program first warns that a microphone near speakers can howl.
 
 - **Add effect** (Ctrl+E, or a double-click on the canvas) adds an effect. **Trim** (-60 to
-  +12 dB) is built in. **Look for effects** loads the plug-ins in the system's VST3 folders
-  one by one to see what they hold, and **Choose file** loads one you pick; nothing is loaded
-  before that. A build with no plug-in format offers only Trim, and says so.
+  +12 dB) is built in. **Look for effects** reads the description of each plug-in in the
+  system's VST3 folders, and **Choose file** reads one you pick; at the end it says how many
+  it looked at and why each kind was refused. This version opens no plug-in (see below).
 - Drag from an output to an input to run a cable. The patch is one chain: a port takes one
   cable, nothing is mixed or split, and nothing feeds itself. A cable that is refused says
   why above the patch.
@@ -65,18 +65,21 @@ initial values, not bypassed, with nothing to undo.
 
 ## VST3 effects
 
-GUI_Host plays only VST3 effects made for it with the GUI.Forms plug-in kit, so that a person,
-and any assistant they allow through the MCP, can see and control everything an effect does.
-Before any of a plug-in's code runs, GUI_Host reads the description in its bundle
-(`Contents/Resources/moduleinfo.json`): every audio effect in it must carry the sub category
-`GUI.Forms 1`. Any other plug-in, an ordinary VST3 effect among them, is refused with a
-sentence that says so and that it still works in other music programs. This is a check of
-what a plug-in says of itself, not a protection: a file can claim anything.
+GUI_Host will play only VST3 effects made for it with the GUI.Forms plug-in kit, so that a
+person, and any assistant they allow through the MCP, can see and control everything an effect
+does. A plug-in is to be opened only once it has answered on the kit's port, asked for on a
+contained run, and that is not built yet. So this version opens no plug-in at all: it reads
+the description in each bundle (`Contents/Resources/moduleinfo.json`) and answers.
 
-Mono and stereo effects that take 32-bit samples. A mono effect hears the mean of both
-channels and is heard in both. Side-chain inputs get silence. Instruments, MIDI and saved
-plug-in settings are not supported, and an effect that does not fit is refused with the
-reason. An effect starts with its own default settings each time.
+- A plug-in whose audio effects carry no sub category `GUI.Forms 1`, an ordinary VST3 effect
+  among them, is refused with a sentence that says so and that it still works in other music
+  programs.
+- A plug-in with the mark is told that this version of GUI Host cannot open plug-ins yet.
+  Its marked classes, by CID, are the only ones a later loader may offer.
+- A layout that names a VST3 effect opens with it as a missing placeholder, saying why.
+
+None of a plug-in's code runs, so nothing of it can crash or hang this program. This is a
+check of what a plug-in says of itself, not a protection: a file can claim anything.
 
 The folders searched are the format's standard ones:
 
@@ -86,18 +89,16 @@ The folders searched are the format's standard ones:
 | macOS | `~/Library/Audio/Plug-Ins/VST3`, `/Library/Audio/Plug-Ins/VST3`, `/Network/Library/Audio/Plug-Ins/VST3` |
 | Linux | `~/.vst3`, `/usr/local/lib64/vst3`, `/usr/local/lib/vst3`, `/usr/lib64/vst3`, `/usr/lib/vst3` |
 
-The adapter in `vst3/` compiles against Steinberg's `vst3_pluginterfaces` headers alone,
-which the build fetches at a fixed commit. `GUI_FORMS_DEVKIT_VST3_PLUGINTERFACES_DIR` names a
-copy to use instead, for a build without a network, and `GUI_FORMS_DEVKIT_VST3=OFF` builds
-without the adapter. VST is a registered trademark of Steinberg Media Technologies GmbH.
+The reading needs no Steinberg header. VST is a registered trademark of Steinberg Media
+Technologies GmbH.
 
-An effect's parameters are shown by GUI_Host itself, with their names, units and ranges. A
-plug-in's own editor window is not opened.
+An effect's parameters are shown by GUI_Host itself, with their names, units and ranges.
 
 ## Effects that crash or hang
 
-Effects are code this program did not write, so their audio runs on an STXlib
-`ManagedThread`, one for the whole chain, and not in the audio device's callback. An effect
+Effects are to be code this program did not write, so their audio runs on an STXlib
+`ManagedThread`, one for the whole chain, and not in the audio device's callback, already
+for the built-in ones. An effect
 that crashes there, or does not answer for two seconds, is taken out of the chain: the audio
 stops, its node says what happened, and Start Audio plays the rest without it. It is not
 called again while the program runs, and neither is any other effect of the same plug-in
@@ -114,18 +115,9 @@ The price is delay: the output is at least one block behind the input, and more 
 device asks for several blocks at once. The status line shows it, and counts the blocks that
 were not ready in time.
 
-This does not cover everything. The program still ends, or goes wrong, when a plug-in
-
-- crashes on the user interface's thread: while it loads or in its parameters;
-- crashes on a thread it made itself;
-- calls `abort()` or lets a C++ exception escape;
-- writes into memory that is not its own;
-- goes on after its crash: its own threads, timers and hooks keep running;
-- crashes while it holds a lock of the system, which then stays locked.
-
-A plug-in that hangs on the user interface's thread hangs the whole program: nothing watches
-that thread, and the plug-in is not taken out. Its parameters and its loading both run
-there, and so does a wait for a lock that its crashed or hanging audio half holds.
+What this does not cover, for plug-ins once they are opened, is in
+fix-5-6/plugin/DESIGN.md, section 3: the kit's contained run is what will hold their loading,
+their interface and their parameters.
 
 ## How it is made
 
@@ -140,7 +132,7 @@ there, and so does a wait for a lock that its crashed or hanging audio half hold
 | `audio_plan` | the chain as it is played, with all its buffers |
 | `chain_run` | the thread the chain plays on, and the hand-over to the device's callback |
 | `audio_session` | the devices, the open stream and the run |
-| `vst3/` | the VST3 adapter: finding and loading plug-ins, and one as an `Effect` |
+| `vst3/` | the VST3 format: the folders, the walk, and each bundle's answer, from its files |
 | `vst3/standard_mark` | whether a bundle says it was made with the GUI.Forms kit, read from its files alone |
 | `patch_canvas`, `patch_theme` | the canvas and its colours |
 | `patch_tools`, `host_tools` | the MCP tools' replies and edits, and their registration |
@@ -169,13 +161,11 @@ callback never waits, locks or allocates.
 9. Do 2 to 5 with the keyboard alone, then with a screen reader: every node, port and cable
    has a name.
 10. Add Trim, play through it and drag its Gain: no clicks, and one Undo takes the drag
-    back. Look for effects, add one, and play through it. Move its parameters while it plays. Add a
-    second copy, bypass each, and take them out and undo it.
-11. Choose a file that is not a plug-in, an instrument, a plug-in for another machine, and an
-    ordinary VST3 effect: each is refused with its reason, and the ordinary one politely, by
-    name, before any of its code runs.
-12. Play through an effect that crashes, and one that hangs: the sound stops, the node says
-    why, and Start Audio plays the rest. The program goes on.
-13. Close the window, or leave the entry, while it plays: the sound stops and the program
+    back. Stop and start, and pull a cable and put it back, with its Gain at -60 dB: no loud
+    block. Add a second copy, bypass each, and take them out and undo it.
+11. Choose a file that is not a plug-in, and an ordinary VST3 effect: each is refused with its
+    reason, the ordinary one politely, by name. Look for effects with only ordinary ones
+    installed: the end says how many, and that they keep working in other music programs.
+12. Close the window, or leave the entry, while it plays: the sound stops and the program
     goes on.
-14. Open an effect: its parameters are shown, with their units, and moving one is heard.
+13. Open an effect: its parameters are shown, with their units, and moving one is heard.

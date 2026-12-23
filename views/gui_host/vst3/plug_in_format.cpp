@@ -10,10 +10,6 @@
 #include <utility>
 #include <vector>
 
-#include "interfaces.hpp"
-#include "module.hpp"
-#include "native_module.hpp"
-#include "plug_in.hpp"
 #include "standard_mark.hpp"
 
 namespace gui_forms::gui_host::vst3 {
@@ -74,178 +70,69 @@ void collect_bundles(const std::filesystem::path& folder, std::vector<std::files
     }
 }
 
+[[nodiscard]] Look look_of(const std::filesystem::path& bundle) {
+    const MarkCheck check = check_standard_mark(bundle);
+    Look look{};
+    look.looked_at = utf8_of(bundle);
+    look.refused = check.refused;
+    look.problem = check.sentence;
+    return look;
+}
+
 class Format final : public EffectFormat {
 public:
     Format() = default;
     ~Format() override = default;
 
     [[nodiscard]] std::string_view id() const noexcept override { return format_id; }
-    void begin_search() override;
-    [[nodiscard]] SearchStep search_next() override;
-    [[nodiscard]] std::string_view file_filter() const noexcept override;
-    [[nodiscard]] Outcome add_file(const std::string& path) override;
-    [[nodiscard]] std::vector<EffectDescription> effects() const override;
-    [[nodiscard]] EffectCreation make(std::string_view class_id) override;
+
+    void begin_search() override {
+        waiting_.clear();
+        next_ = 0U;
+        for (const std::filesystem::path& folder : plug_in_folders()) {
+            collect_bundles(folder, waiting_);
+        }
+    }
+
+    [[nodiscard]] SearchStep search_next() override {
+        if (next_ >= waiting_.size()) {
+            return SearchStep{.finished = true};
+        }
+        const std::filesystem::path& bundle = waiting_[next_];
+        ++next_;
+        return SearchStep{.finished = false, .look = look_of(bundle)};
+    }
+
+    [[nodiscard]] std::string_view file_filter() const noexcept override {
+#if defined(__linux__)
+        return "VST3 plug-ins|*.vst3;*.so";
+#else
+        return "VST3 plug-ins|*.vst3";
+#endif
+    }
+
+    [[nodiscard]] Look add_file(const std::string& path) override {
+        const std::filesystem::path bundle = bundle_around(path_of(path));
+        if (bundle.extension() != bundle_extension) {
+            return Look{.looked_at = path,
+                        .refused = RefusalKind::not_a_plug_in,
+                        .problem = "That file is not a VST3 plug-in."};
+        }
+        return look_of(bundle);
+    }
+
+    // None in this version: nothing is opened.
+    [[nodiscard]] std::vector<EffectDescription> effects() const override { return {}; }
+
+    [[nodiscard]] EffectCreation make(std::string_view class_id) override {
+        static_cast<void>(class_id);
+        return EffectCreation::refused("This version of GUI Host cannot open VST3 plug-ins yet.");
+    }
 
 private:
-    struct Found final {
-        ClassId id{};
-        EffectDescription description{};
-        std::filesystem::path bundle{};
-    };
-    struct Loaded final {
-        std::filesystem::path bundle{};
-        std::weak_ptr<Module> module{};
-    };
-
-    // The module of `bundle`, loaded now if no effect uses it. Null when that
-    // failed; `reason` then says why.
-    [[nodiscard]] std::shared_ptr<Module> module_of(const std::filesystem::path& bundle, std::string& reason);
-    // The module of `bundle` if it is loaded.
-    [[nodiscard]] std::shared_ptr<Module> loaded_module(const std::filesystem::path& bundle) const noexcept;
-    // Loads a bundle, notes the effects in it and unloads it again.
-    [[nodiscard]] Outcome look_at(const std::filesystem::path& bundle, bool picked);
-
     std::vector<std::filesystem::path> waiting_{};
     std::size_t next_{};
-    std::vector<Found> found_{};
-    std::vector<Loaded> loaded_{};
 };
-
-void Format::begin_search() {
-    waiting_.clear();
-    next_ = 0U;
-    for (const std::filesystem::path& folder : plug_in_folders()) {
-        collect_bundles(folder, waiting_);
-    }
-}
-
-SearchStep Format::search_next() {
-    if (next_ >= waiting_.size()) {
-        return SearchStep{.finished = true};
-    }
-    const std::filesystem::path& bundle = waiting_[next_];
-    ++next_;
-    const Outcome looked = look_at(bundle, false);
-    SearchStep step{};
-    step.looked_at = utf8_of(bundle.stem());
-    step.problem = std::string(looked.reason());
-    return step;
-}
-
-std::string_view Format::file_filter() const noexcept {
-#if defined(__linux__)
-    return "VST3 plug-ins|*.vst3;*.so";
-#else
-    return "VST3 plug-ins|*.vst3";
-#endif
-}
-
-Outcome Format::add_file(const std::string& path) {
-    Outcome looked = look_at(bundle_around(path_of(path)), true);
-    return looked;
-}
-
-std::shared_ptr<Module> Format::loaded_module(const std::filesystem::path& bundle) const noexcept {
-    for (const Loaded& loaded : loaded_) {
-        if (loaded.bundle == bundle) {
-            std::shared_ptr<Module> module = loaded.module.lock();
-            return module;
-        }
-    }
-    return nullptr;
-}
-
-std::shared_ptr<Module> Format::module_of(const std::filesystem::path& bundle, std::string& reason) {
-    std::shared_ptr<Module> held = loaded_module(bundle);
-    if (held != nullptr && (*held).given_up()) {
-        reason = "This plug-in crashed or stopped answering. Restart the program to use it again.";
-        return nullptr;
-    }
-    if (held != nullptr) {
-        return held;
-    }
-    // Before any of its code runs: only plug-ins built to the standard load.
-    const Outcome marked = check_standard_mark(bundle);
-    if (!marked.succeeded()) {
-        reason = std::string(marked.reason());
-        return nullptr;
-    }
-    held = std::make_shared<Module>();
-    const Outcome opened = (*held).open(bundle);
-    if (!opened.succeeded()) {
-        reason = std::string(opened.reason());
-        return nullptr;
-    }
-    for (Loaded& loaded : loaded_) {
-        if (loaded.bundle == bundle) {
-            loaded.module = held;
-            return held;
-        }
-    }
-    loaded_.push_back(Loaded{.bundle = bundle, .module = held});
-    return held;
-}
-
-// Of two files with the same effect the first one found is used, unless a
-// person picks the other.
-Outcome Format::look_at(const std::filesystem::path& bundle, bool picked) {
-    std::string reason{};
-    const std::shared_ptr<Module> module = module_of(bundle, reason);
-    if (module == nullptr) {
-        return Outcome::refused(std::move(reason));
-    }
-    const std::vector<ModuleClass> classes = (*module).effects();
-    for (const ModuleClass& held : classes) {
-        Found next{};
-        next.id = held.id;
-        next.description.identity =
-            EffectIdentity{.format = std::string(format_id), .class_id = id_text(held.id.bytes), .name = held.name};
-        next.description.vendor = held.vendor;
-        next.bundle = bundle;
-        Found* same = nullptr;
-        for (Found& known : found_) {
-            if (known.description.identity.class_id == next.description.identity.class_id) {
-                same = &known;
-            }
-        }
-        if (same == nullptr) {
-            found_.push_back(std::move(next));
-        } else if (picked || (*same).bundle == bundle) {
-            *same = std::move(next);
-        }
-    }
-    if (classes.empty()) {
-        return Outcome::refused("It holds no audio effect that fits in this patch.");
-    }
-    return Outcome::done();
-}
-
-std::vector<EffectDescription> Format::effects() const {
-    std::vector<EffectDescription> every{};
-    for (const Found& found : found_) {
-        const std::shared_ptr<Module> module = loaded_module(found.bundle);
-        if (module == nullptr || !(*module).given_up()) {
-            every.push_back(found.description);
-        }
-    }
-    return every;
-}
-
-EffectCreation Format::make(std::string_view class_id) {
-    for (const Found& found : found_) {
-        if (found.description.identity.class_id != class_id) {
-            continue;
-        }
-        std::string reason{};
-        std::shared_ptr<Module> module = module_of(found.bundle, reason);
-        if (module == nullptr) {
-            return EffectCreation::refused(std::move(reason));
-        }
-        return PlugInEffect::make(std::move(module), found.id);
-    }
-    return EffectCreation::refused("This VST3 effect has not been found yet. Look for effects, or choose its file.");
-}
 
 } // namespace
 
