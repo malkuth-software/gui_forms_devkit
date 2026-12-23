@@ -1,0 +1,7 @@
+{
+  "format": "gui-forms-theme/1",
+  "name": "pocket-reference-mockups",
+  "version": "0.1.0",
+  "engine": ">=0.3",
+  "sheet": {"path": "mockups.theme.css", "sha256": "97d53f6e7552e3b181e838c0fccf79a57b5290e0ef5bd78a3372d634b54f9b39"}
+}

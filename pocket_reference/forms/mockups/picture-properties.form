@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<scaled-panel xmlns="urn:gui-forms:form:1" id="mockup.proof.document" design-size="1000 660">
+  <flex-panel id="mockup.proof.flow" margin="0" padding="10 16" auto-scroll="false"
+      style="flex-direction: column; row-gap: 18px">
+    <grid-panel id="mockup.proof.main" margin="0" auto-scroll="false" style="grid-template-columns: 1fr 389px; gap: 25px">
+      <flex-panel id="mockup.proof.side" margin="0" auto-scroll="false"
+          style="flex-direction: column; row-gap: 12px">
+        <flex-panel id="mockup.proof.nav" margin="0" auto-scroll="false"
+            style="flex-direction: row; align-items: center; column-gap: 7px">
+          <button id="mockup.proof.prev" classes="navigation-key" accessible-name="Previous picture" item-style="width: 28px; height: 28px"/>
+          <button id="mockup.proof.next" classes="navigation-key" accessible-name="Next picture" item-style="width: 28px; height: 28px"/>
+          <combo-box id="mockup.proof.pick" accessible-name="Source picture" items="'North Shore' 'Early crossing' 'Blue hour'"
+              selected-index="0" item-style="flex-grow: 1; flex-basis: 0px"/>
+          <label id="mockup.proof.count" text="1 of 3"/>
+        </flex-panel>
+        <flex-panel id="mockup.proof.space" margin="0" auto-scroll="false" item-style="height: 321px"
+            style="flex-direction: column; justify-content: center; align-items: center">
+          <picture-box id="mockup.proof.image" accessible-name="Proof at the requested proportions" size-mode="stretch-image"
+              margin="0" item-style="width: 500px; height: 312px"/>
+        </flex-panel>
+        <label id="mockup.proof.caption" text="North Shore" classes="pane-heading"/>
+        <label id="mockup.proof.description" text="" text-wrapping="word" classes="body muted"/>
+      </flex-panel>
+      <flex-panel id="mockup.proof.settings" margin="0" auto-scroll="false" style="flex-direction: column; row-gap: 11px">
+        <label id="mockup.proof.details" text="Catalog entry" classes="pane-heading"/>
+        <grid-panel id="mockup.proof.catalog" margin="0" auto-scroll="false"
+            style="grid-template-columns: 85px 1fr; gap: 10px 12px; align-items: center">
+          <label id="mockup.proof.title-label" text="Title"/>
+          <text-box id="mockup.proof.title" accessible-name="Picture title"/>
+          <label id="mockup.proof.series-label" text="Collection"/>
+          <combo-box id="mockup.proof.series" accessible-name="Collection" items="'Winter prints' 'Lake studies' 'Contact sheets'" selected-index="0"/>
+          <label id="mockup.proof.rating-label" text="Rating"/>
+          <flex-panel id="mockup.proof.score" margin="0" auto-scroll="false" style="flex-direction: row; align-items: center; flex-wrap: wrap; gap: 6px 12px">
+            <rating id="mockup.proof.rating" accessible-name="Picture rating" item-style="width: 131px; height: 24px"/>
+            <check-box id="mockup.proof.favourite" text="Favourite" indicator-style="toggle"/>
+          </flex-panel>
+        </grid-panel>
+        <group-box id="mockup.proof.size" text="Output size">
+          <grid-panel id="mockup.proof.dimensions" margin="0" auto-scroll="false" dock="fill" padding="12 16"
+              style="grid-template-columns: 83px 1fr auto; gap: 12px 9px; align-items: center">
+            <label id="mockup.proof.scale-label" text="Scale"/>
+            <track-bar id="mockup.proof.scale" accessible-name="Width as a percentage of 1600" visual-style="filled" tick-frequency="25"/>
+            <label id="mockup.proof.percent" text="100%" item-style="min-width: 45px"/>
+            <label id="mockup.proof.width-label" text="Width"/>
+            <numeric-up-down id="mockup.proof.width" accessible-name="Width in pixels"/>
+            <label id="mockup.proof.w-unit" text="px"/>
+            <label id="mockup.proof.height-label" text="Height"/>
+            <numeric-up-down id="mockup.proof.height" accessible-name="Height in pixels"/>
+            <label id="mockup.proof.h-unit" text="px"/>
+          </grid-panel>
+        </group-box>
+        <check-box id="mockup.proof.ratio" text="Keep original proportions" checked="true"/>
+      </flex-panel>
+    </grid-panel>
+    <flex-panel id="mockup.proof.actions" margin="0" auto-scroll="false"
+        style="flex-direction: row; align-items: center; column-gap: 12px">
+      <label id="mockup.proof.status" text="Preview" classes="muted body" item-style="flex-grow: 1; flex-basis: 0px"/>
+      <button id="mockup.proof.reset" text="Revert" item-style="min-width: 108px"/>
+      <button id="mockup.proof.save" text="Save changes" visual-style="accent" item-style="min-width: 134px"/>
+    </flex-panel>
+  </flex-panel>
+</scaled-panel>
