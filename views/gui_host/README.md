@@ -62,11 +62,23 @@ with the sentence the window gives for opening an effect then.
 ## What a layout keeps
 
 A `.guihost` file keeps the nodes with their places and names, which effect each stands for,
-the cables and the view. It keeps no effect settings, sound, levels or devices, and never
-the path of anything to load. A file is checked whole before it replaces the patch, and a
-patch that was just opened is silent. An effect that is not found stays as a marked
-placeholder with its cables. Opening a layout, or a new patch, starts every effect at its own
-initial values, not bypassed, with nothing to undo.
+the cables, the view, and each effect's settings: its bypass, and each parameter's value under
+the parameter's name, in its unit, as plain text. It keeps no sound, levels or devices, and
+never the path of anything to load. A file is checked whole before it replaces the patch, and
+a patch that was just opened is silent.
+
+Opening a layout gives every effect what was saved before any sound plays. A parameter the
+file lacks, a name the effect no longer has, a value in another unit or out of range, does not
+refuse the file: that one setting starts at its default, and one sentence says which could not
+be restored. An effect that is not found stays as a marked placeholder with its cables, and
+keeps its saved settings, so saving again loses nothing. A new patch, or a file from an older
+GUI_Host (version 1, which kept no settings), starts every effect at its own defaults, not
+bypassed. Either way there is nothing to undo.
+
+A changed value or bypass marks the patch unsaved, like a change to the graph, and undoing
+back to what was saved marks it saved again. Files are version 2; a GUI_Host that reads only
+version 1 refuses a version 2 file whole, saying a version it cannot read wrote it, and
+changes nothing.
 
 ## VST3 effects
 
@@ -159,7 +171,9 @@ callback never waits, locks or allocates.
 5. Undo and redo each change, by key and by menu. Drag a parameter, bypass an effect, move
    a node: three undos take them back, newest first. With the parameters open, turn the wheel
    over a parameter: one Ctrl+Z takes the whole turn back, and the panel shows it.
-6. Save, start a new patch, and open the file: the same patch, silent. Open a file that is
+6. Set Trim's Gain to -20 dB and bypass it, save, start a new patch, and open the file: the
+   same patch, silent, at -20 dB and bypassed; the first sound is not loud. Move the Gain and
+   undo: the title loses its mark. Open a file that is
    not a layout: refused, and the patch stays.
 7. Unplug the chosen device while it plays: silent, with the reason. Change the system's
    default device while it plays: the same.

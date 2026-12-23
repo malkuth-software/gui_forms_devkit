@@ -1,5 +1,8 @@
 #include "patch_document.hpp"
 
+#include <stx_json/json.hpp>
+#include <stx_json/writer.hpp>
+
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -154,8 +157,14 @@ constexpr PortIndex source_output_port{0U};
 // -- checking a layout --------------------------------------------------------------------
 
 constexpr std::string_view layout_word = "gui-host-layout ";
-constexpr std::string_view layout_version = "1";
+// 2 keeps the effects' settings; 1 kept none, and is still read. A GUI_Host
+// that reads only 1 refuses a file of 2 whole, saying a newer version wrote
+// it, and changes nothing.
+constexpr std::string_view layout_version = "2";
+constexpr std::string_view settingless_version = "1";
 constexpr std::string_view view_word = "view ";
+constexpr std::string_view settings_word = "settings ";
+constexpr std::size_t maximum_unit_bytes = 64U;
 // The view is written in whole thousandths.
 constexpr double view_steps = 1000.0;
 constexpr std::string_view damaged = "This is not a GUI_Host layout, or it is damaged.";
@@ -220,6 +229,71 @@ constexpr std::string_view damaged = "This is not a GUI_Host layout, or it is da
         return std::nullopt;
     }
     return view;
+}
+
+// "<key> {"bypass": b, "values": [{"name", "unit", "value"}, ...]}": an
+// effect's settings, its values as written, whatever the effect now takes.
+[[nodiscard]] std::optional<EffectSettings> read_settings(std::string_view body) {
+    const std::size_t space = body.find(' ');
+    if (space == std::string_view::npos || space == 0U) {
+        return std::nullopt;
+    }
+    EffectSettings settings{};
+    settings.key.assign(body.substr(0U, space));
+    const stx_json::ReadResult read = stx_json::read(body.substr(space + 1U));
+    const stx_json::Document* const document = read.document();
+    if (document == nullptr || !(*document).is((*document).root(), stx_json::Kind::object)) {
+        return std::nullopt;
+    }
+    const stx_json::ValueRef root = (*document).root();
+    const std::optional<stx_json::ValueRef> bypass = (*document).member(root, "bypass");
+    const std::optional<bool> bypassed = bypass.has_value() ? (*document).boolean(*bypass) : std::nullopt;
+    const std::optional<stx_json::ValueRef> values = (*document).member(root, "values");
+    if (!bypassed.has_value() || !values.has_value() || !(*document).is(*values, stx_json::Kind::array) ||
+        (*document).size(*values) > maximum_saved_values) {
+        return std::nullopt;
+    }
+    settings.bypassed = *bypassed;
+    for (std::optional<stx_json::ValueRef> held = (*document).first(*values); held.has_value();
+         held = (*document).next(*held)) {
+        const std::optional<stx_json::ValueRef> name = (*document).member(*held, "name");
+        const std::optional<stx_json::ValueRef> unit = (*document).member(*held, "unit");
+        const std::optional<stx_json::ValueRef> value = (*document).member(*held, "value");
+        const std::optional<std::string_view> name_text = name.has_value() ? (*document).string(*name) : std::nullopt;
+        const std::optional<std::string_view> unit_text = unit.has_value() ? (*document).string(*unit) : std::nullopt;
+        const std::optional<double> number = value.has_value() ? (*document).number(*value) : std::nullopt;
+        if (!name_text.has_value() || (*name_text).empty() || (*name_text).size() > maximum_title_bytes ||
+            !unit_text.has_value() || (*unit_text).size() > maximum_unit_bytes || !number.has_value() ||
+            !std::isfinite(*number)) {
+            return std::nullopt;
+        }
+        settings.values.push_back(
+            SavedValue{.name = std::string(*name_text), .unit = std::string(*unit_text), .value = *number});
+    }
+    return settings;
+}
+
+[[nodiscard]] std::string settings_line(const EffectSettings& settings) {
+    std::string json{};
+    stx_json::Writer writer(json);
+    writer.begin_object();
+    writer.member_boolean("bypass", settings.bypassed);
+    writer.key("values");
+    writer.begin_array();
+    for (const SavedValue& value : settings.values) {
+        writer.begin_object();
+        writer.member_string("name", value.name);
+        writer.member_string("unit", value.unit);
+        writer.key("value");
+        writer.number(value.value);
+        writer.end_object();
+    }
+    writer.end_array();
+    writer.end_object();
+    if (writer.error() != stx_json::WriteError::none) {
+        json = "{\"bypass\":" + std::string(settings.bypassed ? "true" : "false") + ",\"values\":[]}";
+    }
+    return std::string(settings_word) + settings.key + " " + json + ";\n";
 }
 
 // Whether `node` is one this program makes: its ports as they are made here,
@@ -437,7 +511,7 @@ LayoutCheck check_layout(std::string_view text) {
     if (!version.has_value()) {
         return LayoutCheck::refused(std::string(damaged));
     }
-    if (*version != layout_version) {
+    if (*version != layout_version && *version != settingless_version) {
         return LayoutCheck::refused("The layout was written by a version of GUI_Host this one cannot read.");
     }
     const std::optional<std::string_view> second = take_line(rest);
@@ -453,8 +527,25 @@ LayoutCheck check_layout(std::string_view text) {
         return LayoutCheck::refused(std::string(damaged));
     }
 
-    // Two lines came before the graph's own first line.
-    constexpr std::size_t lines_before = 2U;
+    std::vector<EffectSettings> settings{};
+    std::size_t lines_before = 2U;
+    for (;;) {
+        std::string_view ahead = rest;
+        const std::optional<std::string_view> line = take_line(ahead);
+        if (!line.has_value() || !(*line).starts_with(settings_word)) {
+            break;
+        }
+        const std::optional<std::string_view> body = statement_body(*line, settings_word);
+        const std::optional<EffectSettings> read =
+            body.has_value() && *version == layout_version ? read_settings(*body) : std::nullopt;
+        if (!read.has_value()) {
+            return LayoutCheck::refused("The layout is damaged at line " + std::to_string(lines_before + 1U) +
+                                        " (its settings).");
+        }
+        settings.push_back(*read);
+        rest = ahead;
+        ++lines_before;
+    }
     const std::unique_ptr<NodeGraph> scratch = std::make_unique<NodeGraph>();
     const GraphLoadResult loaded = (*scratch).load(rest);
     if (loaded.error != GraphLoadError::ok) {
@@ -466,8 +557,20 @@ LayoutCheck check_layout(std::string_view text) {
     if (!problem.empty()) {
         return LayoutCheck::refused(std::move(problem));
     }
+    // Each settings line is for an effect node of the graph, and only one.
+    for (std::size_t index = 0U; index < settings.size(); ++index) {
+        const NodeRecord* const node = (*scratch).node((*scratch).find_node(settings[index].key));
+        bool repeated = false;
+        for (std::size_t before = 0U; before < index; ++before) {
+            repeated = repeated || settings[before].key == settings[index].key;
+        }
+        if (node == nullptr || (*node).kind != effect_kind || repeated) {
+            return LayoutCheck::refused("The layout has settings for no effect of it, or twice for one.");
+        }
+    }
     layout.graph.assign(rest);
     layout.view = *view;
+    layout.settings = std::move(settings);
     return LayoutCheck::accepted(std::move(layout));
 }
 
@@ -498,7 +601,17 @@ bool PatchDocument::adopt(const CheckedLayout& layout) {
     return true;
 }
 
-std::string PatchDocument::layout_text(const SceneViewTransform& view) const {
+std::string PatchDocument::content_text(const std::vector<EffectSettings>& settings) const {
+    std::string text{};
+    for (const EffectSettings& effect : settings) {
+        text.append(settings_line(effect));
+    }
+    text.append(graph_text(graph_));
+    return text;
+}
+
+std::string PatchDocument::layout_text(const SceneViewTransform& view,
+                                       const std::vector<EffectSettings>& settings) const {
     std::string text(layout_word);
     text.append(layout_version);
     text.append(";\n");
@@ -510,7 +623,7 @@ std::string PatchDocument::layout_text(const SceneViewTransform& view) const {
     // Up, so the smallest zoom still reads as within the canvas's range.
     text.append(std::to_string(static_cast<std::int64_t>(std::ceil(view.zoom * view_steps))));
     text.append(";\n");
-    text.append(graph_text(graph_));
+    text.append(content_text(settings));
     return text;
 }
 

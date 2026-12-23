@@ -8,8 +8,10 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "effect.hpp"
+#include "patch_document.hpp"
 
 // The running copy behind each effect node. The patch keeps which effect a
 // node stands for; the rack keeps the effect itself, or why there is none.
@@ -28,7 +30,16 @@ struct RackEntry final {
     // Why this effect is never called again: it crashed or hung, or another
     // of the same loaded code did. Empty while it may be.
     std::string given_up{};
+    // A missing effect's values as the patch file kept them, until it is
+    // found: saving again writes them as they are.
+    std::vector<SavedValue> kept{};
 };
+
+// Gives `entry`'s copy the values `saved`, by each parameter's name, or
+// keeps them while the copy is missing. A parameter whose saved value is
+// absent, in another unit or refused, and a saved name the copy does not
+// have, are named in the result; the copy keeps its default for each.
+[[nodiscard]] std::vector<std::string> restore_values(RackEntry& entry, std::vector<SavedValue> saved);
 
 class EffectRack final {
 public:
@@ -50,7 +61,8 @@ public:
     // or its missing reason.
     RackEntry& hold(std::string_view key, const EffectIdentity& identity) &;
     RackEntry& hold(std::string_view key, const EffectIdentity& identity) && = delete;
-    // Tries again to make a missing effect. True when it is there now.
+    // Tries again to make a missing effect, which then takes the values it
+    // kept. True when it is there now.
     bool repair(std::string_view key, const EffectIdentity& identity);
 
     // Marks what a run was given up with: the copy it was in, if any, with

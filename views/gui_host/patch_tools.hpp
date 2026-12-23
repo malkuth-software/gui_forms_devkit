@@ -61,6 +61,16 @@ protected:
 // slot order. What the window does after every edit.
 void hold_effects(const PatchDocument& document, EffectRack& rack);
 
+// What a patch file keeps of each effect node, in slot order: its bypass, and
+// its copy's values, or a missing copy's kept ones.
+[[nodiscard]] std::vector<EffectSettings> settings_of(const PatchDocument& document, EffectRack& rack);
+// After a file replaced the patch and every effect node holds its copy, and
+// before any sound: gives each copy what the file kept. One sentence naming
+// the settings that could not be restored, now at their defaults; empty when
+// every one was.
+[[nodiscard]] std::string restore_settings(const PatchDocument& document, EffectRack& rack,
+                                           const std::vector<EffectSettings>& settings);
+
 // The kinds of failure, as the tools report them.
 enum class PatchFault : std::uint8_t {
     none,

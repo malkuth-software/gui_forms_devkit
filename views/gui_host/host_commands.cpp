@@ -27,7 +27,7 @@ constexpr std::array<ActionText, host_action_count> texts{{
     {HostAction::new_patch, "gui-host.new", "New", "Ctrl+N", "Start again with Input linked to Output"},
     {HostAction::open, "gui-host.open", "Open layout\xE2\x80\xA6", "Ctrl+O", "Open a saved patch layout"},
     {HostAction::save, "gui-host.save", "Save layout", "Ctrl+S",
-     "Save the patch's nodes and cables. Effect settings, sound and devices are not saved"},
+     "Save the patch's nodes, cables and effect settings. Sound and devices are not saved"},
     {HostAction::save_as, "gui-host.save-as", "Save layout as\xE2\x80\xA6", "Ctrl+Shift+S",
      "Save the layout to another file"},
     {HostAction::undo, "gui-host.undo", "Undo", "Ctrl+Z", "Undo the last change to the patch"},

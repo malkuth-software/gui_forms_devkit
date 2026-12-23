@@ -4,6 +4,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace gui_forms::gui_host {
 namespace {
@@ -15,6 +16,39 @@ void fill(RackEntry& entry, const EffectCatalogue& catalogue, const EffectIdenti
 }
 
 } // namespace
+
+std::vector<std::string> restore_values(RackEntry& entry, std::vector<SavedValue> saved) {
+    std::vector<std::string> unrestored{};
+    if (entry.effect == nullptr) {
+        entry.kept = std::move(saved);
+        return unrestored;
+    }
+    entry.kept.clear();
+    Effect& effect = *entry.effect;
+    std::vector<bool> used(saved.size(), false);
+    for (const EffectParameter& parameter : effect.parameters()) {
+        std::size_t index = 0U;
+        while (index < saved.size() && (used[index] || saved[index].name != parameter.name)) {
+            ++index;
+        }
+        if (index == saved.size()) {
+            unrestored.push_back(parameter.name);
+            continue;
+        }
+        used[index] = true;
+        const bool taken = saved[index].unit == parameter.unit && effect.set_parameter(parameter.id, saved[index].value);
+        if (!taken) {
+            static_cast<void>(effect.set_parameter(parameter.id, parameter.initial));
+            unrestored.push_back(parameter.name);
+        }
+    }
+    for (std::size_t index = 0U; index < saved.size(); ++index) {
+        if (!used[index]) {
+            unrestored.push_back(saved[index].name);
+        }
+    }
+    return unrestored;
+}
 
 EffectRack::EffectRack(EffectCatalogue catalogue) : catalogue_(std::move(catalogue)) {}
 
@@ -54,6 +88,9 @@ bool EffectRack::repair(std::string_view key, const EffectIdentity& identity) {
     RackEntry& entry = hold(key, identity);
     if (entry.effect == nullptr) {
         fill(entry, catalogue_, identity);
+        if (entry.effect != nullptr) {
+            static_cast<void>(restore_values(entry, std::move(entry.kept)));
+        }
     }
     const bool there = entry.effect != nullptr;
     return there;

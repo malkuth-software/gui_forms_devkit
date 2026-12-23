@@ -71,6 +71,25 @@ private:
     std::variant<std::vector<NodeId>, std::string> state_;
 };
 
+// One parameter's value as a patch file keeps it: under the parameter's
+// stable name from the kit, in the unit that parameter declares.
+struct SavedValue final {
+    std::string name{};
+    std::string unit{};
+    double value{};
+};
+
+// An effect node's settings as a patch file keeps them: plain values, no
+// opaque state.
+struct EffectSettings final {
+    std::string key{};
+    bool bypassed{};
+    std::vector<SavedValue> values{};
+};
+
+// The most values one effect's settings hold in a file.
+inline constexpr std::size_t maximum_saved_values = 1024U;
+
 // A layout file whose every part has been checked, ready to replace the
 // patch.
 struct CheckedLayout final {
@@ -79,6 +98,9 @@ struct CheckedLayout final {
     SceneViewTransform view{};
     // The largest effect number in it.
     std::uint32_t last_effect{};
+    // The effects' settings, each for an effect node of the graph; none in
+    // a file of version 1, which kept none.
+    std::vector<EffectSettings> settings{};
 };
 
 // What reading a layout came to.
@@ -121,8 +143,13 @@ public:
     // Replaces the patch and empties its undo. False, changing nothing,
     // while the graph is mid-edit.
     bool adopt(const CheckedLayout& layout);
-    // The patch as a layout file, `view` with it.
-    [[nodiscard]] std::string layout_text(const SceneViewTransform& view) const;
+    // The patch as a file: `view`, the effects' `settings`, and the graph.
+    [[nodiscard]] std::string layout_text(const SceneViewTransform& view,
+                                          const std::vector<EffectSettings>& settings) const;
+    // What a file keeps of the patch but the view: the settings and the
+    // graph. Equal texts are the same patch, so a patch whose content text
+    // is the one it was saved with has nothing unsaved.
+    [[nodiscard]] std::string content_text(const std::vector<EffectSettings>& settings) const;
 
     // Adds an effect node with its corner at `at`, fed by the output `from`
     // when there is one and it is free; one undo step.

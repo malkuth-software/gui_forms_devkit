@@ -16,10 +16,8 @@
 // graph step and values: a model's list of changes. A drag of a control is
 // one step.
 //
-// Values are not in the layout file. A patch begun or opened again starts
-// with an empty list and every effect at its own initial values, not
-// bypassed; the Save dialog and the question before replacing a patch say a
-// layout keeps "never effect settings". UI thread.
+// A patch begun or opened starts with an empty list; an opened one with the
+// values and bypasses its file kept (patch_document.hpp). UI thread.
 namespace gui_forms::gui_host {
 
 class PatchToolHost;
