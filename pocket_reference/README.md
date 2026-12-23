@@ -121,11 +121,10 @@ program remembers the choice.
   `editor-preferences`, `lookups-and-pickers`, `media-and-motion`,
   `navigation-patterns`, `dashboard-pieces`, `authoring-pieces`,
   `workspaces-and-themes` and `ui-templates`. `world-map` shows the world's
-  capitals on `stx_map`'s built-in Natural Earth map, where the SDK carries
-  that package (see [The world map](#the-world-map)). With a GUI.Forms that has
-  `GUIForms::A661` there are four bridge panels too (`avionics-panel`,
-  `naval-panel`, `radio-panel`, `engine-room-panel`), and in the devkit
-  `mockup-factory`.
+  capitals on `stx_map`'s built-in Natural Earth map (see
+  [The world map](#the-world-map)). Four bridge panels read ARINC 661 files
+  through `GUIForms::A661` (`avionics-panel`, `naval-panel`, `radio-panel`,
+  `engine-room-panel`), and in the devkit there is `mockup-factory`.
 - **Showcase Views**, in the devkit: `process-control`, `data-workbench`,
   `touch-start`, `correspondence` and `code-zoom` (with its font sandbox).
 
@@ -170,8 +169,8 @@ beside the demonstration programs.
 
 In the devkit, Pocket Reference builds with everything else against the
 prebuilt SDK (the devkit's `README.md` and user guide, `../docs/`). On its
-own it needs GUI.Forms 1.0 or later in major 1 and LLVM 23. Either point
-CMake at an installed GUI.Forms SDK:
+own it needs an installed GUI.Forms SDK, 1.0 or later in major 1, and
+LLVM 23:
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=<sdk> \
@@ -180,18 +179,12 @@ cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=<sdk> \
 cmake --build build --target pocket-reference
 ```
 
-or build GUI.Forms from the pinned source, which is also where the docs come
-from:
+The devkit's build requires `stx_map` and `GUIForms::A661` in the SDK and
+stops at configure when either is missing. Built on its own against an SDK
+without one, the program leaves out the world map or the bridge panels, and
+without the devkit's view libraries it leaves out the views.
 
-```sh
-python3 scripts/fetch-gui-forms.py
-cmake -S . -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=gui_forms/cmake/llvm.cmake \
-  -DPOCKET_REFERENCE_TOOLKIT_SOURCE_DIR=$PWD/gui_forms
-cmake --build build --target pocket-reference
-```
-
-The pages name the GUI.Forms build the program links. With an SDK, the
-reference docs come from the SDK itself when it ships them
+The pages name the GUI.Forms build the program links. The reference docs come from the SDK itself when it ships them
 (`share/GUIForms/docs/api` and `share/GUIForms/ledgers/controls.json`), and
 otherwise from `POCKET_REFERENCE_DOCS`, a checkout of the same GUI.Forms
 build: its version must match the SDK's, and `-DPOCKET_REFERENCE_COMMIT=<sha>`
@@ -199,8 +192,7 @@ makes the commit checked too. Docs of another build are refused. An SDK
 ships only the API pages; the written books come from a checkout.
 `-DPOCKET_REFERENCE_STXLIB_DOCS=<STXlib checkout>/docs` adds STXlib's pages.
 
-The pin is in `third_party/gui-forms.lock.json`. `tools/package.py` makes the
-download for the host it runs on.
+`tools/package.py` makes the download for the host it runs on.
 
 ## Licence
 

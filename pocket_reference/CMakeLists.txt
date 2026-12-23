@@ -13,38 +13,20 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# GUI.Forms, as Plan Paint takes it: the pinned source
-# (third_party/gui-forms.lock.json, scripts/fetch-gui-forms.py) built in
-# this tree, or an installed SDK found on CMAKE_PREFIX_PATH.
-set(POCKET_REFERENCE_TOOLKIT_SOURCE_DIR "" CACHE PATH "Pinned GUI.Forms source, built in this tree")
-if(POCKET_REFERENCE_TOOLKIT_SOURCE_DIR)
-  set(GUI_FORMS_BUILD_GALLERY OFF CACHE BOOL "" FORCE)
-  set(GUI_FORMS_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-  set(GUI_FORMS_ENABLE_HARFBUZZ_TEXT ON CACHE BOOL "" FORCE)
-  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    set(GUI_FORMS_ENABLE_LINUX_HOST ON CACHE BOOL "" FORCE)
-  endif()
-  add_subdirectory("${POCKET_REFERENCE_TOOLKIT_SOURCE_DIR}" toolkit EXCLUDE_FROM_ALL)
-  set(GUIForms_FONT_DIR "${POCKET_REFERENCE_TOOLKIT_SOURCE_DIR}/assets/fonts")
-  # The toolkit's add_subdirectory scope keeps the theme embed script's
-  # directory to itself, so name it here as well.
-  set(GUI_FORMS_THEME_EMBED_SCRIPT "${POCKET_REFERENCE_TOOLKIT_SOURCE_DIR}/cmake/GUIFormsThemeEmbed.cmake")
-  set(pocket_reference_default_docs "${POCKET_REFERENCE_TOOLKIT_SOURCE_DIR}")
+# GUI.Forms comes from the installed SDK on CMAKE_PREFIX_PATH.
+# Keep the selected SDK ahead of ambient headers from another SDK.
+set(CMAKE_NO_SYSTEM_FROM_IMPORTED ON)
+find_package(GUIForms 1.0 CONFIG REQUIRED COMPONENTS Application)
+set_property(TARGET GUIForms::Application PROPERTY IMPORTED_NO_SYSTEM TRUE)
+# The SDK's own reference docs, when it installs them
+# (share/GUIForms/docs/api beside share/GUIForms/ledgers/controls.json);
+# otherwise POCKET_REFERENCE_DOCS names a checkout of the same build.
+get_filename_component(pocket_reference_sdk_prefix "${GUIForms_DIR}/../../.." ABSOLUTE)
+if(EXISTS "${pocket_reference_sdk_prefix}/share/GUIForms/docs/api"
+   AND EXISTS "${pocket_reference_sdk_prefix}/share/GUIForms/ledgers/controls.json")
+  set(pocket_reference_default_docs "${pocket_reference_sdk_prefix}")
 else()
-  # Keep the selected SDK ahead of ambient headers from another SDK.
-  set(CMAKE_NO_SYSTEM_FROM_IMPORTED ON)
-  find_package(GUIForms 1.0 CONFIG REQUIRED COMPONENTS Application)
-  set_property(TARGET GUIForms::Application PROPERTY IMPORTED_NO_SYSTEM TRUE)
-  # The SDK's own reference docs, when it installs them
-  # (share/GUIForms/docs/api beside share/GUIForms/ledgers/controls.json);
-  # otherwise POCKET_REFERENCE_DOCS names a checkout of the same build.
-  get_filename_component(pocket_reference_sdk_prefix "${GUIForms_DIR}/../../.." ABSOLUTE)
-  if(EXISTS "${pocket_reference_sdk_prefix}/share/GUIForms/docs/api"
-     AND EXISTS "${pocket_reference_sdk_prefix}/share/GUIForms/ledgers/controls.json")
-    set(pocket_reference_default_docs "${pocket_reference_sdk_prefix}")
-  else()
-    set(pocket_reference_default_docs "")
-  endif()
+  set(pocket_reference_default_docs "")
 endif()
 if(NOT TARGET stxlib::algorithms)
   find_package(stxlib CONFIG REQUIRED)
@@ -52,7 +34,7 @@ endif()
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
 set(POCKET_REFERENCE_DOCS "${pocket_reference_default_docs}" CACHE PATH
-    "The GUI.Forms checkout or SDK prefix whose reference docs the pack is made from (the toolkit source, or the SDK when it ships them, by default)")
+    "The GUI.Forms checkout or SDK prefix whose reference docs the pack is made from (the SDK when it ships them, by default)")
 # A relative POCKET_REFERENCE_DOCS (the lockstep's .sdk/gui-forms-docs) is
 # the workspace's: made absolute here, since the pack's build rules run in
 # the build tree and would read it from there.
@@ -177,9 +159,16 @@ foreach(picture shore dawn dusk shore_small dawn_small dusk_small new compare ex
   target_sources(pocket_reference_interfaces PRIVATE "${picture_include}")
 endforeach()
 target_include_directories(pocket_reference_interfaces PRIVATE "${pocket_reference_pictures}")
-# The four bridge panels, whose ARINC 661 halves GUIForms::A661 reads: built
-# and listed where the SDK has that component.
-if(TARGET GUIForms::A661)
+# The four bridge panels, whose ARINC 661 halves GUIForms::A661 reads. The
+# devkit's SDK always has that component, so there a missing one stops the
+# configure; this folder built alone against another SDK leaves them out.
+if(NOT TARGET GUIForms::A661)
+  if(NOT PROJECT_IS_TOP_LEVEL)
+    message(FATAL_ERROR "The GUI.Forms SDK at ${pocket_reference_sdk_prefix} has no GUIForms::A661, which Pocket "
+                        "Reference's bridge panels need: use an SDK built with GUI_FORMS_BUILD_A661")
+  endif()
+  message(STATUS "Pocket Reference: no GUIForms::A661 in the SDK, so no bridge panels")
+else()
   set(pocket_reference_bridge_pages src/mockups/avionics_panel.cpp src/mockups/naval_panel.cpp
                                     src/mockups/radio_panel.cpp src/mockups/engine_room_panel.cpp)
   target_sources(pocket_reference_interfaces PRIVATE src/mockups/bridge_parts.cpp src/mockups/bridge_a661.cpp
@@ -220,11 +209,17 @@ if(TARGET GUIForms::A661)
 endif()
 # The World Map mockup (src/map/): the model, the tiles, the two controls and
 # the page around them, over stx_map, which the GUI.Forms SDK carries with its
-# other stx packages: built and listed where that package is found.
+# other stx packages. As with GUIForms::A661, the devkit's build requires it.
 if(NOT TARGET stx_map::stx_map)
   find_package(stx_map 1.0 CONFIG QUIET HINTS "${pocket_reference_sdk_prefix}")
 endif()
-if(TARGET stx_map::stx_map)
+if(NOT TARGET stx_map::stx_map)
+  if(NOT PROJECT_IS_TOP_LEVEL)
+    message(FATAL_ERROR "The GUI.Forms SDK at ${pocket_reference_sdk_prefix} has no stx_map 1.x package, which "
+                        "Pocket Reference's World Map needs: use an SDK that installs stx_map with its stx packages")
+  endif()
+  message(STATUS "Pocket Reference: no stx_map in the SDK, so no World Map")
+else()
   add_library(pocket_reference_map STATIC
     src/map/capitals.cpp src/map/world_map.cpp src/map/map_tiles.cpp src/map/clusters.cpp
     src/map/fan_geometry.cpp src/map/map_camera.cpp src/map/fan_out.cpp src/map/map_view.cpp
@@ -300,8 +295,8 @@ target_link_libraries(pocket-reference PRIVATE pocket_reference_interfaces GUIFo
 # the help pass takes whole, every address's place is an anchor of its
 # record's page, every link of the book reaches its record, and the
 # section's index is the book's. No window, no pack, no host. The devkit
-# registers it with CTest (tests/programs_tests.cmake); a standalone build
-# registers it here.
+# registers it with CTest (tests/programs_tests.cmake); this folder
+# built alone registers it here.
 add_executable(pocket-reference-help-tests tests/reference_help_tests.cpp src/reference_document.cpp
                                            src/reference_index.cpp src/reference_help.cpp)
 target_include_directories(pocket-reference-help-tests PRIVATE src)

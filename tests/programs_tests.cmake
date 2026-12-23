@@ -121,8 +121,7 @@ endif()
 if(TARGET pocket-reference-layout-audit-tests)
     add_test(NAME pocket_reference_layout_audit_tests COMMAND pocket-reference-layout-audit-tests)
 endif()
-# Its World Map mockup's model, without a window: built where the SDK carries
-# stx_map.
+# Its World Map mockup's model, without a window.
 if(TARGET pocket-reference-map-model-tests)
     add_test(NAME pocket_reference_map_model_tests COMMAND pocket-reference-map-model-tests)
 endif()
