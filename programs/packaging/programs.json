@@ -54,25 +54,25 @@
       },
       "platforms": {
         "macos-arm64": {
-          "target": "gui_forms_gallery_controls",
+          "target": "gui_forms_controls_program",
           "bundle": "GUI.Forms Controls.app",
           "executable": "Contents/MacOS/GUI.Forms Controls",
           "bundle_identifier": "local.guiforms.controls",
           "fonts": "bundle-resources"
         },
         "windows-x64": {
-          "target": "gui_forms_gallery_controls_windows",
+          "target": "gui_forms_controls_program_windows",
           "executable": "GUI.Forms Controls.exe",
           "fonts": "sibling"
         },
         "linux-x64": {
-          "target": "gui_forms_gallery_controls_linux",
+          "target": "gui_forms_controls_program_linux",
           "executable": "gui-forms-controls",
           "fonts": "sibling",
           "planned": false
         },
         "linux-arm64": {
-          "target": "gui_forms_gallery_controls_linux",
+          "target": "gui_forms_controls_program_linux",
           "executable": "gui-forms-controls",
           "fonts": "sibling",
           "planned": false
@@ -96,25 +96,25 @@
       },
       "platforms": {
         "macos-arm64": {
-          "target": "gui_forms_gallery_graphics",
+          "target": "gui_forms_graphics_program",
           "bundle": "GUI.Forms Graphics.app",
           "executable": "Contents/MacOS/GUI.Forms Graphics",
           "bundle_identifier": "local.guiforms.graphics",
           "fonts": "bundle-resources"
         },
         "windows-x64": {
-          "target": "gui_forms_gallery_graphics_windows",
+          "target": "gui_forms_graphics_program_windows",
           "executable": "GUI.Forms Graphics.exe",
           "fonts": "sibling"
         },
         "linux-x64": {
-          "target": "gui_forms_gallery_graphics_linux",
+          "target": "gui_forms_graphics_program_linux",
           "executable": "gui-forms-graphics",
           "fonts": "sibling",
           "planned": false
         },
         "linux-arm64": {
-          "target": "gui_forms_gallery_graphics_linux",
+          "target": "gui_forms_graphics_program_linux",
           "executable": "gui-forms-graphics",
           "fonts": "sibling",
           "planned": false

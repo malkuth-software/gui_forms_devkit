@@ -25,12 +25,12 @@ int main(int argc, char** argv) {
     const std::unique_ptr<gui_forms::Application> application =
         gui_forms::gallery::create_gallery_application(*base);
     gui_forms::host::MacHostOptions options;
-    options.title = std::string(gui_forms::gallery::gallery_program_name(gui_forms::gallery::this_gallery_program));
+    options.title = std::string(gui_forms::gallery::gallery_program_name(gui_forms::gallery::this_gallery_program()));
     options.initial_size = gui_forms::gallery::gallery_default_size;
     options.minimum_size = gui_forms::gallery::gallery_minimum_size;
     gui_forms::demo::apply_program_options(*program, options);
     std::unique_ptr<gui_forms::Window> window =
-        gui_forms::gallery::make_gallery(gui_forms::gallery::this_gallery_program);
+        gui_forms::gallery::make_gallery(gui_forms::gallery::this_gallery_program());
     if (!gui_forms::gallery::apply_gallery_staging(*program, *window)) return 2;
     if ((*program).headless) return gui_forms::gallery::run_headless_gallery_capture(*program, *window);
     // An application run, so the Gallery gets its window's run handle
