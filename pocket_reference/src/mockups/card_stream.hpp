@@ -13,6 +13,7 @@
 // number and badge. So scrolling, the per-frame work, lays out nothing:
 // layout happens only when the width or the depth changes (retained mode),
 // and the frame clock (frame_meter.hpp) only moves the scroll offset.
+#include <gui_forms/control/control/control.hpp>
 #include <gui_forms/types/geometry/geometry.hpp>
 #include <gui_forms/types/paint_types/paint_types.hpp>
 #include <gui_forms/window/window.hpp>
@@ -97,6 +98,8 @@ class CardTemplate final {
     std::uint64_t layouts_{};
 };
 
+// The mockup's control tree, for the window or place it is shown in.
+[[nodiscard]] std::shared_ptr<gui_forms::Control> make_card_stream_root();
 // The mockup's window, laid out at its size, its frame clock running.
 [[nodiscard]] std::unique_ptr<gui_forms::Window> make_card_stream();
 

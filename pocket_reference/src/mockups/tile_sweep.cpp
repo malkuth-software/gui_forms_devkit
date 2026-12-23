@@ -413,9 +413,14 @@ class TileSweep final : public gf::Panel, public FrameStep {
 
 } // namespace
 
-std::unique_ptr<gf::Window> make_tile_sweep() {
+std::shared_ptr<gf::Control> make_tile_sweep_root() {
     std::shared_ptr<TileSweep> root = gf::make_control<TileSweep>(gf::StableId("tiles.root"));
     (*root).build();
+    return root;
+}
+
+std::unique_ptr<gf::Window> make_tile_sweep() {
+    const std::shared_ptr<gf::Control> root = make_tile_sweep_root();
     std::unique_ptr<gf::Window> window = std::make_unique<gf::Window>(root, tile_sweep_size);
     (*window).perform_layout();
     return window;

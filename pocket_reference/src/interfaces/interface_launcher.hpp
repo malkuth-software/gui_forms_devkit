@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 // Opens the catalogue's interfaces (interface_catalogue.hpp) in their own
-// windows during the run: from the Mockups menu, and from the program's MCP
+// windows during the run: from the Mockups menu, the Showcase layout, a page
+// that opens another, and from the program's MCP
 // through two tools, interface_list (the catalogue as --list-interfaces
 // prints it) and interface_open {"id": ...}. Each window is owned by the
 // run's main window and opens at the interface's default size.
@@ -29,9 +30,12 @@ class InterfaceLauncher final {
     // The main window is ready: keeps its windowing and registers the
     // tools.
     void attach(gui_forms::ApplicationWindows windows);
-    // Opens interface `id` in a new window. Returns an empty string, or why
-    // it did not.
-    [[nodiscard]] std::string open(std::string_view id);
+    // Opens interface `id` in a new window, given `detail` (InterfacePlace).
+    // Returns an empty string, or why it did not.
+    [[nodiscard]] std::string open(std::string_view id, std::string_view detail = {});
+    // As open, for a page that opens another; a refusal is written to
+    // standard error, since the page has no place of its own to say it.
+    void open_from_page(std::string_view id, std::string_view detail);
     [[nodiscard]] std::size_t opened() const noexcept { return opened_; }
 
   private:

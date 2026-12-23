@@ -877,9 +877,14 @@ class SignalAnalyser final : public gf::Panel, public AcquisitionListener {
 
 } // namespace
 
-std::unique_ptr<gf::Window> make_signal_analyser() {
+std::shared_ptr<gf::Control> make_signal_analyser_root() {
     std::shared_ptr<SignalAnalyser> root = gf::make_control<SignalAnalyser>(gf::StableId("analyser.root"));
     (*root).build();
+    return root;
+}
+
+std::unique_ptr<gf::Window> make_signal_analyser() {
+    const std::shared_ptr<gf::Control> root = make_signal_analyser_root();
     std::unique_ptr<gf::Window> window = std::make_unique<gf::Window>(root, signal_analyser_size);
     (*window).perform_layout();
     return window;

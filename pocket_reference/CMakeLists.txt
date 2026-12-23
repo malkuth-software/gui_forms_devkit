@@ -238,7 +238,8 @@ if(pocket_reference_has_devkit_views)
 endif()
 
 set(pocket_reference_sources src/main.cpp src/reference_document.cpp src/reference_help.cpp
-                             src/reference_browser.cpp src/reference_index.cpp src/reference_tools.cpp)
+                             src/reference_browser.cpp src/reference_index.cpp src/reference_tools.cpp
+                             src/layout_setting.cpp src/showcase_view.cpp)
 if(APPLE)
   add_executable(pocket-reference MACOSX_BUNDLE ${pocket_reference_sources})
   set_target_properties(pocket-reference PROPERTIES

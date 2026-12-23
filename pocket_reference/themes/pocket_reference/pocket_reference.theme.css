@@ -48,6 +48,9 @@ tree-view::part(row):state(selected) {
   border: 1px solid role(selected-line);
 }
 
+/* The Showcase layout: the shown entry's name over it. */
+.showcase-title { font-family: control; font-size: 15px; font-weight: 700; }
+
 /* The status bar: flat stock under a grey line. */
 status-strip::part(face) {
   background: #f5f5f3;

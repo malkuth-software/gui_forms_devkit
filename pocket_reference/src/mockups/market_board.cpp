@@ -608,9 +608,14 @@ class MarketBoard final : public gf::Panel {
 
 } // namespace
 
-std::unique_ptr<gf::Window> make_market_board() {
+std::shared_ptr<gf::Control> make_market_board_root() {
     std::shared_ptr<MarketBoard> root = gf::make_control<MarketBoard>(gf::StableId("market.root"));
     (*root).build();
+    return root;
+}
+
+std::unique_ptr<gf::Window> make_market_board() {
+    const std::shared_ptr<gf::Control> root = make_market_board_root();
     std::unique_ptr<gf::Window> window = std::make_unique<gf::Window>(root, market_board_size);
     (*window).perform_layout();
     return window;

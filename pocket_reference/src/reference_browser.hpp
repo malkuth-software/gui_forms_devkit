@@ -11,6 +11,9 @@
 //
 // - the menus: Edit, View, Go, Mockups (the interfaces, each in its own
 //   window) and Help (the About page);
+// - the window's two layouts, on the View menu: the book, or the Showcase
+//   (src/showcase_view.hpp), which hides the book, turns off the menu items
+//   that act on it and shows what the Mockups menu chooses in place;
 // - the figures the pages show, loaded as a page first names them;
 // - the About page, with Malkuthsoft's business card in a column beside the
 //   book while it is shown;
@@ -20,10 +23,12 @@
 //
 // A link that leaves the book (a web address, a page of GUI.Forms' docs the
 // book does not hold) is said in the viewer's status and never followed.
+#include "layout_setting.hpp"
 #include "reference_document.hpp"
 #include "reference_help.hpp"
 #include "reference_tools.hpp"
 #include "reference_window_form.hpp"  // generated from forms/reference_window.form
+#include "showcase_view.hpp"
 
 #include <gui_forms/component/component/component.hpp>
 #include <gui_forms/components/business_card/business_card.hpp>
@@ -65,13 +70,22 @@ class ReferenceBrowser final : public gui_forms::Component {
     void show_index(std::string_view keyword);
     // The launcher the Mockups menu opens interfaces with; null (the
     // default) leaves the menu's items doing nothing but saying so.
-    void set_launcher(InterfaceLauncher *launcher) noexcept { launcher_ = launcher; }
+    void set_launcher(InterfaceLauncher *launcher) noexcept;
+    // Where a layout chosen from the View menu is remembered; null (the
+    // default) remembers nothing.
+    void set_layout_setting(LayoutSetting *setting) noexcept { layout_setting_ = setting; }
+    // Shows the book or the Showcase, after attach. Remembers nothing.
+    void set_layout(WindowLayout layout);
 
     [[nodiscard]] const std::shared_ptr<gui_forms::HelpBookViewer> &viewer() const noexcept { return viewer_; }
 
   private:
     void on_command(const gui_forms::CommandInvocation &invocation);
     void on_navigated(const std::string &entry);
+    // The title, the status and the About column of the entry the book shows.
+    void show_entry();
+    void choose_layout(WindowLayout layout);
+    void open_interface(std::string_view id);
     void on_external_link(gui_forms::HelpLinkActivation &activation);
     void edit_focused(bool copy);
     std::shared_ptr<gui_forms::Command> command(std::string id, std::string label, std::string shortcut);
@@ -100,6 +114,14 @@ class ReferenceBrowser final : public gui_forms::Component {
     std::shared_ptr<gui_forms::ImageList> figure_images_;
     std::vector<gui_forms::HelpBookImage> figures_shown_;
     InterfaceLauncher *launcher_{};
+    LayoutSetting *layout_setting_{};
+    WindowLayout layout_{WindowLayout::reference};
+    std::shared_ptr<gui_forms::Command> layout_reference_;
+    std::shared_ptr<gui_forms::Command> layout_showcase_;
+    // Made when the Showcase is first shown.
+    std::shared_ptr<ShowcaseView> showcase_;
+    // The book's current entry.
+    std::string entry_;
 };
 
 } // namespace pocket_reference

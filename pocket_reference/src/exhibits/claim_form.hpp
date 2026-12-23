@@ -14,6 +14,7 @@
 // when its text changes; Submit with issues opens the first one's page and
 // focuses its field; a complete claim submits and the form says so.
 // Nothing is laid out per keystroke.
+#include <gui_forms/control/control/control.hpp>
 #include <gui_forms/types/geometry/geometry.hpp>
 #include <gui_forms/window/window.hpp>
 
@@ -25,6 +26,8 @@ namespace pocket_reference::exhibits {
 inline constexpr std::string_view claim_form_id = "claim-form";
 inline constexpr gui_forms::Size claim_form_size{1020.0, 700.0};
 
+// The exhibit's control tree, for the window or place it is shown in.
+[[nodiscard]] std::shared_ptr<gui_forms::Control> make_claim_form_root();
 // The exhibit's window, laid out at its size.
 [[nodiscard]] std::unique_ptr<gui_forms::Window> make_claim_form();
 

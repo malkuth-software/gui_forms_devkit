@@ -814,9 +814,14 @@ class ClaimForm final : public gf::Panel {
 
 } // namespace
 
-std::unique_ptr<gf::Window> make_claim_form() {
+std::shared_ptr<gf::Control> make_claim_form_root() {
     std::shared_ptr<ClaimForm> root = gf::make_control<ClaimForm>(gf::StableId("claim.root"));
     (*root).build();
+    return root;
+}
+
+std::unique_ptr<gf::Window> make_claim_form() {
+    const std::shared_ptr<gf::Control> root = make_claim_form_root();
     std::unique_ptr<gf::Window> window = std::make_unique<gf::Window>(root, claim_form_size);
     (*window).perform_layout();
     return window;

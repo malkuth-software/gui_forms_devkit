@@ -125,7 +125,8 @@ read-only tools over the program's MCP: `reference_outline`,
 `reference_read` (bounded by a byte budget), `reference_search` and
 `reference_symbol`, each replying in tab-separated rows that name the
 content's generation and end `ok` or `error`. Its **Mockups** menu opens the
-exhibits, the mockups and the devkit's showcase views.
+exhibits, the mockups and the devkit's showcase views, and **View >
+Showcase** shows them in the window beside a list.
 `pocket_reference/README.md` describes the search, the tools, its command
 line (`--list-interfaces`, `--interface=<id>`, `--screenshots <dir>`) and how
 the text is made and tested.
