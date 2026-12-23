@@ -187,6 +187,18 @@ def windows_system_import(name: str) -> bool:
 LINUX_FALLBACK_DEPENDS: str = "libc6, libx11-6, libxcursor1, libxfixes3, libxrender1, libatk1.0-0t64 | libatk1.0-0, libatk-bridge2.0-0t64 | libatk-bridge2.0-0"
 
 
+# The ELF machine (e_machine, bytes 18 and 19) of each Linux platform.
+ELF_MACHINES: dict[str, int] = {"linux-x64": 0x3E, "linux-arm64": 0xB7}
+
+
+def check_elf_machine(program: Path, platform: str) -> None:
+    """Refuse a program compiled for another architecture than the package names."""
+    with program.open("rb") as stream:
+        header: bytes = stream.read(20)
+    if header[:4] != b"\x7fELF" or int.from_bytes(header[18:20], "little") != ELF_MACHINES[platform]:
+        raise RuntimeError(f"{program.name} is not compiled for {platform}")
+
+
 def check_package_notices(root: Path, platform: str, licenses: dict[str, Any], font_notices: list[str]) -> None:
     """Raise RuntimeError unless the package at `root` is covered by its notices file.
 
@@ -672,10 +684,12 @@ def sdk_source(text: str, sdk: Path) -> Path | None:
 class Packager:
     def __init__(self, manifest: Manifest, platform: str, build_dir: Path, version: str, out: Path,
                  revision: str, dry_run: bool, runtime: Path | None, runtime_dir: Path | None,
-                 installer: bool, log=print, stx_source: Path | None = None, sdk: Path = DEFAULT_SDK) -> None:
+                 installer: bool, log=print, stx_source: Path | None = None, sdk: Path = DEFAULT_SDK,
+                 depends: str = "") -> None:
         self.manifest = manifest
         self.stx_source = stx_source
         self.sdk = sdk
+        self.depends = depends
         self.platform = platform
         self.build_dir = build_dir
         self.version = version
@@ -1104,6 +1118,7 @@ class Packager:
         build-tree rpath is removed rather than pointed at $ORIGIN.
         """
         binaries = [executable]
+        check_elf_machine(executable, self.platform)
         patchelf = self.tool("patchelf")
         if patchelf is None:
             self.log("  needed libraries not checked by patchelf: it is not on PATH")
@@ -1123,7 +1138,8 @@ class Packager:
                 refusal = refused_dependency(name)
                 if refusal is not None:
                     raise RuntimeError(f"{executable.name} needs {name} (readelf -d): {refusal}")
-        if self.tool("ldd"):
+        # ldd runs only this machine's programs; with --depends the caller read the target's sysroot.
+        if not self.depends and self.tool("ldd"):
             resolved = self.run(["ldd", str(executable)])
             needed = linux_runtime_dependencies(resolved)
             if needed:
@@ -1187,8 +1203,10 @@ class Packager:
         icon = root / "usr/share/icons/hicolor/256x256/apps" / (deb_name + ".png")
         icon.parent.mkdir(parents=True)
         icon.write_bytes(placeholder_png())
-        depends = LINUX_FALLBACK_DEPENDS
-        if self.tool("dpkg-shlibdeps"):
+        depends = self.depends or LINUX_FALLBACK_DEPENDS
+        if self.depends:
+            self.log("  Depends given: " + depends)
+        elif self.tool("dpkg-shlibdeps"):
             metadata = stage / "debian/control"
             metadata.parent.mkdir()
             metadata.write_text(f"Source: {deb_name}\nSection: x11\nPriority: optional\nMaintainer: {self.manifest.vendor['maintainer']}\n\n"
@@ -1284,6 +1302,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="the prebuilt GUI.Forms SDK whose fonts' and third parties' notices ship "
                              "(default: the devkit's .sdk/gui-forms-sdk)")
     parser.add_argument("--no-installer", action="store_true", help="archives only; skip pkg/setup.exe/deb")
+    parser.add_argument("--depends", default="",
+                        help="Linux: the packages' Depends, already worked out for the target; ldd and dpkg-shlibdeps, "
+                             "which know only this machine, are then not run (tools/build_in_house.py)")
     parser.add_argument("--dry-run", action="store_true", help="print the plan; run no external tool and write nothing")
     args = parser.parse_args(argv)
 
@@ -1303,7 +1324,8 @@ def main(argv: list[str] | None = None) -> int:
         for tool in required_tools(platform):
             print(f"  tool {tool}: {'present' if shutil.which(tool) else 'absent (only needed for a real run)'}")
     packager = Packager(manifest, platform, build_dir, args.version, out, revision, args.dry_run,
-                        runtime, args.runtime_dir, not args.no_installer, stx_source=args.stx_source, sdk=args.sdk)
+                        runtime, args.runtime_dir, not args.no_installer, stx_source=args.stx_source, sdk=args.sdk,
+                        depends=args.depends)
     records: list[dict[str, Any]] = []
     for plan in plans:
         if not plan.packages:

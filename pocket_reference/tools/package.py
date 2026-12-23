@@ -23,6 +23,9 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+PLATFORMS: tuple[str, ...] = ("linux-x64", "linux-arm64", "macos-arm64", "windows-x64", "windows-arm64")
+# The ELF machine (e_machine) of each Linux architecture.
+ELF_MACHINES: dict[int, str] = {0x3E: "x64", 0xB7: "arm64"}
 
 
 def run(command: list[str]) -> str:
@@ -146,7 +149,19 @@ def package_windows(build: Path, toolkit: Path, output: Path, stem: str) -> Path
     return archive
 
 
-def package_linux(build: Path, toolkit: Path, output: Path, stem: str) -> Path:
+def elf_architecture(program: Path) -> str:
+    """The architecture an ELF program was compiled for, or "" for any other file."""
+    with program.open("rb") as stream:
+        header: bytes = stream.read(20)
+    if header[:4] != b"\x7fELF":
+        return ""
+    return ELF_MACHINES.get(int.from_bytes(header[18:20], "little"), "")
+
+
+def package_linux(build: Path, toolkit: Path, output: Path, stem: str, architecture: str) -> Path:
+    compiled: str = elf_architecture(build / "PocketReference")
+    if compiled != architecture:
+        raise RuntimeError(f"the program is compiled for {compiled or 'no known target'}, not {architecture}")
     folder = output / stem
     stage_portable(build, toolkit, folder, "PocketReference")
     archive = output / (stem + ".tar.gz")
@@ -163,23 +178,29 @@ def main() -> int:
     parser.add_argument("--runtime", type=Path)
     parser.add_argument("--version", default=None)
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
+    parser.add_argument("--platform", choices=PLATFORMS, help="the target the build was for (default: this machine)")
     args = parser.parse_args()
     version = args.version or project_version()
     machine = platform.machine().lower()
     architecture = {"amd64": "x64", "x86_64": "x64", "arm64": "arm64", "aarch64": "arm64"}.get(machine, machine)
+    system = "macos" if sys.platform == "darwin" else (
+        "windows" if sys.platform in ("win32", "cygwin", "msys") else "linux")
+    if args.platform is not None:
+        system, _, architecture = args.platform.partition("-")
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     build = args.build.resolve()
     toolkit = args.toolkit.resolve()
-    if sys.platform == "darwin":
+    if system == "macos":
         if args.runtime is None:
             parser.error("macOS needs --runtime (GUI_FORMS_LLVM_RUNTIME)")
         archive = package_macos(build, toolkit, args.runtime.resolve(), output,
                                 "PocketReference-" + version + "-macos-" + architecture)
-    elif sys.platform in ("win32", "cygwin", "msys"):
+    elif system == "windows":
         archive = package_windows(build, toolkit, output, "PocketReference-" + version + "-windows-" + architecture)
     else:
-        archive = package_linux(build, toolkit, output, "PocketReference-" + version + "-linux-" + architecture)
+        archive = package_linux(build, toolkit, output, "PocketReference-" + version + "-linux-" + architecture,
+                                architecture)
     print(archive)
     return 0
 

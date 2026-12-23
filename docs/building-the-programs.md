@@ -113,3 +113,9 @@ Color, and read the palette roles of the running theme on **Perceptual depth**.
 
 The [debugging page](https://gui-forms.readthedocs.io/en/latest/user/debugging.html#redraws-the-invalidation-overlay)
 gives the shortcut for the live-redraw overlay.
+
+## In-house builds
+
+`python3 tools/build_in_house.py --target <target>` builds and packages the programs and Pocket Reference from a GUI.Forms SDK that is already built and stored. GUI.Forms itself is never compiled: the command stops when the stored SDK for the configured GUI.Forms clone's HEAD is missing, and fails if a GUI.Forms, stx or STXlib source was compiled. The packages go to `dist/<target>`, with `tapeout.json` naming what they were made from. Targets are `linux-x64`, `linux-arm64`, `macos-arm64` (on a Mac) and `windows-x64`. Pocket Reference's figures and pack tools are built first, for the building host, so that host's stored SDK is needed too. A Windows installer needs `makensis` 3.10, a Debian package `dpkg-deb`.
+
+It needs a template_harness checkout that has `harness/tapeout_app.py` (in or beside this checkout, or named by `HARNESS_TAPEOUT_TOOLS`) and this host's tapeout configuration; template_harness's `docs/adopting.md`, "One tapeout for every application", describes both. GitHub's workers use their own workflows.
