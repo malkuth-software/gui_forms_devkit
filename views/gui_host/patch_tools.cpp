@@ -129,17 +129,6 @@ void member_number(Writer& writer, std::string_view name, double value) noexcept
 
 // -- the edits ----------------------------------------------------------------------------
 
-// A change that is not the graph's: applied once the graph's changes are in.
-struct Later final {
-    enum class Kind : std::uint8_t { bypass, set };
-    Kind kind{Kind::bypass};
-    NodeId node{};
-    bool bypassed{};
-    std::string key{};
-    std::uint32_t parameter{};
-    double value{};
-};
-
 class Edit final {
 public:
     Edit(PatchToolHost& host, const Document& document)
@@ -150,7 +139,8 @@ public:
 
     [[nodiscard]] bool graph_changed() const noexcept { return graph_changed_; }
     [[nodiscard]] bool removed() const noexcept { return removed_; }
-    [[nodiscard]] const std::vector<Later>& later() const noexcept { return later_; }
+    // Bypass and parameter values, made once the graph's changes are in.
+    [[nodiscard]] std::vector<ValueChange>& values() noexcept { return values_; }
     [[nodiscard]] const std::vector<std::pair<std::string, std::string>>& placed() const noexcept { return placed_; }
 
 private:
@@ -171,7 +161,7 @@ private:
     NodeGraph& graph_;
     std::map<std::string, NodeId, std::less<>> aliases_{};
     std::vector<std::pair<std::string, std::string>> placed_{};
-    std::vector<Later> later_{};
+    std::vector<ValueChange> values_{};
     bool graph_changed_{};
     bool removed_{};
 };
@@ -372,11 +362,8 @@ PatchReply Edit::bypass(JsonRef change) {
     if (!bypassed.has_value()) {
         return failure(PatchFault::invalid, "It does not say whether to bypass.", "Give \"on\": true or false.");
     }
-    Later next{};
-    next.kind = Later::Kind::bypass;
-    next.node = node;
-    next.bypassed = *bypassed;
-    later_.push_back(std::move(next));
+    values_.push_back(ValueChange{.key = (*graph_.node(node)).key, .kind = ValueKind::bypass,
+                                  .after = *bypassed ? 1.0 : 0.0});
     return PatchReply{};
 }
 
@@ -412,13 +399,8 @@ PatchReply Edit::set(JsonRef change) {
             }
             return failure(PatchFault::refused, range + ".", std::string{});
         }
-        Later next{};
-        next.kind = Later::Kind::set;
-        next.node = node;
-        next.key = (*graph_.node(node)).key;
-        next.parameter = parameter.id;
-        next.value = *value;
-        later_.push_back(std::move(next));
+        values_.push_back(ValueChange{.key = (*graph_.node(node)).key, .kind = ValueKind::parameter,
+                                      .parameter = parameter.id, .after = *value});
         return PatchReply{};
     }
     return failure(PatchFault::not_found, title + " has no parameter " + name + ".",
@@ -568,8 +550,8 @@ PatchReply patch_reply(PatchToolHost& host, std::string_view arguments) {
         writer.end_object();
     }
     writer.end_array();
-    writer.member_integer("undo_steps", static_cast<std::int64_t>(graph.undo_steps()));
-    writer.member_integer("redo_steps", static_cast<std::int64_t>(graph.redo_steps()));
+    writer.member_integer("undo_steps", static_cast<std::int64_t>(host.tool_history().undo_steps()));
+    writer.member_integer("redo_steps", static_cast<std::int64_t>(host.tool_history().redo_steps()));
     writer.end_object();
     return success(writer, json);
 }
@@ -657,22 +639,8 @@ PatchReply edit_reply(PatchToolHost& host, std::string_view arguments) {
     if (edit.graph_changed()) {
         host.patch_edited(edit.removed());
     }
-    bool settings = false;
-    for (const Later& next : edit.later()) {
-        if (next.kind == Later::Kind::bypass) {
-            const std::vector<NodeId> nodes{next.node};
-            host.set_bypassed(nodes, next.bypassed);
-            continue;
-        }
-        RackEntry* const entry = host.tool_rack().find(next.key);
-        if (entry != nullptr && (*entry).effect != nullptr) {
-            static_cast<void>((*(*entry).effect).set_parameter(next.parameter, next.value));
-            settings = true;
-        }
-    }
-    if (settings) {
-        host.settings_changed();
-    }
+    std::vector<ValueChange> values = set_values(host, std::move(edit.values()));
+    host.tool_history().record(graph, edit.graph_changed(), std::move(values));
     std::string json{};
     Writer writer(json);
     writer.begin_object();
@@ -683,7 +651,7 @@ PatchReply edit_reply(PatchToolHost& host, std::string_view arguments) {
         writer.member_string(placed.first, placed.second);
     }
     writer.end_object();
-    writer.member_integer("undo_steps", static_cast<std::int64_t>(graph.undo_steps()));
+    writer.member_integer("undo_steps", static_cast<std::int64_t>(host.tool_history().undo_steps()));
     writer.end_object();
     return success(writer, json);
 }

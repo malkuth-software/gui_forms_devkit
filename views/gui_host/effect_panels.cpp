@@ -180,7 +180,8 @@ ParameterPanel::ParameterPanel(StableId stable_id) : Panel(std::move(stable_id))
     add_item(*buttons, close, FlexPlace{.width = 84.0, .height = button_height});
 
     on((*list_).selection_changed(), *this, &ParameterPanel::on_selection);
-    on((*value_).value_changed(), *this, &ParameterPanel::on_value);
+    on((*value_).scroll(), *this, &ParameterPanel::on_scroll);
+    on((*value_).mouse_capture_changed(), *this, &ParameterPanel::on_capture_changed);
     on((*close).clicked(), *this, &ParameterPanel::on_close);
 }
 
@@ -190,7 +191,8 @@ Size ParameterPanel::measure(Size available) {
     return size;
 }
 
-void ParameterPanel::show_effect(std::string_view name, std::shared_ptr<Effect> effect) {
+void ParameterPanel::show_effect(std::string_view name, std::string_view key, std::shared_ptr<Effect> effect) {
+    key_ = std::string(key);
     effect_ = std::move(effect);
     parameters_.clear();
     if (effect_ != nullptr) {
@@ -228,12 +230,10 @@ void ParameterPanel::show_value() {
     }
     const EffectParameter& shown = *parameter;
     const double value = (*effect_).parameter(shown.id);
-    filling_ = true;
     (*value_).set_range(shown.minimum, shown.maximum);
     (*value_).small_change = (shown.maximum - shown.minimum) / 100.0;
     (*value_).large_change = (shown.maximum - shown.minimum) / 10.0;
     (*value_).value = value;
-    filling_ = false;
     (*value_).enabled = true;
     std::string reading = shown.name + ": " + value_text(value);
     if (!shown.unit.empty()) {
@@ -251,14 +251,22 @@ void ParameterPanel::refresh() {
     }
 }
 
-void ParameterPanel::on_value(double value) {
+// Only a person's input scrolls: a drag tracks the thumb and ends at its
+// position; keys, the wheel and assistive technology make single steps.
+void ParameterPanel::on_scroll(const RangeScrollEvent& scroll) {
     const EffectParameter* const parameter = chosen();
-    if (filling_ || parameter == nullptr) {
-        return;
+    const bool dragging = scroll.action == RangeAction::thumb_track || scroll.action == RangeAction::thumb_position;
+    if (parameter != nullptr && scroll.new_value != scroll.old_value) {
+        const ValueChange change{.key = key_, .kind = ValueKind::parameter, .parameter = (*parameter).id,
+                                 .after = scroll.new_value};
+        value_set_.emit(change, dragging);
     }
-    static_cast<void>((*effect_).set_parameter((*parameter).id, value));
-    show_value();
+    if (scroll.action != RangeAction::thumb_track) {
+        drag_ended_.emit();
+    }
 }
+
+void ParameterPanel::on_capture_changed() { drag_ended_.emit(); }
 
 void ParameterPanel::on_close() { close_asked_.emit(); }
 

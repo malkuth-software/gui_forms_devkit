@@ -1,20 +1,26 @@
 // GUI_Host's MCP tools against the window's own gestures (views/gui_host/
-// patch_tools.hpp). The class hunted: a change a model makes through the
-// tools that is not the change a person makes by hand. Seeded sequences of
-// places, moves, removals, cables, disconnections, bypasses and settings,
-// some of them refused, are applied twice, to two patches: once as one
-// gui_host_edit change each, once through the calls the canvas, the commands
-// and the parameter panel make. After every change, and through undo and redo
-// to both ends, the two patches have the same document, the same undo depth,
-// the same bypasses and the same values, and a change refused by hand is
-// refused by the tool with the window's own reason.
+// patch_tools.hpp), and the patch's one undo list (patch_history.hpp). The
+// classes hunted: a change a model makes through the tools that is not the
+// change a person makes by hand; and an undo list whose graph steps and
+// value steps come back out of order, or out of step with the graph's own
+// list. Seeded sequences of places, moves, removals, cables,
+// disconnections, bypasses, settings (by hand a drag of several movements),
+// undos and redos, some of them refused, are applied twice, to two patches:
+// once as one gui_host_edit change each, once through the calls the canvas,
+// the commands and the parameter panel make. After every change, and through
+// undo and redo to both ends, the two patches have the same document, the
+// same undo depth, the same bypasses and the same values; undoing everything
+// gives the empty patch, redoing everything the last state; and a change
+// refused by hand is refused by the tool with the window's own reason.
 #include "gui_host/effect.hpp"
 #include "gui_host/effect_rack.hpp"
 #include "gui_host/patch_document.hpp"
+#include "gui_host/patch_history.hpp"
 #include "gui_host/patch_tools.hpp"
 
 #include <cstdint>
 #include <cstdlib>
+#include <initializer_list>
 #include <iostream>
 #include <memory>
 #include <span>
@@ -109,24 +115,31 @@ public:
 
     PatchDocument& tool_document() noexcept override { return document_; }
     EffectRack& tool_rack() noexcept override { return rack_; }
+    PatchHistory& tool_history() noexcept override { return history_; }
     std::string edits_refused() const override { return std::string{}; }
     void patch_edited(bool removed) override {
         static_cast<void>(removed);
         hold_effects(document_, rack_);
     }
-    void set_bypassed(const std::vector<NodeId>& nodes, bool bypassed) override {
-        for (const NodeId node : nodes) {
-            const NodeRecord* const record = document_.graph().node(node);
-            RackEntry* const entry = record != nullptr ? rack_.find((*record).key) : nullptr;
-            if (entry != nullptr) (*entry).bypassed = bypassed;
-        }
-    }
+    void bypass_set(const RackEntry& entry) override { static_cast<void>(entry); }
     void settings_changed() override {}
     std::string_view audio_state() const noexcept override { return "stopped"; }
+
+    // What HostRoot does after a gesture or command changed the graph.
+    void by_hand(bool changed) {
+        history_.record(document_.graph(), changed, std::vector<ValueChange>{});
+        patch_edited(false);
+    }
+    // What Bypass and the parameter panel do.
+    void value_by_hand(ValueChange change, bool dragging) {
+        history_.record(document_.graph(), false, set_values(*this, std::vector<ValueChange>{std::move(change)}),
+                        dragging);
+    }
 
 private:
     PatchDocument document_{};
     EffectRack rack_;
+    PatchHistory history_{};
 };
 
 // A small generator of its own, so a seed gives the same sequence on every
@@ -163,8 +176,8 @@ private:
 [[nodiscard]] std::string state_of(TestHost& host) {
     PatchDocument& document = host.tool_document();
     std::string state = document.layout_text(SceneViewTransform{});
-    state.append("undo " + std::to_string(document.graph().undo_steps()) + " redo " +
-                 std::to_string(document.graph().redo_steps()) + "\n");
+    state.append("undo " + std::to_string(host.tool_history().undo_steps()) + " redo " +
+                 std::to_string(host.tool_history().redo_steps()) + "\n");
     for (const std::string& key : live_keys(document, true)) {
         const RackEntry* const entry = host.tool_rack().find(key);
         require(entry != nullptr && (*entry).effect != nullptr, "every effect node has its copy");
@@ -198,7 +211,7 @@ void apply_both(TestHost& hand, TestHost& tool, Sequence& sequence, int step) {
     std::string change{};
     // Empty when the hand made the change, else the window's reason.
     std::string hand_refusal{};
-    switch (sequence.below(7U)) {
+    switch (sequence.below(9U)) {
     case 0: {
         const int x = static_cast<int>(sequence.below(800U));
         const int y = static_cast<int>(sequence.below(500U));
@@ -210,7 +223,7 @@ void apply_both(TestHost& hand, TestHost& tool, Sequence& sequence, int step) {
                                                  WorldPoint{static_cast<double>(x), static_cast<double>(y)},
                                                  stxlib::Optional<PortRef>{}, added);
         require(outcome.succeeded(), where + "a place by hand is taken");
-        hand.patch_edited(false);
+        hand.by_hand(true);
         break;
     }
     case 1: {
@@ -232,7 +245,7 @@ void apply_both(TestHost& hand, TestHost& tool, Sequence& sequence, int step) {
         require(graph.move_nodes(moved, WorldPoint{dx - half_x, dy - half_y}).status == GraphStatus::ok,
                 where + "drag frame");
         static_cast<void>(graph.end_undo_group());
-        hand.patch_edited(false);
+        hand.by_hand(true);
         break;
     }
     case 2: {
@@ -243,7 +256,7 @@ void apply_both(TestHost& hand, TestHost& tool, Sequence& sequence, int step) {
             hand_refusal = "Input and Output stay in the patch.";
         } else {
             static_cast<void>(patch.remove_effects({graph.find_node(key)}));
-            hand.patch_edited(true);
+            hand.by_hand(true);
         }
         break;
     }
@@ -269,7 +282,7 @@ void apply_both(TestHost& hand, TestHost& tool, Sequence& sequence, int step) {
             hand_refusal = std::string(link_refusal_text(refusal));
         } else {
             require(graph.connect(out, in).status == GraphStatus::ok, where + "a cable by hand is taken");
-            hand.patch_edited(false);
+            hand.by_hand(true);
         }
         break;
     }
@@ -280,7 +293,7 @@ void apply_both(TestHost& hand, TestHost& tool, Sequence& sequence, int step) {
             change = "{\"op\":\"disconnect\",\"link\":\"" + key + "\"}";
             // A chosen cable's Remove.
             static_cast<void>(patch.disconnect(graph.find_link(key)));
-            hand.patch_edited(false);
+            hand.by_hand(true);
         } else {
             const std::string& key = nodes[sequence.below(static_cast<std::uint32_t>(nodes.size()))];
             change = "{\"op\":\"disconnect\",\"node\":\"" + key + "\"}";
@@ -288,7 +301,7 @@ void apply_both(TestHost& hand, TestHost& tool, Sequence& sequence, int step) {
             if (patch.disconnect(std::vector<NodeId>{graph.find_node(key)}) == 0U) {
                 hand_refusal = "has no cable.";
             } else {
-                hand.patch_edited(false);
+                hand.by_hand(true);
             }
         }
         break;
@@ -298,8 +311,21 @@ void apply_both(TestHost& hand, TestHost& tool, Sequence& sequence, int step) {
         const std::string& key = effects[sequence.below(static_cast<std::uint32_t>(effects.size()))];
         const bool on = sequence.below(2U) == 0U;
         change = "{\"op\":\"bypass\",\"node\":\"" + key + "\",\"on\":" + (on ? "true" : "false") + "}";
-        hand.set_bypassed({graph.find_node(key)}, on);
+        hand.value_by_hand(ValueChange{.key = key, .kind = ValueKind::bypass, .after = on ? 1.0 : 0.0}, false);
         break;
+    }
+    case 7:
+    case 8: {
+        // Undo and Redo: the window's commands, which a model runs as
+        // command.gui-host.undo and redo.
+        const bool undoing = sequence.below(3U) != 0U;
+        const bool left = undoing ? hand.tool_history().undo(hand) : hand.tool_history().redo(hand);
+        const bool right = undoing ? tool.tool_history().undo(tool) : tool.tool_history().redo(tool);
+        require(left == right, where + "one patch had a step to take where the other had none");
+        require(state_of(hand) == state_of(tool), where + "the patches differ after " +
+                                                      (undoing ? "an undo" : "a redo") + "\nby hand:\n" +
+                                                      state_of(hand) + "by tool:\n" + state_of(tool));
+        return;
     }
     default: {
         if (effects.empty()) return;
@@ -311,9 +337,15 @@ void apply_both(TestHost& hand, TestHost& tool, Sequence& sequence, int step) {
         if (value < -60) {
             hand_refusal = "Gain takes";
         } else {
-            RackEntry& entry = *hand.tool_rack().find(key);
-            require((*entry.effect).set_parameter(gain_id, static_cast<double>(value)), where + "a value by hand");
-            hand.settings_changed();
+            // A drag: movements on the way, then the value, as one step.
+            const double start = (*(*hand.tool_rack().find(key)).effect).parameter(gain_id);
+            const double target = static_cast<double>(value);
+            for (const double moved : {start + (target - start) / 3.0, start + (target - start) / 2.0, target}) {
+                hand.value_by_hand(ValueChange{.key = key, .kind = ValueKind::parameter, .parameter = gain_id,
+                                               .after = moved},
+                                   true);
+            }
+            hand.tool_history().end_drag();
         }
         break;
     }
@@ -332,36 +364,40 @@ void apply_both(TestHost& hand, TestHost& tool, Sequence& sequence, int step) {
                                                   state_of(hand) + "by tool:\n" + state_of(tool));
 }
 
-// Undo to the start and redo to the end, the two patches together.
-void walk_history(TestHost& hand, TestHost& tool) {
-    NodeGraph& left = hand.tool_document().graph();
-    NodeGraph& right = tool.tool_document().graph();
-    while (left.undo_steps() > 0U) {
-        require(right.undo_steps() == left.undo_steps(), "the same undo depth");
-        require(left.undo().status == GraphStatus::ok && right.undo().status == GraphStatus::ok, "undo");
-        hand.patch_edited(false);
-        tool.patch_edited(false);
+// Redo what is left, undo to the start and redo to the end, the two
+// patches together. At the start is the empty patch, at the end the state
+// every step was made to.
+void walk_history(TestHost& hand, TestHost& tool, const std::string& empty) {
+    while (hand.tool_history().redo_steps() > 0U) {
+        require(hand.tool_history().redo(hand) && tool.tool_history().redo(tool), "redo");
+    }
+    const std::string last = state_of(hand);
+    while (hand.tool_history().undo_steps() > 0U) {
+        require(hand.tool_history().undo(hand) && tool.tool_history().undo(tool), "undo");
         require(state_of(hand) == state_of(tool), "the patches differ on undo");
     }
-    require(right.undo_steps() == 0U, "the tool's patch has no more to undo");
-    while (left.redo_steps() > 0U) {
-        require(left.redo().status == GraphStatus::ok && right.redo().status == GraphStatus::ok, "redo");
-        hand.patch_edited(false);
-        tool.patch_edited(false);
+    require(!tool.tool_history().undo(tool), "the tool's patch has no more to undo");
+    const std::string first = state_of(hand);
+    require(first.substr(0U, first.find("undo ")) == empty.substr(0U, empty.find("undo ")),
+            "undoing everything gives the empty patch:\n" + first);
+    while (hand.tool_history().redo_steps() > 0U) {
+        require(hand.tool_history().redo(hand) && tool.tool_history().redo(tool), "redo");
         require(state_of(hand) == state_of(tool), "the patches differ on redo");
     }
-    require(right.redo_steps() == 0U, "the tool's patch has no more to redo");
+    require(!tool.tool_history().redo(tool), "the tool's patch has no more to redo");
+    require(state_of(hand) == last, "redoing everything gives the last state");
 }
 
 void test_tools_make_the_hands_changes() {
     for (std::uint64_t seed = 1U; seed <= 24U; ++seed) {
         TestHost hand{};
         TestHost tool{};
+        const std::string empty = state_of(hand);
         Sequence sequence(seed);
         for (int step = 0; step < 80; ++step) {
             apply_both(hand, tool, sequence, step);
         }
-        walk_history(hand, tool);
+        walk_history(hand, tool, empty);
     }
 }
 
@@ -382,7 +418,8 @@ void test_a_list_is_one_step_or_none() {
               "{\"node\":\"input\"},\"to\":{\"node\":\"t\"}},{\"op\":\"connect\",\"from\":{\"node\":\"t\"},\"to\":"
               "{\"node\":\"output\"}},{\"op\":\"set\",\"node\":\"t\",\"name\":\"Gain\",\"value\":-6}]}");
     require(taken.fault == PatchFault::none, "the list is taken: " + taken.message);
-    require(host.tool_document().graph().undo_steps() == 1U, "the list is one undo step");
+    require(host.tool_history().undo_steps() == 1U && host.tool_document().graph().undo_steps() == 1U,
+            "the list, values with it, is one undo step");
     require(host.tool_document().chain().effects() != nullptr && (*host.tool_document().chain().effects()).size() == 1U,
             "the route runs through the placed effect");
     const PatchReply read = patch_reply(host, std::string_view{});

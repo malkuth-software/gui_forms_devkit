@@ -31,6 +31,7 @@
 #include "host_commands.hpp"
 #include "patch_canvas.hpp"
 #include "patch_document.hpp"
+#include "patch_history.hpp"
 #include "patch_tools.hpp"
 
 // The window's whole content and what its commands do, and the patch its
@@ -52,9 +53,10 @@ public:
     // -- what the tools act on (patch_tools.hpp)
     [[nodiscard]] PatchDocument& tool_document() noexcept override { return document_; }
     [[nodiscard]] EffectRack& tool_rack() noexcept override { return rack_; }
+    [[nodiscard]] PatchHistory& tool_history() noexcept override { return history_; }
     [[nodiscard]] std::string edits_refused() const override;
     void patch_edited(bool removed) override;
-    void set_bypassed(const std::vector<NodeId>& nodes, bool bypassed) override;
+    void bypass_set(const RackEntry& entry) override;
     void settings_changed() override;
     [[nodiscard]] std::string_view audio_state() const noexcept override;
 
@@ -83,7 +85,7 @@ private:
     void add_effect();
     void edit_selection();
     void edit_effect(NodeId node);
-    void show_parameters(const std::string& title, const RackEntry& entry);
+    void show_parameters(const std::string& title, const std::string& key, const RackEntry& entry);
     void bypass_selection();
     void disconnect_selection();
     void remove_selection();
@@ -94,7 +96,12 @@ private:
     void after_edit();
     void refresh_notes();
     [[nodiscard]] NodeNote effect_note(const RackEntry& entry) const;
-    void on_graph_edited();
+    void on_graph_edited(const NodeGraphEdited& edited);
+    // A hand's change to the graph: its step goes in the undo list, then
+    // what every edit's end does.
+    void graph_edited_by_hand(bool changed);
+    void on_parameter_set(const ValueChange& change, bool dragging);
+    void on_parameter_drag_ended();
     void on_palette(const NodePaletteRequest& request);
     void on_link_refused(const LinkRefused& refused);
 
@@ -160,6 +167,7 @@ private:
     // effects.
     EffectRack rack_;
     PatchDocument document_{};
+    PatchHistory history_{};
     AudioSession session_{};
     HostCommands commands_{};
 

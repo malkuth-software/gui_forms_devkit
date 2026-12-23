@@ -21,6 +21,8 @@ program first warns that a microphone near speakers can howl.
 - **Edit** (F2, or a double-click on a node) opens an effect's parameters. On Input and
   Output it opens Audio Settings; on a missing effect, its repair.
 - **Bypass** passes the sound round the selected effects and keeps their cables.
+- **Undo** takes back the last change, to the patch or to an effect's values: a Bypass, or
+  one parameter. A drag of a parameter's control is one change.
 - A change to the route stops the sound at once and starts it again on the new route when
   that is whole. Moving a node changes nothing you hear.
 - **Audio Settings** has separate output and input devices, the rate, the callback size and
@@ -47,7 +49,8 @@ one.
 
 A change through `gui_host_edit` goes through the same calls as the same change by hand, so the
 window shows it at once, Undo takes it back, and a refused cable gets the window's own reason.
-Bypass and parameter values are not undo steps, by hand or by a model. While the window is
+Changes by hand and by a model are in one undo list, in the order they were made; a model's
+list, its values with it, is one step. While the window is
 waiting for a person (a question, a panel, a file dialog, a drag), edits are refused and the
 reply says what is in the way.
 
@@ -57,7 +60,8 @@ A `.guihost` file keeps the nodes with their places and names, which effect each
 the cables and the view. It keeps no effect settings, sound, levels or devices, and never
 the path of anything to load. A file is checked whole before it replaces the patch, and a
 patch that was just opened is silent. An effect that is not found stays as a marked
-placeholder with its cables.
+placeholder with its cables. Opening a layout, or a new patch, starts every effect at its own
+initial values, not bypassed, with nothing to undo.
 
 ## VST3 effects
 
@@ -128,7 +132,8 @@ there, and so does a wait for a lock that its crashed or hanging audio half hold
 | File | What it holds |
 |---|---|
 | `effect.hpp` | the effect interface, and the formats a build has |
-| `patch_document` | the graph, its rules, its undo and the layout file |
+| `patch_document` | the graph, its rules and the layout file |
+| `patch_history` | the one undo list: the graph's steps and the effects' values, in order |
 | `effect_rack` | the running copy behind each effect node |
 | `audio_plan` | the chain as it is played, with all its buffers |
 | `chain_run` | the thread the chain plays on, and the hand-over to the device's callback |
@@ -152,7 +157,8 @@ callback never waits, locks or allocates.
 3. While it plays, move a node (nothing changes), then pull the cable off Output (silent),
    and put it back in the same drag (it plays again).
 4. Drag Input's output, already linked, to another input: refused, with the reason.
-5. Undo and redo each change, by key and by menu.
+5. Undo and redo each change, by key and by menu. Drag a parameter, bypass an effect, move
+   a node: three undos take them back, newest first.
 6. Save, start a new patch, and open the file: the same patch, silent. Open a file that is
    not a layout: refused, and the patch stays.
 7. Unplug the chosen device while it plays: silent, with the reason. Change the system's

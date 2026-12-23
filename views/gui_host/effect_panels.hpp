@@ -10,12 +10,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <vector>
 
 #include <stxlib/optional.hpp>
 
 #include "effect.hpp"
+#include "patch_history.hpp"
 
 // The two panels about effects, each shown in the window's modal layer: the
 // list an effect is added from, and an effect's parameters.
@@ -64,32 +66,41 @@ class ParameterPanel final : public Panel {
 public:
     explicit ParameterPanel(StableId stable_id);
 
-    // Shows the parameters of `effect`, which is kept until close_effect.
-    void show_effect(std::string_view name, std::shared_ptr<Effect> effect);
+    // Shows the parameters of `effect`, the copy behind the node `key`,
+    // which is kept until close_effect.
+    void show_effect(std::string_view name, std::string_view key, std::shared_ptr<Effect> effect);
     void close_effect() noexcept;
     // Reads the chosen parameter's value again, after a change made elsewhere.
     void refresh();
 
     [[nodiscard]] Event<>& close_asked() noexcept { return close_asked_; }
+    // A person moved the value: the change asked for, and whether it is a
+    // movement of a drag. The panel sets nothing itself; refresh shows what
+    // was set.
+    [[nodiscard]] Event<const ValueChange&, bool>& value_set() noexcept { return value_set_; }
+    // The drag ended, or the pointer was taken from it.
+    [[nodiscard]] Event<>& drag_ended() noexcept { return drag_ended_; }
 
     [[nodiscard]] Size measure(Size available) override;
 
 private:
     void on_selection();
-    void on_value(double value);
+    void on_scroll(const RangeScrollEvent& scroll);
+    void on_capture_changed();
     void on_close();
     void show_value();
     [[nodiscard]] const EffectParameter* chosen() const noexcept;
 
+    std::string key_{};
     std::shared_ptr<Effect> effect_{};
     std::vector<EffectParameter> parameters_{};
     std::shared_ptr<Label> title_{};
     std::shared_ptr<ListBox> list_{};
     std::shared_ptr<TrackBar> value_{};
     std::shared_ptr<Label> reading_{};
-    // Whether the track bar is being set from the effect, not by a person.
-    bool filling_{};
     Event<> close_asked_{};
+    Event<const ValueChange&, bool> value_set_{};
+    Event<> drag_ended_{};
 };
 
 } // namespace gui_forms::gui_host

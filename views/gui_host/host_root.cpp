@@ -191,6 +191,8 @@ void HostRoot::connect() {
     on((*add_panel_).file_asked(), *this, &HostRoot::choose_effect_file);
     on((*add_panel_).cancel_asked(), *this, &HostRoot::close_layer);
     on((*parameter_panel_).close_asked(), *this, &HostRoot::close_layer);
+    on((*parameter_panel_).value_set(), *this, &HostRoot::on_parameter_set);
+    on((*parameter_panel_).drag_ended(), *this, &HostRoot::on_parameter_drag_ended);
     on((*timer_).tick(), *this, &HostRoot::on_tick);
 }
 
@@ -261,8 +263,8 @@ void HostRoot::run(HostAction action) {
     case HostAction::open: ask_to_replace(Replacement::file); break;
     case HostAction::save: static_cast<void>(save(false)); break;
     case HostAction::save_as: static_cast<void>(save(true)); break;
-    case HostAction::undo: static_cast<void>((*canvas_).undo()); break;
-    case HostAction::redo: static_cast<void>((*canvas_).redo()); break;
+    case HostAction::undo: static_cast<void>(history_.undo(*this)); break;
+    case HostAction::redo: static_cast<void>(history_.redo(*this)); break;
     case HostAction::add_effect: add_effect(); break;
     case HostAction::edit: edit_selection(); break;
     case HostAction::bypass: bypass_selection(); break;
@@ -309,8 +311,8 @@ void HostRoot::update_commands() {
     const bool effects = !selected_effects().empty();
     const bool cable = (*canvas_).selected_link().present();
     const bool nodes = !(*canvas_).selection().empty();
-    (*commands_.at(HostAction::undo)).set_enabled(document_.graph().undo_steps() > 0U);
-    (*commands_.at(HostAction::redo)).set_enabled(document_.graph().redo_steps() > 0U);
+    (*commands_.at(HostAction::undo)).set_enabled(history_.undo_steps() > 0U);
+    (*commands_.at(HostAction::redo)).set_enabled(history_.redo_steps() > 0U);
     (*commands_.at(HostAction::edit)).set_enabled(one);
     (*commands_.at(HostAction::bypass)).set_enabled(effects);
     (*commands_.at(HostAction::disconnect)).set_enabled(nodes || cable);
@@ -379,11 +381,11 @@ void HostRoot::edit_effect(NodeId node) {
                "The effects are not answering. If that lasts, the one that hangs is taken out of the chain.");
         return;
     }
-    show_parameters(title, entry);
+    show_parameters(title, record.key, entry);
 }
 
-void HostRoot::show_parameters(const std::string& title, const RackEntry& entry) {
-    (*parameter_panel_).show_effect(title, entry.effect);
+void HostRoot::show_parameters(const std::string& title, const std::string& key, const RackEntry& entry) {
+    (*parameter_panel_).show_effect(title, key, entry.effect);
     show_layer(parameter_panel_, title + " parameters");
 }
 
@@ -395,18 +397,27 @@ void HostRoot::bypass_selection() {
         const RackEntry* const entry = rack_.find((*document_.graph().node(node)).key);
         any_active = any_active || (entry != nullptr && !(*entry).bypassed);
     }
-    set_bypassed(nodes, any_active);
+    std::vector<ValueChange> changes{};
+    for (const NodeId node : nodes) {
+        changes.push_back(ValueChange{.key = (*document_.graph().node(node)).key, .kind = ValueKind::bypass,
+                                      .after = any_active ? 1.0 : 0.0});
+    }
+    history_.record(document_.graph(), false, set_values(*this, std::move(changes)));
+    update_commands();
 }
 
-void HostRoot::set_bypassed(const std::vector<NodeId>& nodes, bool bypassed) {
-    for (const NodeId node : nodes) {
-        const NodeRecord* const record = document_.graph().node(node);
-        RackEntry* const entry = record != nullptr ? rack_.find((*record).key) : nullptr;
-        if (entry != nullptr) {
-            (*entry).bypassed = bypassed;
-            static_cast<void>(session_.set_bypassed((*entry).instance, bypassed));
-        }
-    }
+// The parameter panel's control: a drag's movements are one step.
+void HostRoot::on_parameter_set(const ValueChange& change, bool dragging) {
+    history_.record(document_.graph(), false, set_values(*this, std::vector<ValueChange>{change}), dragging);
+    // A value the effect did not take shows the one it holds.
+    (*parameter_panel_).refresh();
+    update_commands();
+}
+
+void HostRoot::on_parameter_drag_ended() { history_.end_drag(); }
+
+void HostRoot::bypass_set(const RackEntry& entry) {
+    static_cast<void>(session_.set_bypassed(entry.instance, entry.bypassed));
     refresh_notes();
 }
 
@@ -456,14 +467,15 @@ std::string_view HostRoot::audio_state() const noexcept {
 void HostRoot::disconnect_selection() {
     const stxlib::Optional<LinkId> link = (*canvas_).selected_link();
     const std::vector<NodeId> nodes = selected_nodes();
+    bool changed = false;
     if (link.present()) {
-        static_cast<void>(document_.disconnect(*link.value()));
+        changed = document_.disconnect(*link.value());
         (*canvas_).clear_selection();
     } else {
-        static_cast<void>(document_.disconnect(nodes));
+        changed = document_.disconnect(nodes) > 0U;
     }
     (*canvas_).refresh();
-    after_edit();
+    graph_edited_by_hand(changed);
 }
 
 void HostRoot::remove_selection() {
@@ -473,14 +485,24 @@ void HostRoot::remove_selection() {
     }
     const std::vector<NodeId> effects = selected_effects();
     (*canvas_).clear_selection();
-    static_cast<void>(document_.remove_effects(effects));
+    const bool changed = document_.remove_effects(effects) > 0U;
     (*canvas_).refresh();
-    after_edit();
+    graph_edited_by_hand(changed);
 }
 
 // -- the patch ----------------------------------------------------------------------------
 
-void HostRoot::on_graph_edited() { after_edit(); }
+// The canvas's own gestures. Its undo and redo are not called: the list's
+// are (run).
+void HostRoot::on_graph_edited(const NodeGraphEdited& edited) {
+    const bool step = edited.kind != NodeGraphEditKind::undone && edited.kind != NodeGraphEditKind::redone;
+    graph_edited_by_hand(step);
+}
+
+void HostRoot::graph_edited_by_hand(bool changed) {
+    history_.record(document_.graph(), changed, std::vector<ValueChange>{});
+    after_edit();
+}
 
 // After every change to the graph: each effect node has its copy; then the
 // audio, the notes and the commands follow.
@@ -579,6 +601,7 @@ void HostRoot::replace_patch(Replacement replacement) {
     end_audio();
     (*canvas_).detach();
     static_cast<void>(document_.reset());
+    history_.clear();
     rack_.clear();
     layout_path_.clear();
     layout_name_ = "Untitled";
@@ -626,6 +649,7 @@ void HostRoot::open_file() {
         report(NoticeSeverity::error, "The layout was not opened", "The patch is being edited.");
         return;
     }
+    history_.clear();
     rack_.clear();
     layout_path_ = path;
     layout_name_ = name_of(path);
@@ -1076,7 +1100,7 @@ void HostRoot::add_chosen_effect() {
         return;
     }
     (*canvas_).refresh();
-    after_edit();
+    graph_edited_by_hand(true);
     (*canvas_).select_only(added);
 }
 
