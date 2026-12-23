@@ -173,6 +173,7 @@ if(NOT GUI_FORMS_DEVKIT_REVIEW_THEMES AND COMMAND gui_forms_application_identity
     gui_forms_application_identity(${_devkit_gallery}
         NAME "GUI.Forms Gallery" ID local.guiforms.gallery VERSION "${GUIForms_VERSION_MAJOR}.${GUIForms_VERSION_MINOR}"
         VENDOR "GUI.Forms" ICON "${CMAKE_CURRENT_SOURCE_DIR}/assets/gallery-icon.svg"
+        ICNS "${CMAKE_CURRENT_SOURCE_DIR}/assets/gallery-icon.icns"
         DESCRIPTION "Every GUI.Forms control" CATEGORIES "Development;")
 endif()
 
