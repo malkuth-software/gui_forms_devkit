@@ -7,7 +7,7 @@
 // main calls this one function, so the options mean the same on Windows,
 // macOS and Linux.
 
-#include "gallery.hpp"
+#include "gui_forms_gallery/gallery.hpp"
 #include "gui_forms/controls/color_value_editor.hpp"
 #include "program_options.hpp"
 #include "gui_forms/theme/familiar_themes/familiar_themes.hpp"

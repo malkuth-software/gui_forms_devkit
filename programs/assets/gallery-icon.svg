@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
-  <!-- The GUI.Forms Gallery's icon: a window of control tiles. -->
+  <!-- The GUI.Forms Controls icon: a window of control tiles. -->
   <defs>
     <linearGradient id="frame" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#f4f6fa"/>

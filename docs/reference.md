@@ -294,10 +294,10 @@ way.
 |---|---|
 | `--smoke-test` | run normally, close once a frame has been presented, print `GUI.Forms window smoke passed` and exit 0 (1 when no frame came within ten seconds) |
 | `--capture PATH` | write the first full presented frame as PNG to `PATH`, print a JSON line and close |
-| `--headless` | the Gallery, Process Control and Touch Start draw offscreen for `--capture` |
+| `--headless` | the Gallery programs (GUI.Forms Controls and GUI.Forms Graphics), Process Control and Touch Start draw offscreen for `--capture` |
 | `--size WxH` | create the window at this logical size |
 | `--scale FACTOR` | recorded as a hint only |
-| `--page ID` | the Gallery opens on this page |
+| `--page ID` | a Gallery program opens on this page, one of its own |
 | `--theme-base gui-theme\|gui-forms\|windows-professional` | the Gallery's theme base: GUI.Theme by default; `gui-forms` (also `gui-prototype`) and `windows-professional` are compatibility bases |
 | `--scheme light\|dark` | the Gallery's colour scheme |
 | `--familiar-theme ID` | the Gallery runs in a built-in theme by ID: `gui-theme`, or a compatibility ID |

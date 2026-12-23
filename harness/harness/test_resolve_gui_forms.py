@@ -671,12 +671,13 @@ class HeadWorkflowTests(unittest.TestCase):
         self.assertIn('if [ "${{ inputs.head }}" = "true" ]; then or_run="--or-run"; fi', text)
         self.assertIn('secrets.GUI_FORMS_ARTIFACT_TOKEN || github.token', text)
 
-    def test_pocket_reference_and_the_gallery_upload_named_by_the_gui_forms_head(self) -> None:
+    def test_pocket_reference_and_the_galleries_upload_named_by_the_gui_forms_head(self) -> None:
         text: str = self.read('build.yml')
         self.assertIn('name: pocket-reference-${{ matrix.platform }}-gf${{ steps.resolved.outputs.short }}', text)
         self.assertIn('name: gallery-${{ matrix.platform }}-gf${{ steps.resolved.outputs.short }}', text)
         self.assertIn('dist/PocketReference-*', text)
-        self.assertIn('dist/*-gallery-*', text)
+        self.assertIn('dist/gui-forms-controls-*', text)
+        self.assertIn('dist/gui-forms-graphics-*', text)
         self.assertEqual(text.count('retention-days: 3'), 2)
         self.assertIn("retention-days: ${{ inputs.artifact-days > 0 && inputs.artifact-days || '' }}", text)
 

@@ -111,7 +111,7 @@ inline bool write_file(const std::string& path, const std::vector<std::byte>& by
                                                       const std::filesystem::path& font_directory = {}) {
     if (program.capture_path.empty()) {
         std::fprintf(stderr, "--headless needs --capture <path.png>\n");
-        demo::print_program_usage("gui-forms-gallery");
+        demo::print_program_usage("<program>");
         return 2;
     }
     const std::string& path = program.capture_path;

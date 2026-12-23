@@ -1,6 +1,6 @@
 #pragma once
 
-// The Gallery run as an application (Application::run) on every host, so
+// A Gallery program run as an application (Application::run) on every host, so
 // that the window's run handle reaches the Gallery (attach_gallery_window,
 // GUI.Forms 1.0.7): the pages that open windows of their own do so, and
 // docking-panels' Float opens a real floating window that the user moves,
@@ -13,7 +13,7 @@
 // single-window host feature (it closes after its first presented frame),
 // so each main keeps the host run for it; --headless never reaches here.
 
-#include "gallery.hpp"
+#include "gallery_program.hpp"
 #include "program_options.hpp"
 #include "gui_forms/application.hpp"
 #include "gui_forms/window.hpp"
@@ -58,7 +58,7 @@ struct GalleryRunReady final {
 [[nodiscard]] inline int run_gallery_application(const demo::ProgramOptions& program, Application& application,
                                                  std::unique_ptr<Window> window) {
     ApplicationWindowOptions options;
-    options.title = std::string(gallery_program_name);
+    options.title = std::string(gallery_program_name(this_gallery_program));
     options.initial_size = program.capture_size.has_value() ? *program.capture_size : gallery_default_size;
     options.minimum_size = gallery_minimum_size;
     std::shared_ptr<demo::SmokeTest> smoke{};

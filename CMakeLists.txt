@@ -48,7 +48,7 @@ gui_forms_devkit_cache_launcher()
 # Keep the SDK's headers ahead of any other GUI.Forms on the system.
 set(CMAKE_NO_SYSTEM_FROM_IMPORTED ON)
 find_package(GUIForms ${GUI_FORMS_DEVKIT_MINIMUM} CONFIG REQUIRED
-             COMPONENTS Application Controls GalleryModel Lab DemoControls)
+             COMPONENTS Application Controls GalleryControls GalleryGraphics Lab DemoControls)
 # A cross build cannot run the SDK's form compiler (a target program) or the
 # devkit's own build-time tools: it runs a native build's, through the SDK's
 # host-tool mechanism (GUIFormsHostTools.cmake; GUI_FORMS_HOST_TOOLS_DIR,

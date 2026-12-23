@@ -168,8 +168,8 @@ puts the name into stable IDs, which refuse `_`
 ## Downloading the programs
 
 Each devkit release (a `v<x.y.z>` tag, `.github/workflows/release.yml`)
-attaches Pocket Reference and the packaged programs (the Gallery, Explore
-and Correspondence) for macOS (arm64), Windows (x64) and Linux (x64 and
+attaches Pocket Reference and the packaged programs (GUI.Forms Controls,
+GUI.Forms Graphics, Explore and Correspondence) for macOS (arm64), Windows (x64) and Linux (x64 and
 arm64), with `SHA256SUMS.txt` and `gui_forms-resolved.json`, the record of
 the GUI.Forms build they were made on. Download the archive for your
 platform from the

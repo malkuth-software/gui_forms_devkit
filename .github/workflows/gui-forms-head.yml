@@ -2,7 +2,7 @@
 # request's head (`504` or `#504`), a branch, a tag or a commit. Runs only by
 # hand (Run workflow). It builds and packages like the lockstep and uploads
 # pocket-reference-<platform>-gf<sha12> and gallery-<platform>-gf<sha12>
-# (build.yml), kept 3 days, so the Windows x64 Pocket Reference and Gallery
+# (build.yml), kept 3 days, so the Windows x64 Pocket Reference and Galleries
 # of that GUI.Forms commit run on a machine that does not build (COLDSTONE).
 #
 # A commit with a green build (build-<sha>) takes that build's SDK; a pull
