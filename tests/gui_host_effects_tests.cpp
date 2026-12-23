@@ -7,10 +7,9 @@
 //   frames. Every built-in kit effect, every parameter, at its ends and its
 //   middle, through the Effect interface the chain plays it by.
 // - A VST3 bundle answered wrongly from its files: the wrong kind or no
-//   sentence, a name not fit to quote, an unmarked class offered, or
-//   anything of a plug-in offered at all while no plug-in may be opened.
-//   Bundles are written for each kind; the system's own folders are searched
-//   too, and every plug-in there must be refused and counted.
+//   sentence, a name not fit to quote, or anything of a plug-in offered at
+//   all while no plug-in may be opened. Bundles are written for each kind,
+//   and a search of a folder of them must refuse and count every one.
 #include "gui_host/built_in_format.hpp"
 #include "gui_host/effect.hpp"
 #include "gui_host/vst3/plug_in_format.hpp"
@@ -222,7 +221,6 @@ void answers(const vst3::MarkCheck& check, RefusalKind kind, std::string_view na
     require(check.sentence.find("\xE2\x80\x9C" + std::string(name) + "\xE2\x80\x9D") != std::string::npos,
             what + ": the sentence quotes the name: " + check.sentence);
     require(check.sentence.ends_with("Nothing of it was loaded."), what + ": the sentence says nothing was loaded");
-    require(kind == RefusalKind::not_yet || check.class_ids.empty(), what + ": an unmarked bundle offers a class");
 }
 
 void test_bundles_are_answered_from_their_files() {
@@ -239,8 +237,6 @@ void test_bundles_are_answered_from_their_files() {
                                                "\",\"Category\":\"Component Controller Class\",\"Sub Categories\":"
                                                "[\"GUI.Forms 1\"]}")));
     answers(ours, RefusalKind::not_yet, "Our Trim", "a marked effect");
-    require(ours.class_ids.size() == 1U && ours.class_ids.front() == marked_id,
-            "only the marked audio class is kept to offer");
     require(ours.sentence.find("cannot open plug-ins yet") != std::string::npos, "a marked one is told why");
     answers(vst3::check_standard_mark(folder.bundle(
                 "Later", description_of("Later", effect_class(marked_id, "\"GUI.Forms 2\"")))),
@@ -253,9 +249,6 @@ void test_bundles_are_answered_from_their_files() {
             "a description that is not JSON");
     answers(vst3::check_standard_mark(folder.bundle("Flat", "{\"Name\":\"Flat\",\"Classes\":{}}")),
             RefusalKind::damaged, "Flat", "classes that are not a list");
-    answers(vst3::check_standard_mark(folder.bundle(
-                "Nameless", description_of("Nameless", effect_class("12", "\"GUI.Forms 1\"")))),
-            RefusalKind::damaged, "Nameless", "a marked class without its CID");
     // A name from a file is quoted only once fit: no control characters,
     // and not past 64 bytes and an ellipsis.
     const std::string long_name = "Tab\\there" + std::string(200U, 'x');
@@ -273,12 +266,26 @@ void test_bundles_are_answered_from_their_files() {
 // Through the catalogue, as the window and the tools see it: nothing of a
 // plug-in is offered or made, every refusal is kept once by its bundle, and
 // a search of this system's folders counts what it refused.
+// A catalogue of the built-in effects and a VST3 format over `folder`.
+[[nodiscard]] EffectCatalogue catalogue_over(const Folder& folder) {
+    EffectCatalogue catalogue{};
+    catalogue.add(make_built_in_format());
+    catalogue.add(vst3::make_format(std::vector<std::filesystem::path>{folder.root()}));
+    return catalogue;
+}
+
+// Through the catalogue, as the window and the tools see it: nothing of a
+// plug-in is offered or made, every refusal is kept once by its bundle, and
+// a search counts what it refused, by kind. Only bundles the test writes are
+// searched.
 void test_no_plug_in_is_offered() {
     const Folder folder{};
-    EffectCatalogue catalogue = built_in_effects();
-    const std::size_t built_in = catalogue.effects().size();
     const std::filesystem::path ours =
         folder.bundle("Ours", description_of("Ours", effect_class(marked_id, "\"GUI.Forms 1\"")));
+    static_cast<void>(folder.bundle("Tape", description_of("Warm Tape", effect_class(unmarked_id, "\"Fx\""))));
+    static_cast<void>(folder.bundle("Plain", std::string_view{}));
+    EffectCatalogue catalogue = catalogue_over(folder);
+    const std::size_t built_in = catalogue.effects().size();
     const std::u8string inside = (ours / "Contents" / "Resources" / "moduleinfo.json").u8string();
     const Look picked = catalogue.add_file(std::string(inside.begin(), inside.end()));
     require(picked.refused == RefusalKind::not_yet, "a file inside a marked bundle answers for the bundle");
@@ -303,14 +310,19 @@ void test_no_plug_in_is_offered() {
         ++looked;
     }
     const std::string summary = catalogue.search_summary();
-    if (looked == 0U) {
-        require(summary.starts_with("No plug-ins were found"), "an empty search says so: " + summary);
-    } else {
-        require(summary.starts_with("Looked at " + std::to_string(looked) + " plug-in"),
-                "the summary counts what was looked at: " + summary);
-        require(summary.ends_with("was loaded."), "the summary says nothing was loaded: " + summary);
-    }
+    require(looked == 3U && summary.starts_with("Looked at 3 plug-ins, and none can be used here: ") &&
+                summary.find("2 are ordinary VST3 effects") != std::string::npos &&
+                summary.find("1 was made for GUI Host, which cannot open plug-ins yet") != std::string::npos &&
+                summary.ends_with("nothing of them was loaded."),
+            "the summary counts what was looked at, by kind: " + summary);
     require(catalogue.effects().size() == built_in, "a search offers nothing of a plug-in");
+    require(catalogue.refusals().size() == 4U, "each bundle and the file are refused once");
+
+    const Folder empty{};
+    EffectCatalogue nothing = catalogue_over(empty);
+    nothing.begin_search();
+    require(nothing.search_next().finished && nothing.search_summary().starts_with("No plug-ins were found"),
+            "an empty search says so");
 }
 
 } // namespace

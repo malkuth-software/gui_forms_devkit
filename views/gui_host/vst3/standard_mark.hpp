@@ -3,7 +3,6 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "../effect.hpp"
 
@@ -30,9 +29,6 @@ struct MarkCheck final {
     std::string sentence{};
     // The plug-in's name, cut short and cleaned for a sentence.
     std::string name{};
-    // The CIDs of the marked audio effect classes, as written: the only
-    // classes a loader may offer from the bundle.
-    std::vector<std::string> class_ids{};
 };
 
 [[nodiscard]] MarkCheck check_standard_mark(const std::filesystem::path& bundle);

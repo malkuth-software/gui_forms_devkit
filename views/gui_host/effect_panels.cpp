@@ -183,6 +183,8 @@ ParameterPanel::ParameterPanel(StableId stable_id) : Panel(std::move(stable_id))
     on((*list_).selection_changed(), *this, &ParameterPanel::on_selection);
     on((*value_).scroll(), *this, &ParameterPanel::on_scroll);
     on((*value_).mouse_capture_changed(), *this, &ParameterPanel::on_capture_changed);
+    on((*value_).key_down(), *this, &ParameterPanel::on_key_down);
+    on((*value_).key_up(), *this, &ParameterPanel::on_key_up);
     on((*close).clicked(), *this, &ParameterPanel::on_close);
 }
 
@@ -296,7 +298,8 @@ void ParameterPanel::on_scroll(const RangeScrollEvent& scroll) {
     const bool step = scroll.action == RangeAction::small_increment || scroll.action == RangeAction::small_decrement;
     if (step && parameter != nullptr) {
         const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
-        const bool joins = stepping_ && stepping_parameter_ == (*parameter).id && now - last_step_ <= step_join;
+        const bool joins =
+            stepping_ && stepping_parameter_ == (*parameter).id && (key_held_ || now - last_step_ <= step_join);
         if (!joins) {
             end_steps();
         }
@@ -323,6 +326,18 @@ void ParameterPanel::on_scroll(const RangeScrollEvent& scroll) {
 }
 
 void ParameterPanel::on_capture_changed() { drag_ended_.emit(); }
+
+void ParameterPanel::on_key_down(KeyEventArgs& key) {
+    static_cast<void>(key);
+    key_held_ = true;
+}
+
+// The key's steps end with the key.
+void ParameterPanel::on_key_up(KeyEventArgs& key) {
+    static_cast<void>(key);
+    key_held_ = false;
+    end_steps();
+}
 
 void ParameterPanel::on_close() { close_asked_.emit(); }
 

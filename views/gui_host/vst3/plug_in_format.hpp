@@ -14,7 +14,9 @@
 // Opening comes with the kit's port, asked for on a contained run.
 namespace gui_forms::gui_host::vst3 {
 
-[[nodiscard]] std::unique_ptr<EffectFormat> make_format();
+// The format, searching `folders`: plug_in_folders() in the program, and
+// folders of its own in a test.
+[[nodiscard]] std::unique_ptr<EffectFormat> make_format(std::vector<std::filesystem::path> folders);
 
 // Where this system keeps its VST3 plug-ins, a person's own folder first
 // (plug_in_folders.cpp).

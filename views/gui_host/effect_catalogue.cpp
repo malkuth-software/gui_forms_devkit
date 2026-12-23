@@ -234,7 +234,7 @@ EffectCatalogue built_in_effects() {
     EffectCatalogue catalogue{};
     // First, so a picked file's refusal is the last format's to read files.
     catalogue.add(make_built_in_format());
-    catalogue.add(vst3::make_format());
+    catalogue.add(vst3::make_format(vst3::plug_in_folders()));
     return catalogue;
 }
 

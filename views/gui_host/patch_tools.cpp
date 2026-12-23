@@ -701,6 +701,21 @@ PatchReply settings_reply(PatchToolHost& host, std::string_view arguments) {
     return success(writer, json);
 }
 
+namespace {
+
+// After a list was rolled back: the undo list follows the graph's, and the
+// reply's end says what changed, which is nothing unless the graph's redo
+// steps went with the list's first change.
+[[nodiscard]] std::string rolled_back(PatchToolHost& host, std::size_t redo_before) {
+    host.tool_history().reconcile(host.tool_document().graph());
+    if (host.tool_history().redo_steps() < redo_before) {
+        return " Nothing in the patch was changed, but what Undo had taken back can no longer be redone.";
+    }
+    return std::string(nothing_changed);
+}
+
+} // namespace
+
 PatchReply edit_reply(PatchToolHost& host, std::string_view arguments) {
     const std::string waiting = host.edits_refused();
     if (!waiting.empty()) {
@@ -721,6 +736,7 @@ PatchReply edit_reply(PatchToolHost& host, std::string_view arguments) {
                        "Give at most " + std::to_string(maximum_changes) + ".");
     }
     NodeGraph& graph = host.tool_document().graph();
+    const std::size_t redo_before = host.tool_history().redo_steps();
     Edit edit(host, *document);
     graph.begin_undo_group();
     std::size_t index = 0U;
@@ -731,7 +747,8 @@ PatchReply edit_reply(PatchToolHost& host, std::string_view arguments) {
         if (refused.fault != PatchFault::none) {
             static_cast<void>(graph.rollback_undo_group());
             edit.forget_placed();
-            refused.message = "Change " + std::to_string(index) + ": " + refused.message + std::string(nothing_changed);
+            refused.message = "Change " + std::to_string(index) + ": " + refused.message +
+                              rolled_back(host, redo_before);
             return refused;
         }
     }
@@ -743,13 +760,14 @@ PatchReply edit_reply(PatchToolHost& host, std::string_view arguments) {
         static_cast<void>(graph.rollback_undo_group());
         static_cast<void>(set_values(host, reverted(set.made)));
         edit.forget_placed();
+        const std::string after = rolled_back(host, redo_before);
         const std::size_t first = set.refused.front();
         const ValueChange& value = asked[first];
         const NodeRecord* const record = graph.node(graph.find_node(value.key));
         const std::string title = record != nullptr ? (*record).title : value.key;
         return failure(PatchFault::refused,
                        "Change " + std::to_string(edit.value_changes()[first]) + ": " + title +
-                           " did not take the value " + value_text(value.after) + "." + std::string(nothing_changed),
+                           " did not take the value " + value_text(value.after) + "." + after,
                        "gui_host_settings lists what it holds.");
     }
     static_cast<void>(graph.end_undo_group());

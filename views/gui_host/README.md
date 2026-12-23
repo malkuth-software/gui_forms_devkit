@@ -19,11 +19,13 @@ program first warns that a microphone near speakers can howl.
   cable, nothing is mixed or split, and nothing feeds itself. A cable that is refused says
   why above the patch.
 - **Edit** (F2, or a double-click on a node) opens an effect's parameters. On Input and
-  Output it opens Audio Settings; on a missing effect, its repair.
+  Output it opens Audio Settings; on a missing effect, why it is missing, with Remove and Keep.
 - **Bypass** passes the sound round the selected effects and keeps their cables.
 - **Undo** takes back the last change, to the patch or to an effect's values: a Bypass, or
-  one parameter. A drag of a parameter's control is one change, and so is a turn of the wheel
-  or a run of arrow keys on it (steps less than 0.6 s apart). Undo and Redo work while an
+  one parameter. A drag of a parameter's control is one change, and so are the steps of
+  a key held on it, until it is let go, and a turn of the wheel (notches less than 0.6 s
+  apart: the wheel has no end of its own). Undo of a value waits, saying why, while the
+  effects do not answer. Undo and Redo work while an
   effect's parameters are open; the panel shows the value taken back, and closes when its
   effect goes. A value an effect refuses is shown as refused beside the one it holds.
 - A change to the route stops the sound at once and starts it again on the new route when
@@ -92,8 +94,8 @@ the description in each bundle (`Contents/Resources/moduleinfo.json`) and answer
   among them, is refused with a sentence that says so and that it still works in other music
   programs.
 - A plug-in with the mark is told that this version of GUI Host cannot open plug-ins yet.
-  Its marked classes, by CID, are the only ones a later loader may offer.
-- A layout that names a VST3 effect opens with it as a missing placeholder, saying why.
+- A layout that names a VST3 effect opens with it as a missing placeholder, saying why; Edit
+  on it offers Remove and Keep.
 
 None of a plug-in's code runs, so nothing of it can crash or hang this program. This is a
 check of what a plug-in says of itself, not a protection: a file can claim anything.

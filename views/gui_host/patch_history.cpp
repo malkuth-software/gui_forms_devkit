@@ -75,7 +75,8 @@ ValuesSet set_values(PatchToolHost& host, std::vector<ValueChange> changes) {
 
 void PatchHistory::record(const NodeGraph& graph, std::vector<ValueChange> values, bool dragging) {
     const std::uint64_t formed = graph.formed_steps();
-    const std::size_t made = static_cast<std::size_t>(formed - formed_seen_);
+    // Fewer than seen only after a rollback of steps already counted.
+    const std::size_t made = formed > formed_seen_ ? static_cast<std::size_t>(formed - formed_seen_) : 0U;
     formed_seen_ = formed;
     if (made == 0U && values.empty()) {
         return;
@@ -109,12 +110,28 @@ void PatchHistory::clear(const NodeGraph& graph) noexcept {
     formed_seen_ = graph.formed_steps();
 }
 
+void PatchHistory::reconcile(const NodeGraph& graph) noexcept {
+    formed_seen_ = std::min(formed_seen_, graph.formed_steps());
+    std::size_t graph_redo = 0U;
+    for (std::size_t index = done_; index < steps_.size(); ++index) {
+        graph_redo += steps_[index].graph ? 1U : 0U;
+    }
+    if (graph_redo > graph.redo_steps()) {
+        steps_.erase(steps_.begin() + static_cast<std::ptrdiff_t>(done_), steps_.end());
+    }
+    follow_bound(graph);
+}
+
 bool PatchHistory::undo(PatchToolHost& host) {
+    reconcile(host.tool_document().graph());
     if (done_ == 0U) {
         return false;
     }
     end_drag();
     const Step& step = steps_[done_ - 1U];
+    if (!step.values.empty() && !host.values_refused().empty()) {
+        return false;
+    }
     if (step.graph && host.tool_document().graph().undo().status != GraphStatus::ok) {
         return false;
     }
@@ -128,11 +145,15 @@ bool PatchHistory::undo(PatchToolHost& host) {
 }
 
 bool PatchHistory::redo(PatchToolHost& host) {
+    reconcile(host.tool_document().graph());
     if (done_ == steps_.size()) {
         return false;
     }
     end_drag();
     const Step& step = steps_[done_];
+    if (!step.values.empty() && !host.values_refused().empty()) {
+        return false;
+    }
     if (step.graph && host.tool_document().graph().redo().status != GraphStatus::ok) {
         return false;
     }

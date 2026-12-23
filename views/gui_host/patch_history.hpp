@@ -69,11 +69,16 @@ public:
     void end_drag() noexcept;
     // The patch was replaced, and the graph's own list emptied with it.
     void clear(const NodeGraph& graph) noexcept;
+    // After the graph's list changed without a record (a rolled-back list
+    // of changes) and before each undo and redo: redo steps the graph no
+    // longer has are dropped, and so are steps its bound dropped.
+    void reconcile(const NodeGraph& graph) noexcept;
 
     // Each takes the newest step back, or makes the next one again, through
     // the host: the graph's undo or redo, then patch_edited; the values
-    // through set_values' path. False when there is none, or the graph
-    // refused (an edit of its own is open).
+    // through set_values' path. False when there is none, when the graph
+    // refused (an edit of its own is open), or when the step has values and
+    // the host's values_refused says why they cannot be set now.
     bool undo(PatchToolHost& host);
     bool redo(PatchToolHost& host);
     [[nodiscard]] std::size_t undo_steps() const noexcept { return done_; }

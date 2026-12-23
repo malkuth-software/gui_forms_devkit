@@ -98,7 +98,6 @@ public:
         return true;
     }
 
-    bool attend() noexcept override { return false; }
     void give_up() noexcept override { given_up_.store(true, std::memory_order_release); }
     bool given_up() const noexcept override { return given_up_.load(std::memory_order_acquire); }
 

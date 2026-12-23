@@ -81,7 +81,7 @@ void collect_bundles(const std::filesystem::path& folder, std::vector<std::files
 
 class Format final : public EffectFormat {
 public:
-    Format() = default;
+    explicit Format(std::vector<std::filesystem::path> folders) : folders_(std::move(folders)) {}
     ~Format() override = default;
 
     [[nodiscard]] std::string_view id() const noexcept override { return format_id; }
@@ -89,7 +89,7 @@ public:
     void begin_search() override {
         waiting_.clear();
         next_ = 0U;
-        for (const std::filesystem::path& folder : plug_in_folders()) {
+        for (const std::filesystem::path& folder : folders_) {
             collect_bundles(folder, waiting_);
         }
     }
@@ -130,12 +130,15 @@ public:
     }
 
 private:
+    std::vector<std::filesystem::path> folders_;
     std::vector<std::filesystem::path> waiting_{};
     std::size_t next_{};
 };
 
 } // namespace
 
-std::unique_ptr<EffectFormat> make_format() { return std::make_unique<Format>(); }
+std::unique_ptr<EffectFormat> make_format(std::vector<std::filesystem::path> folders) {
+    return std::make_unique<Format>(std::move(folders));
+}
 
 } // namespace gui_forms::gui_host::vst3
