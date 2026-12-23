@@ -204,13 +204,26 @@ void HostRoot::attach(Window& window) {
     after_edit();
 }
 
+void HostRoot::join_run(const ApplicationWindowHandle& handle, std::string_view window_id) {
+    handle_ = handle;
+    window_id_ = std::string(window_id);
+}
+
 void HostRoot::show_opening() { (*canvas_).frame_all(); }
 
-// The stream first: it runs the effects. Then their editors, which hold the
-// window, and last what listens to the window.
+void HostRoot::close_editors_first() noexcept {
+    if (session_.answering()) {
+        rack_.close_editors();
+    }
+}
+
+// The editors first: they hold the window. Then the stream, which runs the
+// effects, with the editors that had to wait for it, and last what listens to
+// the window.
 void HostRoot::let_go() noexcept {
     restart_pending_ = false;
     searching_ = false;
+    close_editors_first();
     session_.stop();
     rack_.close_editors();
     shortcuts_.clear();
@@ -222,6 +235,7 @@ void HostRoot::let_go() noexcept {
         (*parameter_panel_).close_effect();
     }
     window_ = nullptr;
+    handle_ = ApplicationWindowHandle{};
 }
 
 void HostRoot::on_detaching_from_window(SurfaceRoot& former_window) noexcept {
@@ -369,17 +383,40 @@ void HostRoot::edit_effect(NodeId node) {
                                                               "again.");
         return;
     }
-    EffectEditor* const editor = (*entry.effect).editor();
-    if (editor == nullptr) {
-        (*parameter_panel_).show_effect(title, entry.effect);
-        show_layer(parameter_panel_, title + " parameters");
+    if (!session_.answering()) {
+        report(NoticeSeverity::warning, title + " cannot be opened now",
+               "The effects are not answering. If that lasts, the one that hangs is taken out of the chain.");
         return;
     }
-    const Outcome opened = (*editor).open(*window_);
+    open_editor(title, entry);
+}
+
+// The effect's own editor, or its parameters where it has none, or none that
+// opens here.
+void HostRoot::open_editor(const std::string& title, const RackEntry& entry) {
+    EffectEditor* const editor = handle_.active() ? (*entry.effect).editor() : nullptr;
+    if (editor == nullptr || !(*editor).offered()) {
+        show_parameters(title, entry);
+        return;
+    }
+    EditorPlace place{};
+    place.window = handle_;
+    place.owner_id = window_id_;
+    place.stable_id = window_id_ + ".editor." + std::to_string(entry.instance);
+    place.title = title;
+    place.resources = (*window_).resources();
+    place.scale = surface_scale();
+    const Outcome opened = (*editor).open(place);
     if (!opened.succeeded()) {
         report(NoticeSeverity::warning, title + "'s editor did not open",
-               std::string(opened.reason()) + " The effect still runs.");
+               std::string(opened.reason()) + " Its parameters are shown instead.");
+        show_parameters(title, entry);
     }
+}
+
+void HostRoot::show_parameters(const std::string& title, const RackEntry& entry) {
+    (*parameter_panel_).show_effect(title, entry.effect);
+    show_layer(parameter_panel_, title + " parameters");
 }
 
 void HostRoot::bypass_selection() {
@@ -432,7 +469,7 @@ void HostRoot::on_graph_edited() { after_edit(); }
 // removed one's editor is closed; then the audio, the notes and the
 // commands follow.
 void HostRoot::after_edit() {
-    rack_.close_editors_outside(document_.graph());
+    close_removed_editors();
     for (const NodeRecord& node : document_.graph().node_slots()) {
         if (node.live && node.kind == effect_kind) {
             const NodeId id = document_.graph().find_node(node.key);
@@ -445,6 +482,16 @@ void HostRoot::after_edit() {
     update_commands();
     update_title();
     show_status();
+}
+
+// While the effects do not answer, the run is stopped first, which gives up
+// one that hangs; the timer starts the audio again.
+void HostRoot::close_removed_editors() {
+    if (!session_.answering()) {
+        stop_to_restart();
+        run_timer();
+    }
+    rack_.close_editors_outside(document_.graph());
 }
 
 NodeNote HostRoot::effect_note(const RackEntry& entry) const {
@@ -529,7 +576,7 @@ void HostRoot::replace_patch(Replacement replacement) {
         return;
     }
     clear_report();
-    static_cast<void>(stop_audio());
+    end_audio();
     (*canvas_).detach();
     static_cast<void>(document_.reset());
     rack_.clear();
@@ -572,7 +619,7 @@ void HostRoot::open_file() {
     }
     const CheckedLayout& layout = *check.layout();
     clear_report();
-    static_cast<void>(stop_audio());
+    end_audio();
     (*canvas_).detach();
     if (!document_.adopt(layout)) {
         show_patch(nullptr);
@@ -690,7 +737,7 @@ Outcome HostRoot::chain_steps(std::vector<PlanStep>& steps) {
 void HostRoot::toggle_audio() {
     if (session_.running() || restart_pending_) {
         clear_report();
-        static_cast<void>(stop_audio());
+        end_audio();
         show_status();
         update_commands();
         return;
@@ -767,6 +814,7 @@ std::string HostRoot::settle_given_up() {
     }
     const GivenUp& loss = *given_up.value();
     rack_.mark_given_up(loss.instance, loss.reason);
+    rack_.close_lost_editors();
     std::string sentence = "The thread the effects run on was given up. " + loss.reason;
     for (const NodeRecord& node : document_.graph().node_slots()) {
         const RackEntry* const entry = node.live ? rack_.find(node.key) : nullptr;
@@ -786,6 +834,12 @@ bool HostRoot::stop_session() {
         report(NoticeSeverity::error, "An effect did not stop", loss);
     }
     return loss.empty();
+}
+
+void HostRoot::end_audio() {
+    close_editors_first();
+    static_cast<void>(stop_audio());
+    rack_.close_editors();
 }
 
 bool HostRoot::stop_audio() {
@@ -939,6 +993,9 @@ std::string HostRoot::stream_text(const SessionReport& report) const {
     }
     text.append("\nThe effects' thread adds " + std::to_string(report.latency_frames) + " frames, the effects' own lag "
                 "included.");
+    if (session_.priority_refused()) {
+        text.append("\nEffects run at normal priority: the system refused more.");
+    }
     text.append("\nUnderflows: output " + std::to_string(report.counters.output_underflows) + ", input " +
                 std::to_string(report.counters.input_underflows) + ". Input overflows: " +
                 std::to_string(report.counters.input_overflows) + ".");

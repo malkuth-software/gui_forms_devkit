@@ -11,6 +11,7 @@
 #include "../effect.hpp"
 #include "interfaces.hpp"
 #include "module.hpp"
+#include "native_editor.hpp"
 #include "parameter_flow.hpp"
 
 namespace gui_forms::gui_host::vst3 {
@@ -75,6 +76,9 @@ public:
     [[nodiscard]] double parameter(std::uint32_t id) const noexcept;
     bool set_parameter(std::uint32_t id, double value) noexcept;
     [[nodiscard]] bool attend() noexcept;
+
+    // A new view of the plug-in's editor; empty when it has none.
+    [[nodiscard]] Held<Steinberg::IPlugView> make_view() const noexcept;
 
     [[nodiscard]] Module& module() const noexcept { return *module_; }
 
@@ -164,6 +168,10 @@ private:
     explicit PlugInEffect(std::shared_ptr<Module> module);
 
     std::unique_ptr<PlugIn> plug_in_;
+#if defined(GUI_FORMS_FOREIGN_VIEW)
+    // Before the plug-in's halves go, its view is out of its window.
+    std::unique_ptr<NativeEditor> editor_;
+#endif
 };
 
 } // namespace gui_forms::gui_host::vst3

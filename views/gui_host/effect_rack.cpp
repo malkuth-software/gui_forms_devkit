@@ -83,6 +83,14 @@ void EffectRack::close_editors() noexcept {
     }
 }
 
+void EffectRack::close_lost_editors() noexcept {
+    for (const EntryMap::value_type& entry : entries_) {
+        if (entry.second.effect != nullptr && (*entry.second.effect).given_up()) {
+            close_editor_of(entry.second);
+        }
+    }
+}
+
 void EffectRack::mark_given_up(std::uint64_t instance, std::string_view reason) {
     for (EntryMap::value_type& entry : entries_) {
         RackEntry& copy = entry.second;

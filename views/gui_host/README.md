@@ -61,6 +61,19 @@ which the build fetches at a fixed commit. `GUI_FORMS_DEVKIT_VST3_PLUGINTERFACES
 copy to use instead, for a build without a network, and `GUI_FORMS_DEVKIT_VST3=OFF` builds
 without the adapter. VST is a registered trademark of Steinberg Media Technologies GmbH.
 
+### Editors
+
+An effect's own editor opens in a window beside the patch, one for each effect; Edit again
+raises it. The window holds a `ForeignView` and nothing else, and the plug-in's view lives in
+the native parent it lends. A plug-in without an editor for the system shows its parameters
+instead, and so does every plug-in in a build whose windows are not the system's own, or in a
+program that does not call `gui_host_ready` from the window's `ready` callback.
+
+The window takes the size the plug-in asks for, and follows a person's resizing as far as the
+plug-in allows. Stopping the audio, taking the effect out, opening another patch and closing
+GUI_Host close the editors first. A change to the route restarts the audio and leaves them
+open, and so does a plug-in that asks for a restart itself, often from a control in its editor.
+
 ## Effects that crash or hang
 
 Effects are code this program did not write, so their audio runs on an STXlib
@@ -68,9 +81,24 @@ Effects are code this program did not write, so their audio runs on an STXlib
 that crashes there, or does not answer for two seconds, is taken out of the chain: the audio
 stops, its node says what happened, and Start Audio plays the rest without it. It is not
 called again while the program runs, and neither is any other effect of the same plug-in
-file. Each crash keeps a thread for the life of the program. There are 8 unless the SDK was
+file. Its editor's window goes with it (below). Each crash keeps a thread for the life of the
+program. There are 8 unless the SDK was
 built with another number, shared with other content; when none is left, starting the audio
 says so.
+
+The run asks the system for the priority of an audio thread and loses it the moment it is
+given up. Where the system refuses, the effects play at normal priority, and Audio Settings
+says so: it explains late blocks. The first start of the program can take some 200 ms.
+
+The view such an effect leaves in its editor's window is not called to end it:
+
+| System | What happens to it |
+|---|---|
+| Windows | Every window of the view gets the system's own window procedure, and is then destroyed with the editor's window. A view with windows of another thread or process is hidden instead, as on macOS. |
+| macOS | The editor's window is hidden and stays while GUI_Host is open: AppKit would run the view's code to take it out. It does so when GUI_Host closes, and a crash there ends the program. |
+| X11 | The window is destroyed. The X server ends the view's windows, and the loop no longer calls the plug-in. |
+
+On every system, timers and threads the plug-in has from elsewhere go on.
 
 The price is delay: the output is at least one block behind the input, and more when the
 device asks for several blocks at once. The status line shows it, and counts the blocks that
@@ -79,6 +107,8 @@ were not ready in time.
 This does not cover everything. The program still ends, or goes wrong, when a plug-in
 
 - crashes on the user interface's thread: while it loads, in its parameters or in its editor;
+- hangs on that thread, or makes it wait there for a lock that its crashed or hanging audio
+  half holds;
 - crashes on a thread it made itself;
 - calls `abort()` or lets a C++ exception escape;
 - writes into memory that is not its own;
@@ -95,6 +125,9 @@ This does not cover everything. The program still ends, or goes wrong, when a pl
 | `chain_run` | the thread the chain plays on, and the hand-over to the device's callback |
 | `audio_session` | the devices, the open stream and the run |
 | `vst3/` | the VST3 adapter: finding and loading plug-ins, and one as an `Effect` |
+| `vst3/native_editor` | an effect's editor in its window: lending, sizes and scale, and the end |
+| `vst3/run_loop` | on X11, the plug-in's timers and descriptors on the window's loop |
+| `vst3/native_view_*` | what differs between the systems for a view in a lent parent |
 | `patch_canvas`, `patch_theme` | the canvas and its colours |
 | `host_commands`, `host_root` | the commands, and the window they act on |
 
@@ -127,3 +160,19 @@ callback never waits, locks or allocates.
     why, and Start Audio plays the rest. The program goes on.
 13. Close the window, or leave the entry, while it plays: the sound stops and the program
     goes on.
+14. Open an effect's editor, and Edit again: the same window comes forward. Open two effects'
+    editors, and the editors of two copies of one effect. Turn a knob: it is heard.
+15. Resize an editor that can be resized, and one that cannot. Have a plug-in change its own
+    size. Move the editor to a screen of another scale.
+16. With the editor open: stop the audio (the editor closes, then the sound), delete the
+    effect and undo it, open another patch, and close GUI_Host. Close the editor itself while
+    the sound plays: nothing is heard of it.
+17. With the editor open, move a cable, and use a plug-in that changes its latency from its
+    editor: the audio restarts and the editor stays.
+18. With the editor open, have the effect crash, then hang: its window goes, the program goes
+    on, and Edit says why there is no editor. On macOS, then close GUI_Host.
+19. On X11, watch an editor with moving meters and drop-down lists for a minute, close it, and
+    open it again.
+20. Open an effect that has no editor: its parameters are shown.
+21. In Audio Settings while it plays, look for the line on normal priority: absent where the
+    system gave the audio thread's.

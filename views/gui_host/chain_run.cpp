@@ -24,6 +24,10 @@ static_assert(std::atomic<std::uint32_t>::is_always_lock_free);
 constexpr std::int64_t heartbeat_milliseconds = 2000;
 // How long the run sleeps before it beats again without a block.
 constexpr std::int64_t idle_milliseconds = 20;
+// How long the run may finish no block and still count as answering: longer
+// than any block, and than the UI's own pauses between two looks.
+constexpr std::int64_t quiet_milliseconds = 250;
+constexpr std::int64_t nanoseconds_in_second = 1000000000;
 // How long the UI waits for the run to leave, and then, condemned, to be let
 // go. Leaving includes every effect's end.
 constexpr std::int64_t leave_milliseconds = 1000;
@@ -51,6 +55,8 @@ constexpr std::uint32_t measured_part = 6U;
 ChainRun::ChainRun(std::unique_ptr<AudioPlan> plan, const Shape& shape)
     : plan_(std::move(plan)), ring_(ring_blocks),
       block_samples_(static_cast<std::size_t>(shape.block_frames) * bus_channels),
+      period_(stxlib::Duration::nanoseconds(static_cast<std::int64_t>(shape.block_frames) * nanoseconds_in_second /
+                                            static_cast<std::int64_t>(shape.rate))),
       settling_blocks_(shape.rate / settling_part / shape.block_frames + 1U),
       measured_blocks_(shape.rate / measured_part / shape.block_frames + 1U) {
     for (Block& block : ring_) {
@@ -62,8 +68,10 @@ ChainRun::ChainRun(std::unique_ptr<AudioPlan> plan, const Shape& shape)
 Outcome ChainRun::start() {
     stxlib::ManagedThreadBudget budget{};
     budget.heartbeat = stxlib::Duration::milliseconds(heartbeat_milliseconds);
+    budget.audio_period = period_;
     const stxlib::OperationStatus started = thread_.start(&ChainRun::entry, this, budget);
     if (started.succeeded()) {
+        moved_on_at_ = stxlib::IntervalTime::now();
         return Outcome::done();
     }
     if ((*started.error()).code() == static_cast<std::uint32_t>(stxlib::ManagedThreadFailure::no_free_slot)) {
@@ -181,7 +189,27 @@ bool ChainRun::progressed() noexcept {
     const std::uint32_t finished = finished_.load(std::memory_order_acquire);
     const bool moved_on = finished != seen_finished_;
     seen_finished_ = finished;
+    if (moved_on) {
+        moved_on_at_ = stxlib::IntervalTime::now();
+    }
     return moved_on;
+}
+
+bool ChainRun::answering() noexcept {
+    if (lost()) {
+        return false;
+    }
+    if (progressed()) {
+        return true;
+    }
+    const stxlib::Duration quiet = stxlib::IntervalTime::now().since(moved_on_at_);
+    const bool still = quiet < stxlib::Duration::milliseconds(quiet_milliseconds);
+    return still;
+}
+
+bool ChainRun::priority_refused() const noexcept {
+    const bool refused = thread_.diagnostics().audio_priority == stxlib::ManagedThreadPriority::refused;
+    return refused;
 }
 
 std::string ChainRun::reason_of_loss() const {

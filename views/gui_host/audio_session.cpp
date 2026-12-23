@@ -223,6 +223,16 @@ bool AudioSession::set_bypassed(std::uint64_t instance, bool bypassed) noexcept 
     return set;
 }
 
+bool AudioSession::answering() noexcept {
+    const bool safe = run_ == nullptr || (*run_).answering();
+    return safe;
+}
+
+bool AudioSession::priority_refused() const noexcept {
+    const bool refused = run_ != nullptr && (*run_).priority_refused();
+    return refused;
+}
+
 SessionReport AudioSession::poll() {
     SessionReport report{};
     if (run_ == nullptr) {

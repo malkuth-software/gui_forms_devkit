@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gui_forms/application/application.hpp"
 #include "gui_forms/window.hpp"
 
 #include <cstddef>
@@ -86,8 +87,21 @@ enum class EditorKind : std::uint8_t {
     native,
 };
 
-// The effect's own interface, opened over an application window. Closing it
-// changes neither the effect nor the audio.
+// Where an editor opens: in a window of its own, owned by the patch's.
+struct EditorPlace final {
+    // The patch's window in the run, and the stable id it was opened with.
+    ApplicationWindowHandle window{};
+    std::string owner_id{};
+    // The editor window's own stable id, and its title.
+    std::string stable_id{};
+    std::string title{};
+    std::shared_ptr<ApplicationResources> resources{};
+    // The scale of the patch's window, a first guess at the editor's.
+    double scale{1.0};
+};
+
+// The effect's own interface, in a window beside the patch, one for each
+// effect. Closing it changes neither the effect nor the audio.
 class EffectEditor {
 public:
     virtual ~EffectEditor() = default;
@@ -95,7 +109,15 @@ public:
     EffectEditor& operator=(const EffectEditor&) = delete;
 
     [[nodiscard]] virtual EditorKind kind() const noexcept = 0;
-    [[nodiscard]] virtual Outcome open(Window& owner) = 0;
+    // Whether the effect has an editor that can be shown on this system; asks
+    // the effect. Without one, open is refused.
+    [[nodiscard]] virtual bool offered() = 0;
+    // Opens the editor, or raises it when it is open.
+    [[nodiscard]] virtual Outcome open(const EditorPlace& place) = 0;
+    // Takes the effect's view out of the window, then the window away.
+    // Nothing while it is closed. An effect that was given up is not called:
+    // the window goes, or is hidden for good where the system would call the
+    // effect to end it.
     virtual void close() noexcept = 0;
 
 protected:
@@ -135,7 +157,8 @@ public:
     // to be released and prepared again; the caller stops the audio for it.
     [[nodiscard]] virtual bool attend() noexcept = 0;
 
-    // The effect's editor, owned by the effect; null when it has none.
+    // The effect's editor, owned by the effect; null when its format has no
+    // editors in this build.
     [[nodiscard]] virtual EffectEditor* editor() noexcept = 0;
 
     // Called when this effect crashed or hung. From here on neither it nor

@@ -116,14 +116,18 @@ if(TARGET GUIForms::Audio)
             DESTINATION "${_devkit_vst3_headers}/pluginterfaces" FILES_MATCHING PATTERN "*.h")
         target_sources(gui_forms_devkit_view_gui_host PRIVATE
             gui_host/vst3/host_objects.cpp gui_host/vst3/interfaces.cpp gui_host/vst3/module.cpp
-            gui_host/vst3/parameter_flow.cpp gui_host/vst3/plug_in.cpp gui_host/vst3/plug_in_format.cpp)
+            gui_host/vst3/native_editor.cpp gui_host/vst3/parameter_flow.cpp gui_host/vst3/plug_in.cpp
+            gui_host/vst3/plug_in_format.cpp gui_host/vst3/run_loop.cpp)
         if(WIN32)
-            target_sources(gui_forms_devkit_view_gui_host PRIVATE gui_host/vst3/native_module_windows.cpp)
+            target_sources(gui_forms_devkit_view_gui_host PRIVATE gui_host/vst3/native_module_windows.cpp
+                gui_host/vst3/native_view_windows.cpp)
         elseif(APPLE)
-            target_sources(gui_forms_devkit_view_gui_host PRIVATE gui_host/vst3/native_module_macos.cpp)
+            target_sources(gui_forms_devkit_view_gui_host PRIVATE gui_host/vst3/native_module_macos.cpp
+                gui_host/vst3/native_view_macos.cpp)
             target_link_libraries(gui_forms_devkit_view_gui_host PRIVATE "-framework CoreFoundation")
         else()
-            target_sources(gui_forms_devkit_view_gui_host PRIVATE gui_host/vst3/native_module_linux.cpp)
+            target_sources(gui_forms_devkit_view_gui_host PRIVATE gui_host/vst3/native_module_linux.cpp
+                gui_host/vst3/native_view_linux.cpp)
             target_link_libraries(gui_forms_devkit_view_gui_host PRIVATE ${CMAKE_DL_LIBS})
         endif()
         target_include_directories(gui_forms_devkit_view_gui_host SYSTEM PRIVATE "${_devkit_vst3_headers}")
