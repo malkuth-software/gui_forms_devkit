@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
+#include <deque>
 #include <utility>
 #include <vector>
 
@@ -18,8 +20,9 @@ namespace {
     return same;
 }
 
-// The changes that take `values` back, newest first.
-[[nodiscard]] std::vector<ValueChange> reverted(const std::vector<ValueChange>& values) {
+} // namespace
+
+std::vector<ValueChange> reverted(const std::vector<ValueChange>& values) {
     std::vector<ValueChange> back(values.rbegin(), values.rend());
     for (ValueChange& change : back) {
         change.after = change.before;
@@ -27,14 +30,14 @@ namespace {
     return back;
 }
 
-} // namespace
-
-std::vector<ValueChange> set_values(PatchToolHost& host, std::vector<ValueChange> changes) {
-    std::vector<ValueChange> made{};
+ValuesSet set_values(PatchToolHost& host, std::vector<ValueChange> changes) {
+    ValuesSet set{};
     bool settings = false;
-    for (ValueChange& change : changes) {
+    for (std::size_t index = 0U; index < changes.size(); ++index) {
+        ValueChange& change = changes[index];
         RackEntry* const entry = host.tool_rack().find(change.key);
         if (entry == nullptr) {
+            set.refused.push_back(index);
             continue;
         }
         if (change.kind == ValueKind::bypass) {
@@ -48,26 +51,32 @@ std::vector<ValueChange> set_values(PatchToolHost& host, std::vector<ValueChange
             host.bypass_set(*entry);
         } else {
             if ((*entry).effect == nullptr) {
+                set.refused.push_back(index);
                 continue;
             }
             Effect& effect = *(*entry).effect;
             change.before = effect.parameter(change.parameter);
-            if (change.before == change.after || !effect.set_parameter(change.parameter, change.after)) {
+            if (change.before == change.after) {
+                continue;
+            }
+            if (!effect.set_parameter(change.parameter, change.after)) {
+                set.refused.push_back(index);
                 continue;
             }
             settings = true;
         }
-        made.push_back(std::move(change));
+        set.made.push_back(std::move(change));
     }
     if (settings) {
         host.settings_changed();
     }
-    return made;
+    return set;
 }
 
-void PatchHistory::record(const NodeGraph& graph, bool graph_changed, std::vector<ValueChange> values,
-                          bool dragging) {
-    const std::size_t made = graph_changed ? graph_steps_made(graph) : 0U;
+void PatchHistory::record(const NodeGraph& graph, std::vector<ValueChange> values, bool dragging) {
+    const std::uint64_t formed = graph.formed_steps();
+    const std::size_t made = static_cast<std::size_t>(formed - formed_seen_);
+    formed_seen_ = formed;
     if (made == 0U && values.empty()) {
         return;
     }
@@ -83,6 +92,7 @@ void PatchHistory::record(const NodeGraph& graph, bool graph_changed, std::vecto
         push(Step{.graph = true});
     }
     push(Step{.graph = made > 0U, .values = std::move(values), .open = dragging && made == 0U});
+    follow_bound(graph);
 }
 
 void PatchHistory::end_drag() noexcept {
@@ -91,10 +101,12 @@ void PatchHistory::end_drag() noexcept {
     }
 }
 
-void PatchHistory::clear() noexcept {
+void PatchHistory::clear(const NodeGraph& graph) noexcept {
     steps_.clear();
     done_ = 0U;
+    graph_done_ = 0U;
     unreached_ = 0U;
+    formed_seen_ = graph.formed_steps();
 }
 
 bool PatchHistory::undo(PatchToolHost& host) {
@@ -108,6 +120,7 @@ bool PatchHistory::undo(PatchToolHost& host) {
     }
     --done_;
     if (step.graph) {
+        --graph_done_;
         host.patch_edited(false);
     }
     static_cast<void>(set_values(host, reverted(step.values)));
@@ -125,60 +138,40 @@ bool PatchHistory::redo(PatchToolHost& host) {
     }
     ++done_;
     if (step.graph) {
+        ++graph_done_;
         host.patch_edited(false);
     }
     static_cast<void>(set_values(host, step.values));
     return true;
 }
 
-std::size_t PatchHistory::graph_steps_done() const noexcept {
-    std::size_t count = 0U;
-    for (std::size_t index = 0U; index < done_; ++index) {
-        count += steps_[index].graph ? 1U : 0U;
-    }
-    return count;
-}
-
-std::size_t PatchHistory::graph_steps_made(const NodeGraph& graph) {
-    const std::size_t now = graph.undo_steps();
-    const std::size_t kept = graph_steps_done() + unreached_;
-    if (now > kept) {
-        return now - kept;
-    }
-    // A change that formed no step (an empty group). At the graph's step
-    // bound a new step drops the oldest and leaves the count where it was,
-    // which is taken as a step.
-    if (now == kept && now < graph.undo_limits().maximum_steps) {
-        return 0U;
-    }
-    // The graph dropped its oldest steps to make room for its new one.
-    const std::size_t dropped = kept + 1U - now;
-    const std::size_t beyond = std::min(dropped, unreached_);
-    unreached_ -= beyond;
-    forget_oldest_graph_steps(dropped - beyond);
-    return 1U;
-}
-
-void PatchHistory::forget_oldest_graph_steps(std::size_t count) noexcept {
-    while (count > 0U && done_ > 0U) {
-        const bool graph = steps_.front().graph;
-        steps_.erase(steps_.begin());
-        --done_;
-        if (graph) {
-            --count;
-        }
-    }
-}
-
 void PatchHistory::push(Step step) {
     steps_.erase(steps_.begin() + static_cast<std::ptrdiff_t>(done_), steps_.end());
+    graph_done_ += step.graph ? 1U : 0U;
     steps_.push_back(std::move(step));
     ++done_;
     if (steps_.size() > maximum_history_steps) {
         if (steps_.front().graph) {
+            --graph_done_;
             ++unreached_;
         }
-        steps_.erase(steps_.begin());
+        steps_.pop_front();
+        --done_;
+    }
+}
+
+void PatchHistory::follow_bound(const NodeGraph& graph) noexcept {
+    const std::size_t kept = graph.undo_steps();
+    std::size_t excess = graph_done_ + unreached_ > kept ? graph_done_ + unreached_ - kept : 0U;
+    const std::size_t beyond = std::min(excess, unreached_);
+    unreached_ -= beyond;
+    excess -= beyond;
+    while (excess > 0U && done_ > 0U) {
+        if (steps_.front().graph) {
+            --graph_done_;
+            --excess;
+        }
+        steps_.pop_front();
         --done_;
     }
 }

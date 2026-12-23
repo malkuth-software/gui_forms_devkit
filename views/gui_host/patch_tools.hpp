@@ -38,6 +38,9 @@ public:
     // Empty while the patch takes edits; otherwise the sentence that says
     // what the window is waiting for, as a person would find it.
     [[nodiscard]] virtual std::string edits_refused() const = 0;
+    // Empty while the effects' values can be read and set; otherwise why
+    // not, the sentence the window gives when an effect cannot be opened.
+    [[nodiscard]] virtual std::string values_refused() const = 0;
     // After a change reached the graph, an undo and a redo included: what a
     // gesture's end does (each effect node gets its copy, the audio follows
     // the route, the notes, commands and title are shown again). `removed`

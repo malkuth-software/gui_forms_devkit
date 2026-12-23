@@ -33,6 +33,11 @@ struct Setup final {
     std::uint32_t rate{};
     // The most frames one block holds.
     std::uint32_t maximum_frames{};
+    // Each parameter's value now, in the order of the description's
+    // parameters: what the first block is to sound like, so that a start,
+    // a restart and a change of route play on without a jump. Valid only
+    // during the call.
+    std::span<const double> values{};
 };
 
 // One block: input and output never overlap, and every channel has the

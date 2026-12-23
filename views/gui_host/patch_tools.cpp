@@ -139,8 +139,13 @@ public:
 
     [[nodiscard]] bool graph_changed() const noexcept { return graph_changed_; }
     [[nodiscard]] bool removed() const noexcept { return removed_; }
-    // Bypass and parameter values, made once the graph's changes are in.
+    // Bypass and parameter values, made once the graph's changes are in,
+    // and the number of the change each came from, from 1.
     [[nodiscard]] std::vector<ValueChange>& values() noexcept { return values_; }
+    [[nodiscard]] const std::vector<std::size_t>& value_changes() const noexcept { return value_changes_; }
+    // Lets go of the copies made for the effects placed: the list was
+    // taken back.
+    void forget_placed() noexcept;
     [[nodiscard]] const std::vector<std::pair<std::string, std::string>>& placed() const noexcept { return placed_; }
 
 private:
@@ -162,17 +167,28 @@ private:
     std::map<std::string, NodeId, std::less<>> aliases_{};
     std::vector<std::pair<std::string, std::string>> placed_{};
     std::vector<ValueChange> values_{};
+    std::vector<std::size_t> value_changes_{};
+    std::size_t index_{};
     bool graph_changed_{};
     bool removed_{};
 };
+
+void Edit::forget_placed() noexcept {
+    for (const std::pair<std::string, std::string>& placed : placed_) {
+        host_.tool_rack().forget(placed.second);
+    }
+}
 
 PatchReply Edit::node_of(JsonRef change, std::string_view name, NodeId& node) const {
     const std::string key = member_string(document_, change, name);
     if (key.empty()) {
         return failure(PatchFault::invalid, "It names no node.", "Give a node's key, as gui_host_patch lists them.");
     }
+    node = graph_.find_node(key);
     const std::map<std::string, NodeId, std::less<>>::const_iterator alias = aliases_.find(key);
-    node = alias != aliases_.end() ? (*alias).second : graph_.find_node(key);
+    if (graph_.node(node) == nullptr && alias != aliases_.end()) {
+        node = (*alias).second;
+    }
     if (graph_.node(node) == nullptr) {
         return failure(PatchFault::not_found, "The patch has no node " + key + ".",
                        "gui_host_patch lists the nodes and their keys.");
@@ -239,23 +255,18 @@ PatchReply Edit::place(JsonRef change) {
         return failure(PatchFault::not_found, "That effect is not among those found.",
                        "gui_host_effects lists the effects that can be placed.");
     }
-    stxlib::Optional<PortRef> from{};
-    if (document_.member(change, "after").has_value()) {
-        PortRef output{};
-        const PatchReply found = port_of(change, "after", PortDirection::output, output);
-        if (found.fault != PatchFault::none) {
-            return found;
-        }
-        from.set(output);
+    const std::string alias = member_string(document_, change, "as");
+    if (!alias.empty() && (aliases_.contains(alias) || graph_.node(graph_.find_node(alias)) != nullptr)) {
+        return failure(PatchFault::invalid, "The name " + alias + " is taken.",
+                       "Give each placed effect a name of its own, which is no node's key.");
     }
     NodeId added{};
-    const Outcome outcome = patch_.add_effect(*chosen, *at, from, added);
+    const Outcome outcome = patch_.add_effect(*chosen, *at, stxlib::Optional<PortRef>{}, added);
     if (!outcome.succeeded()) {
         return failure(PatchFault::refused, std::string(outcome.reason()), std::string{});
     }
     graph_changed_ = true;
     const std::string key = (*graph_.node(added)).key;
-    const std::string alias = member_string(document_, change, "as");
     if (!alias.empty()) {
         aliases_.insert_or_assign(alias, added);
     }
@@ -364,6 +375,7 @@ PatchReply Edit::bypass(JsonRef change) {
     }
     values_.push_back(ValueChange{.key = (*graph_.node(node)).key, .kind = ValueKind::bypass,
                                   .after = *bypassed ? 1.0 : 0.0});
+    value_changes_.push_back(index_);
     return PatchReply{};
 }
 
@@ -380,6 +392,10 @@ PatchReply Edit::set(JsonRef change) {
     const std::string title = (*graph_.node(node)).title;
     if ((*entry).effect == nullptr || !(*entry).given_up.empty()) {
         return failure(PatchFault::refused, title + " cannot be set: " + why_of(entry), std::string{});
+    }
+    const std::string waiting = host_.values_refused();
+    if (!waiting.empty()) {
+        return failure(PatchFault::busy, title + " cannot be set now. " + waiting, "Try again in a moment.");
     }
     const std::string name = member_string(document_, change, "name");
     const std::optional<double> value = member_number(document_, change, "value");
@@ -401,6 +417,7 @@ PatchReply Edit::set(JsonRef change) {
         }
         values_.push_back(ValueChange{.key = (*graph_.node(node)).key, .kind = ValueKind::parameter,
                                       .parameter = parameter.id, .after = *value});
+        value_changes_.push_back(index_);
         return PatchReply{};
     }
     return failure(PatchFault::not_found, title + " has no parameter " + name + ".",
@@ -408,6 +425,7 @@ PatchReply Edit::set(JsonRef change) {
 }
 
 PatchReply Edit::apply(JsonRef change) {
+    ++index_;
     if (!document_.is(change, JsonKind::object)) {
         return failure(PatchFault::invalid, "It is not an object.", std::string{});
     }
@@ -601,6 +619,11 @@ PatchReply settings_reply(PatchToolHost& host, std::string_view arguments) {
         return failure(PatchFault::refused, (*record).title + " has no settings to read: " + why_of(entry),
                        std::string{});
     }
+    const std::string waiting = host.values_refused();
+    if (!waiting.empty()) {
+        return failure(PatchFault::busy, (*record).title + "'s settings cannot be read now. " + waiting,
+                       "Try again in a moment.");
+    }
     const Effect& effect = *(*entry).effect;
     std::string json{};
     Writer writer(json);
@@ -653,16 +676,33 @@ PatchReply edit_reply(PatchToolHost& host, std::string_view arguments) {
         PatchReply refused = edit.apply(*change);
         if (refused.fault != PatchFault::none) {
             static_cast<void>(graph.rollback_undo_group());
+            edit.forget_placed();
             refused.message = "Change " + std::to_string(index) + ": " + refused.message + std::string(nothing_changed);
             return refused;
         }
+    }
+    // The values go in before the group closes, so that one the effect
+    // refuses takes the whole list back.
+    const std::vector<ValueChange> asked = edit.values();
+    ValuesSet set = set_values(host, std::move(edit.values()));
+    if (!set.refused.empty()) {
+        static_cast<void>(set_values(host, reverted(set.made)));
+        static_cast<void>(graph.rollback_undo_group());
+        edit.forget_placed();
+        const std::size_t first = set.refused.front();
+        const ValueChange& value = asked[first];
+        const NodeRecord* const record = graph.node(graph.find_node(value.key));
+        const std::string title = record != nullptr ? (*record).title : value.key;
+        return failure(PatchFault::refused,
+                       "Change " + std::to_string(edit.value_changes()[first]) + ": " + title +
+                           " did not take the value " + value_text(value.after) + "." + std::string(nothing_changed),
+                       "gui_host_settings lists what it holds.");
     }
     static_cast<void>(graph.end_undo_group());
     if (edit.graph_changed()) {
         host.patch_edited(edit.removed());
     }
-    std::vector<ValueChange> values = set_values(host, std::move(edit.values()));
-    host.tool_history().record(graph, edit.graph_changed(), std::move(values));
+    host.tool_history().record(graph, std::move(set.made));
     std::string json{};
     Writer writer(json);
     writer.begin_object();

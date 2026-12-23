@@ -19,6 +19,9 @@ namespace {
 namespace kit = gui_forms::plug_in_kit;
 
 static_assert(kit::channels == bus_channels);
+// The run reads the values without a lock.
+static_assert(std::atomic<double>::is_always_lock_free);
+static_assert(std::atomic<bool>::is_always_lock_free);
 
 // The kit's effects GUI_Host has, in the order they are offered.
 [[nodiscard]] std::array<const kit::Description*, 1> built_in() noexcept {
@@ -38,14 +41,19 @@ public:
         }
     }
 
+    // On the UI thread, while no run holds the effect: block_values_ is free.
     Outcome prepare(const EffectSetup& setup) override {
-        if (!(*effect_).prepare(kit::Setup{.rate = setup.rate, .maximum_frames = setup.maximum_frames})) {
+        for (std::size_t index = 0U; index < values_.size(); ++index) {
+            block_values_[index] = values_[index].load(std::memory_order_relaxed);
+        }
+        const kit::Setup kit_setup{.rate = setup.rate, .maximum_frames = setup.maximum_frames, .values = block_values_};
+        if (!(*effect_).prepare(kit_setup)) {
             return Outcome::refused(std::string(description_.name) + " cannot run at this rate and block size.");
         }
         return Outcome::done();
     }
     void release() noexcept override {}
-    bool begin() noexcept override { return !given_up_; }
+    bool begin() noexcept override { return !given_up_.load(std::memory_order_acquire); }
     void end() noexcept override {}
 
     bool process(const EffectBlock& block) noexcept override {
@@ -91,8 +99,8 @@ public:
     }
 
     bool attend() noexcept override { return false; }
-    void give_up() noexcept override { given_up_ = true; }
-    bool given_up() const noexcept override { return given_up_; }
+    void give_up() noexcept override { given_up_.store(true, std::memory_order_release); }
+    bool given_up() const noexcept override { return given_up_.load(std::memory_order_acquire); }
 
 private:
     // The parameter's place in the description; past the end for none.
@@ -109,7 +117,8 @@ private:
     std::vector<std::atomic<double>> values_;
     // The run's copy for one block.
     std::vector<double> block_values_;
-    bool given_up_{};
+    // Written on the UI thread, read by the run.
+    std::atomic<bool> given_up_{};
 };
 
 class BuiltInFormat final : public EffectFormat {

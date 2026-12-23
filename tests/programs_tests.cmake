@@ -69,6 +69,9 @@ endif()
 # test over seeded sequences; no window, no audio device).
 if(TARGET gui_forms_devkit_view_gui_host)
     gui_forms_devkit_suite(gui_forms_gui_host_tools_tests gui_host_tools_tests.cpp gui_forms_devkit_view_gui_host)
+    # What it offers and plays: kit effects that never jump, and VST3 bundles
+    # answered from their files, none offered (a class test; no audio device).
+    gui_forms_devkit_suite(gui_forms_gui_host_effects_tests gui_host_effects_tests.cpp gui_forms_devkit_view_gui_host)
 endif()
 
 if(TARGET gui_forms_devkit_view_correspondence)

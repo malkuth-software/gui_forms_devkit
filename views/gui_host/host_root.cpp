@@ -243,19 +243,14 @@ void HostRoot::on_dispose() noexcept {
 
 // -- the commands -------------------------------------------------------------------------
 
-bool HostRoot::busy() const noexcept {
-    const bool asking = dialog_ != nullptr && (*dialog_).shown();
-    const bool layered = layer_ != nullptr && (*layer_).is_shown();
-    return asking || layered || file_dialog_ || window_ == nullptr;
-}
-
 void HostRoot::run(HostAction action) {
     // Silence is never refused.
     if (action == HostAction::start_stop && (session_.running() || restart_pending_)) {
         toggle_audio();
         return;
     }
-    if (busy() || (*canvas_).gesture() != NodeCanvasGesture::none) {
+    const bool beside_parameters = action == HostAction::undo || action == HostAction::redo;
+    if (!waiting_for(beside_parameters, false).empty()) {
         return;
     }
     switch (action) {
@@ -366,9 +361,9 @@ void HostRoot::edit_effect(NodeId node) {
                                                               "again.");
         return;
     }
-    if (!session_.answering()) {
-        report(NoticeSeverity::warning, title + " cannot be opened now",
-               "The effects are not answering. If that lasts, the one that hangs is taken out of the chain.");
+    const std::string waiting = values_refused();
+    if (!waiting.empty()) {
+        report(NoticeSeverity::warning, title + " cannot be opened now", waiting);
         return;
     }
     show_parameters(title, record.key, entry);
@@ -392,15 +387,19 @@ void HostRoot::bypass_selection() {
         changes.push_back(ValueChange{.key = (*document_.graph().node(node)).key, .kind = ValueKind::bypass,
                                       .after = any_active ? 1.0 : 0.0});
     }
-    history_.record(document_.graph(), false, set_values(*this, std::move(changes)));
+    history_.record(document_.graph(), set_values(*this, std::move(changes)).made);
     update_commands();
 }
 
 // The parameter panel's control: a drag's movements are one step.
 void HostRoot::on_parameter_set(const ValueChange& change, bool dragging) {
-    history_.record(document_.graph(), false, set_values(*this, std::vector<ValueChange>{change}), dragging);
-    // A value the effect did not take shows the one it holds.
+    ValuesSet set = set_values(*this, std::vector<ValueChange>{change});
+    history_.record(document_.graph(), std::move(set.made), dragging);
+    // A value the effect did not take shows the one it holds, and says so.
     (*parameter_panel_).refresh();
+    if (!set.refused.empty()) {
+        (*parameter_panel_).show_refused(change.after);
+    }
     update_commands();
 }
 
@@ -413,8 +412,11 @@ void HostRoot::bypass_set(const RackEntry& entry) {
 
 // -- the tools ----------------------------------------------------------------------------
 
-// What a person would find in the way, in the window's own words.
-std::string HostRoot::edits_refused() const {
+// The one guard of edits, by hand and by the tools: what a person would find
+// in the way, in the window's own words. The parameter panel is in the way
+// unless `beside_parameters`; a gesture on the canvas unless
+// `gesture_allowed`, for a request the gesture itself makes.
+std::string HostRoot::waiting_for(bool beside_parameters, bool gesture_allowed) const {
     if (window_ == nullptr) {
         return "The GUI Host window is closing.";
     }
@@ -424,13 +426,24 @@ std::string HostRoot::edits_refused() const {
     if (dialog_ != nullptr && (*dialog_).shown()) {
         return "GUI Host is asking a question in its window.";
     }
-    if (layer_ != nullptr && (*layer_).is_shown()) {
+    const bool layered = layer_ != nullptr && (*layer_).is_shown();
+    if (layered && !(beside_parameters && (*layer_).content() == parameter_panel_)) {
         return "A panel is open in the GUI Host window.";
     }
-    if ((*canvas_).gesture() != NodeCanvasGesture::none) {
+    if (!gesture_allowed && (*canvas_).gesture() != NodeCanvasGesture::none) {
         return "Someone is dragging on the patch.";
     }
     return std::string{};
+}
+
+// The tools edit beside the parameter panel, as Undo does; the panel follows.
+std::string HostRoot::edits_refused() const { return waiting_for(true, false); }
+
+std::string HostRoot::values_refused() const {
+    if (session_.answering()) {
+        return std::string{};
+    }
+    return "The effects are not answering. If that lasts, the one that hangs is taken out of the chain.";
 }
 
 // What a command's end does after a change to the graph.
@@ -457,15 +470,14 @@ std::string_view HostRoot::audio_state() const noexcept {
 void HostRoot::disconnect_selection() {
     const stxlib::Optional<LinkId> link = (*canvas_).selected_link();
     const std::vector<NodeId> nodes = selected_nodes();
-    bool changed = false;
     if (link.present()) {
-        changed = document_.disconnect(*link.value());
+        static_cast<void>(document_.disconnect(*link.value()));
         (*canvas_).clear_selection();
     } else {
-        changed = document_.disconnect(nodes) > 0U;
+        static_cast<void>(document_.disconnect(nodes));
     }
     (*canvas_).refresh();
-    graph_edited_by_hand(changed);
+    graph_edited_by_hand();
 }
 
 void HostRoot::remove_selection() {
@@ -475,22 +487,22 @@ void HostRoot::remove_selection() {
     }
     const std::vector<NodeId> effects = selected_effects();
     (*canvas_).clear_selection();
-    const bool changed = document_.remove_effects(effects) > 0U;
+    static_cast<void>(document_.remove_effects(effects));
     (*canvas_).refresh();
-    graph_edited_by_hand(changed);
+    graph_edited_by_hand();
 }
 
 // -- the patch ----------------------------------------------------------------------------
 
 // The canvas's own gestures. Its undo and redo are not called: the list's
-// are (run).
+// are (run), and they form no step.
 void HostRoot::on_graph_edited(const NodeGraphEdited& edited) {
-    const bool step = edited.kind != NodeGraphEditKind::undone && edited.kind != NodeGraphEditKind::redone;
-    graph_edited_by_hand(step);
+    static_cast<void>(edited);
+    graph_edited_by_hand();
 }
 
-void HostRoot::graph_edited_by_hand(bool changed) {
-    history_.record(document_.graph(), changed, std::vector<ValueChange>{});
+void HostRoot::graph_edited_by_hand() {
+    history_.record(document_.graph(), std::vector<ValueChange>{});
     after_edit();
 }
 
@@ -498,12 +510,29 @@ void HostRoot::graph_edited_by_hand(bool changed) {
 // audio, the notes and the commands follow.
 void HostRoot::after_edit() {
     hold_effects(document_, rack_);
+    follow_parameters();
     (*hint_).visible = document_.effect_count() == 0U;
     follow_route();
     refresh_notes();
     update_commands();
     update_title();
     show_status();
+}
+
+// The parameter panel, open beside an edit or an undo, shows its copy again,
+// or closes when the node or its copy is gone.
+void HostRoot::follow_parameters() {
+    if (layer_ == nullptr || !(*layer_).is_shown() || (*layer_).content() != parameter_panel_) {
+        return;
+    }
+    const std::string_view key = (*parameter_panel_).key();
+    const NodeRecord* const record = document_.graph().node(document_.graph().find_node(key));
+    const RackEntry* const entry = record != nullptr ? rack_.find(key) : nullptr;
+    if (entry == nullptr || (*entry).effect.get() != (*parameter_panel_).effect() || !(*entry).given_up.empty()) {
+        close_layer();
+        return;
+    }
+    (*parameter_panel_).refresh();
 }
 
 NodeNote HostRoot::effect_note(const RackEntry& entry) const {
@@ -535,7 +564,7 @@ void HostRoot::refresh_notes() {
 }
 
 void HostRoot::on_palette(const NodePaletteRequest& request) {
-    if (busy()) {
+    if (!waiting_for(false, true).empty()) {
         return;
     }
     add_at_.set(request.world);
@@ -591,7 +620,7 @@ void HostRoot::replace_patch(Replacement replacement) {
     end_audio();
     (*canvas_).detach();
     static_cast<void>(document_.reset());
-    history_.clear();
+    history_.clear(document_.graph());
     rack_.clear();
     layout_path_.clear();
     layout_name_ = "Untitled";
@@ -639,7 +668,7 @@ void HostRoot::open_file() {
         report(NoticeSeverity::error, "The layout was not opened", "The patch is being edited.");
         return;
     }
-    history_.clear();
+    history_.clear(document_.graph());
     rack_.clear();
     layout_path_ = path;
     layout_name_ = name_of(path);
@@ -1090,7 +1119,7 @@ void HostRoot::add_chosen_effect() {
         return;
     }
     (*canvas_).refresh();
-    graph_edited_by_hand(true);
+    graph_edited_by_hand();
     (*canvas_).select_only(added);
 }
 

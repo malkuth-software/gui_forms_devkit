@@ -71,6 +71,13 @@ void EffectRack::mark_given_up(std::uint64_t instance, std::string_view reason) 
     }
 }
 
+void EffectRack::forget(std::string_view key) noexcept {
+    const EntryMap::iterator found = entries_.find(key);
+    if (found != entries_.end()) {
+        entries_.erase(found);
+    }
+}
+
 void EffectRack::clear() noexcept {
     entries_.clear();
 }
