@@ -1315,10 +1315,6 @@ def main(argv: list[str] | None = None) -> int:
                              "which know only this machine, are then not run (tools/build_in_house.py)")
     parser.add_argument("--dry-run", action="store_true", help="print the plan; run no external tool and write nothing")
     args = parser.parse_args(argv)
-    # template_harness marks a build that is only tried out (harness/tapeout_app.py --trial).
-    for folder in (args.build_dir, args.build_dir.parent):
-        if (folder / "TRIAL").is_file():
-            raise SystemExit((folder / "TRIAL").read_text(encoding="utf-8"))
 
     from publication_version import validate
     validate(args.version)

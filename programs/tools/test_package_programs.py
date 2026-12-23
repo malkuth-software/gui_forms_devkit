@@ -6,8 +6,6 @@ import dataclasses
 import io
 import json
 import contextlib
-import subprocess
-import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -522,21 +520,6 @@ class DryRunTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaises(ValueError), contextlib.redirect_stdout(io.StringIO()):
                 pp.main(["--platform", "linux-x64", "--build-dir", directory, "--version", "1.0", "--out", directory, "--dry-run"])
-
-
-class TrialBuildTests(unittest.TestCase):
-    def test_every_packager_refuses_a_trial_build(self) -> None:
-        with tempfile.TemporaryDirectory() as folder:
-            (Path(folder) / "TRIAL").write_text("a trial build, never packaged", encoding="utf-8")
-            for script, options in (
-                    ("programs/tools/package_programs.py", ["--build-dir", folder, "--version", "1.0.0", "--out", "out"]),
-                    ("pocket_reference/tools/package.py", ["--build", folder + "/pocket_reference", "--toolkit", "sdk"])):
-                with self.subTest(script=script):
-                    completed = subprocess.run([sys.executable, "-B", str(Path(__file__).resolve().parents[2] / script), *options],
-                                               cwd=folder, capture_output=True, text=True)
-                    self.assertEqual(completed.returncode, 1)
-                    self.assertEqual(completed.stderr.strip(), "a trial build, never packaged")
-                    self.assertEqual([path.name for path in Path(folder).iterdir()], ["TRIAL"])
 
 
 if __name__ == "__main__":

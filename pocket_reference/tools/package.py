@@ -180,10 +180,6 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
     parser.add_argument("--platform", choices=PLATFORMS, help="the target the build was for (default: this machine)")
     args = parser.parse_args()
-    # template_harness marks a build that is only tried out (harness/tapeout_app.py --trial).
-    for folder in (args.build, args.build.parent):
-        if (folder / "TRIAL").is_file():
-            raise SystemExit((folder / "TRIAL").read_text(encoding="utf-8"))
     version = args.version or project_version()
     machine = platform.machine().lower()
     architecture = {"amd64": "x64", "x86_64": "x64", "arm64": "arm64", "aarch64": "arm64"}.get(machine, machine)
