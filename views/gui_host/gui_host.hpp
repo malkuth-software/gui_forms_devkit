@@ -18,10 +18,4 @@ inline constexpr Size gui_host_size{1120.0, 720.0};
 // The window, laid out, silent, with Input linked to Output.
 [[nodiscard]] std::unique_ptr<Window> make_gui_host();
 
-// For the program that opens the window, from its ready callback: says which
-// run it is in, so that an effect's own editor can open in a window beside
-// it. `window_id` is the stable id it was opened with. Without this call an
-// effect shows its parameters instead. Nothing for another window.
-void gui_host_ready(Window& window, const ApplicationWindowHandle& handle, std::string_view window_id);
-
 } // namespace gui_forms::gui_host

@@ -18,8 +18,7 @@
 #include "effect.hpp"
 
 // The two panels about effects, each shown in the window's modal layer: the
-// list an effect is added from, and the parameters of an effect that has no
-// editor of its own.
+// list an effect is added from, and an effect's parameters.
 namespace gui_forms::gui_host {
 
 class AddEffectPanel final : public Panel {

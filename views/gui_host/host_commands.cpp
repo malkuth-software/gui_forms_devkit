@@ -33,7 +33,7 @@ constexpr std::array<ActionText, host_action_count> texts{{
     {HostAction::undo, "gui-host.undo", "Undo", "Ctrl+Z", "Undo the last change to the patch"},
     {HostAction::redo, "gui-host.redo", "Redo", "Ctrl+Y", "Do the last undone change again"},
     {HostAction::add_effect, "gui-host.add-effect", "Add effect\xE2\x80\xA6", "Ctrl+E", "Add an effect to the patch"},
-    {HostAction::edit, "gui-host.edit", "Edit", "F2", "Open the selected node's editor or settings"},
+    {HostAction::edit, "gui-host.edit", "Edit", "F2", "Open the selected node's settings"},
     {HostAction::bypass, "gui-host.bypass", "Bypass", "Ctrl+B", "Pass the sound round the selected effects"},
     {HostAction::disconnect, "gui-host.disconnect", "Disconnect", "Ctrl+D", "Take the cables off the selection"},
     {HostAction::remove, "gui-host.remove", "Remove", "Delete", "Remove the selected effects or cable"},

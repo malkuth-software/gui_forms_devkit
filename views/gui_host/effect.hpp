@@ -79,50 +79,6 @@ struct EffectParameter final {
     double initial{};
 };
 
-// How an effect shows its own interface. The host asks, and opens each kind
-// the same way.
-enum class EditorKind : std::uint8_t {
-    // The effect draws into a place of the system's own; its format's adapter
-    // makes that place and keeps every native type to itself.
-    native,
-};
-
-// Where an editor opens: in a window of its own, owned by the patch's.
-struct EditorPlace final {
-    // The patch's window in the run, and the stable id it was opened with.
-    ApplicationWindowHandle window{};
-    std::string owner_id{};
-    // The editor window's own stable id, and its title.
-    std::string stable_id{};
-    std::string title{};
-    std::shared_ptr<ApplicationResources> resources{};
-    // The scale of the patch's window, a first guess at the editor's.
-    double scale{1.0};
-};
-
-// The effect's own interface, in a window beside the patch, one for each
-// effect. Closing it changes neither the effect nor the audio.
-class EffectEditor {
-public:
-    virtual ~EffectEditor() = default;
-    EffectEditor(const EffectEditor&) = delete;
-    EffectEditor& operator=(const EffectEditor&) = delete;
-
-    [[nodiscard]] virtual EditorKind kind() const noexcept = 0;
-    // Whether the effect has an editor that can be shown on this system; asks
-    // the effect. Without one, open is refused.
-    [[nodiscard]] virtual bool offered() = 0;
-    // Opens the editor, or raises it when it is open.
-    [[nodiscard]] virtual Outcome open(const EditorPlace& place) = 0;
-    // Takes the effect's view out of the window, then the window away.
-    // Nothing while it is closed. An effect that was given up is not called,
-    // and its view is let lie.
-    virtual void close() noexcept = 0;
-
-protected:
-    EffectEditor() = default;
-};
-
 class Effect {
 public:
     virtual ~Effect() = default;
@@ -155,10 +111,6 @@ public:
     // values the effect gave out, to its interface. True when the effect asks
     // to be released and prepared again; the caller stops the audio for it.
     [[nodiscard]] virtual bool attend() noexcept = 0;
-
-    // The effect's editor, owned by the effect; null when its format has no
-    // editors in this build.
-    [[nodiscard]] virtual EffectEditor* editor() noexcept = 0;
 
     // Called when this effect crashed or hung. From here on neither it nor
     // any effect of the same loaded code calls into that code; what they lent

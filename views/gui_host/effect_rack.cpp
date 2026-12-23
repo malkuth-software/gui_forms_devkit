@@ -8,16 +8,6 @@
 namespace gui_forms::gui_host {
 namespace {
 
-void close_editor_of(const RackEntry& entry) noexcept {
-    if (entry.effect == nullptr) {
-        return;
-    }
-    EffectEditor* const editor = (*entry.effect).editor();
-    if (editor != nullptr) {
-        (*editor).close();
-    }
-}
-
 void fill(RackEntry& entry, const EffectCatalogue& catalogue, const EffectIdentity& identity) {
     const EffectCreation creation = catalogue.make(identity);
     entry.effect = creation.effect();
@@ -69,28 +59,6 @@ bool EffectRack::repair(std::string_view key, const EffectIdentity& identity) {
     return there;
 }
 
-void EffectRack::close_editors_outside(const NodeGraph& graph) noexcept {
-    for (const EntryMap::value_type& entry : entries_) {
-        if (graph.node(graph.find_node(entry.first)) == nullptr) {
-            close_editor_of(entry.second);
-        }
-    }
-}
-
-void EffectRack::close_editors() noexcept {
-    for (const EntryMap::value_type& entry : entries_) {
-        close_editor_of(entry.second);
-    }
-}
-
-void EffectRack::close_lost_editors() noexcept {
-    for (const EntryMap::value_type& entry : entries_) {
-        if (entry.second.effect != nullptr && (*entry.second.effect).given_up()) {
-            close_editor_of(entry.second);
-        }
-    }
-}
-
 void EffectRack::mark_given_up(std::uint64_t instance, std::string_view reason) {
     for (EntryMap::value_type& entry : entries_) {
         RackEntry& copy = entry.second;
@@ -104,7 +72,6 @@ void EffectRack::mark_given_up(std::uint64_t instance, std::string_view reason) 
 }
 
 void EffectRack::clear() noexcept {
-    close_editors();
     entries_.clear();
 }
 

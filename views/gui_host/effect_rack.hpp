@@ -53,11 +53,6 @@ public:
     // Tries again to make a missing effect. True when it is there now.
     bool repair(std::string_view key, const EffectIdentity& identity);
 
-    // Closes the editors of the effects whose nodes are not in `graph`.
-    void close_editors_outside(const NodeGraph& graph) noexcept;
-    void close_editors() noexcept;
-    // Takes away the windows of the effects that were given up.
-    void close_lost_editors() noexcept;
     // Marks what a run was given up with: the copy it was in, if any, with
     // `reason`, and every other copy of the same loaded code as suspect.
     void mark_given_up(std::uint64_t instance, std::string_view reason);

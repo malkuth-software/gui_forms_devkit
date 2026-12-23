@@ -260,15 +260,6 @@ void PlugIn::read_parameters() {
     flow_.set_ids(ids);
 }
 
-Held<Steinberg::IPlugView> PlugIn::make_view() const noexcept {
-    if (!controller_.present()) {
-        return Held<Steinberg::IPlugView>{};
-    }
-    Held<Steinberg::IPlugView> view =
-        Held<Steinberg::IPlugView>::adopt((*controller_).createView(Vst::ViewType::kEditor));
-    return view;
-}
-
 bool PlugIn::close() noexcept {
     release();
     if (controller_.present()) {
@@ -552,11 +543,7 @@ bool PlugIn::attend() noexcept {
 
 // -- the effect ---------------------------------------------------------------------------
 
-PlugInEffect::PlugInEffect(std::shared_ptr<Module> module) : plug_in_(std::make_unique<PlugIn>(std::move(module))) {
-#if defined(GUI_FORMS_FOREIGN_VIEW)
-    editor_ = std::make_unique<NativeEditor>(*plug_in_);
-#endif
-}
+PlugInEffect::PlugInEffect(std::shared_ptr<Module> module) : plug_in_(std::make_unique<PlugIn>(std::move(module))) {}
 
 EffectCreation PlugInEffect::make(std::shared_ptr<Module> module, const ClassId& id) {
     const std::shared_ptr<PlugInEffect> made(new PlugInEffect(std::move(module)));
@@ -568,14 +555,7 @@ EffectCreation PlugInEffect::make(std::shared_ptr<Module> module, const ClassId&
 }
 
 PlugInEffect::~PlugInEffect() {
-#if defined(GUI_FORMS_FOREIGN_VIEW)
-    (*editor_).close();
-#endif
     if (given_up() || !(*plug_in_).close()) {
-#if defined(GUI_FORMS_FOREIGN_VIEW)
-        // What is left of the plug-in may still call its frame and its loop.
-        static_cast<void>(editor_.release());
-#endif
         static_cast<void>(plug_in_.release());
     }
 }
@@ -632,14 +612,6 @@ bool PlugInEffect::set_parameter(std::uint32_t id, double value) noexcept {
 bool PlugInEffect::attend() noexcept {
     const bool restart = !given_up() && (*plug_in_).attend();
     return restart;
-}
-
-EffectEditor* PlugInEffect::editor() noexcept {
-#if defined(GUI_FORMS_FOREIGN_VIEW)
-    return editor_.get();
-#else
-    return nullptr;
-#endif
 }
 
 void PlugInEffect::give_up() noexcept { (*plug_in_).module().give_up(); }

@@ -11,12 +11,11 @@
 #include "../effect.hpp"
 #include "interfaces.hpp"
 #include "module.hpp"
-#include "native_editor.hpp"
 #include "parameter_flow.hpp"
 
 namespace gui_forms::gui_host::vst3 {
 
-// What a plug-in's controller calls when a person works in its editor or
+// What a plug-in's controller calls when its parameters change or
 // when it wants something of the host. Owned by the plug-in it serves, so
 // its references are not counted.
 class EditHandler final : public Steinberg::Vst::IComponentHandler {
@@ -76,9 +75,6 @@ public:
     [[nodiscard]] double parameter(std::uint32_t id) const noexcept;
     bool set_parameter(std::uint32_t id, double value) noexcept;
     [[nodiscard]] bool attend() noexcept;
-
-    // A new view of the plug-in's editor; empty when it has none.
-    [[nodiscard]] Held<Steinberg::IPlugView> make_view() const noexcept;
 
     [[nodiscard]] Module& module() const noexcept { return *module_; }
 
@@ -160,7 +156,6 @@ public:
     [[nodiscard]] double parameter(std::uint32_t id) const noexcept override;
     bool set_parameter(std::uint32_t id, double value) noexcept override;
     [[nodiscard]] bool attend() noexcept override;
-    [[nodiscard]] EffectEditor* editor() noexcept override;
     void give_up() noexcept override;
     [[nodiscard]] bool given_up() const noexcept override;
 
@@ -168,10 +163,6 @@ private:
     explicit PlugInEffect(std::shared_ptr<Module> module);
 
     std::unique_ptr<PlugIn> plug_in_;
-#if defined(GUI_FORMS_FOREIGN_VIEW)
-    // Before the plug-in's halves go, its view is out of its window.
-    std::unique_ptr<NativeEditor> editor_;
-#endif
 };
 
 } // namespace gui_forms::gui_host::vst3

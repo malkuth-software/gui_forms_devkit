@@ -250,8 +250,7 @@ constexpr std::array catalogue{
     InterfaceSpec{gf::gui_host::gui_host_id, "GUI Host", InterfaceGroup::views,
                   "Live audio through a chain of effects, VST3 plug-ins included: patched on a node canvas from an "
                   "input device to an output device, and silent until you start it.",
-                  gf::gui_host::gui_host_size, false, &gf::gui_host::make_gui_host, nullptr, false,
-                  &gf::gui_host::gui_host_ready},
+                  gf::gui_host::gui_host_size, false, &gf::gui_host::make_gui_host},
 #endif
 };
 

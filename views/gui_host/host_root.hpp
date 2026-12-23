@@ -44,9 +44,6 @@ public:
 
     // Once, after the window that has this root is made.
     void attach(Window& window);
-    // The window is open: `handle` is its place in the run, `window_id` its
-    // stable id there.
-    void join_run(const ApplicationWindowHandle& handle, std::string_view window_id);
     // Shows the whole patch; once the window has laid out.
     void show_opening();
 
@@ -75,7 +72,6 @@ private:
     void add_effect();
     void edit_selection();
     void edit_effect(NodeId node);
-    void open_editor(const std::string& title, const RackEntry& entry);
     void show_parameters(const std::string& title, const RackEntry& entry);
     void bypass_selection();
     void disconnect_selection();
@@ -85,7 +81,6 @@ private:
 
     // -- the patch
     void after_edit();
-    void close_removed_editors();
     void refresh_notes();
     [[nodiscard]] NodeNote effect_note(const RackEntry& entry) const;
     void on_graph_edited();
@@ -109,7 +104,7 @@ private:
     void begin_audio();
     void start_now();
     bool stop_audio();
-    // Stops for good, not to start again at once: the editors close too.
+    // Stops for good, not to start again at once.
     void end_audio();
     // Stops the sound and has the timer start it again.
     void stop_to_restart();
@@ -147,9 +142,6 @@ private:
     void report(NoticeSeverity severity, std::string title, std::string message);
     void clear_report();
 
-    // Before the audio stops. Not while an effect may be hanging: its editor
-    // would wait for it, so it is closed once the run is settled.
-    void close_editors_first() noexcept;
     // Everything the window took is given back, in the one safe order.
     void let_go() noexcept;
 
@@ -177,8 +169,6 @@ private:
     std::shared_ptr<TaskDialog> closed_dialog_{};
 
     Window* window_{};
-    ApplicationWindowHandle handle_{};
-    std::string window_id_{};
     std::unique_ptr<Timer> timer_{};
     std::vector<AcceleratorToken> shortcuts_{};
     std::array<std::string, status_item_count> status_texts_{};

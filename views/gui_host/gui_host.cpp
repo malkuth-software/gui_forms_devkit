@@ -18,11 +18,4 @@ std::unique_ptr<Window> make_gui_host() {
     return window;
 }
 
-void gui_host_ready(Window& window, const ApplicationWindowHandle& handle, std::string_view window_id) {
-    const std::shared_ptr<HostRoot> root = std::dynamic_pointer_cast<HostRoot>(window.root());
-    if (root != nullptr) {
-        (*root).join_run(handle, window_id);
-    }
-}
-
 } // namespace gui_forms::gui_host
