@@ -5,7 +5,8 @@
     "optional=true entries are skipped with a log line when the file is absent (fetched dependencies, platform runtimes); the others fail the package.",
     "Windows binaries are built on STXlib's own runtime (tools/own_runtime.py) and link libc++ 23.1.7 statically, beside STXlib's startup, C++ runtime and import libraries (STXlib's licence); the C runtime is the system's ucrtbase.dll. libc++'s licence is the checked-in packaging/licenses/llvm notice, shipped although the LLVM exception does not require it for embedded runtime code.",
     "Linux binaries link libc++ 23, libc++abi and libunwind statically (cmake/llvm.cmake), as Windows binaries link their runtimes; tools/package_programs.py refuses a Linux package that still needs one as a shared library. Their licences are the checked-in packaging/licenses/llvm notices.",
-    "component names the row of THIRD_PARTY_NOTICES.md that covers the file; tools/package_programs.py checks every package against that file. One entry per line, so adding or removing a component is a one-line edit here and one row there."
+    "component names the row of THIRD_PARTY_NOTICES.md that covers the file; tools/package_programs.py checks every package against that file. One entry per line, so adding or removing a component is a one-line edit here and one row there.",
+    "part names something only some programs hold, which the SDK's notices do not cover: the notice ships only with a program whose build record (<build>/package_parts/<target>.txt, written by programs/CMakeLists.txt) lists the part, and tools/package_programs.py adds a row for it, titled by title, to the package's THIRD_PARTY_NOTICES.md."
   ],
   "notices": [
     {"name": "THIRD_PARTY_NOTICES.md", "source": "$GUI_FORMS_SDK/THIRD_PARTY_NOTICES.md"},
@@ -35,6 +36,7 @@
     {"name": "LLVM/libcxx-LICENSE.TXT", "source": "packaging/licenses/llvm/libcxx-LICENSE.TXT", "component": "LLVM libc++ and libc++abi", "platforms": ["windows-x64"]},
     {"name": "LLVM/libcxx-LICENSE.TXT", "source": "packaging/licenses/llvm/libcxx-LICENSE.TXT", "component": "LLVM libc++ and libc++abi", "platforms": ["linux-x64", "linux-arm64"]},
     {"name": "LLVM/libcxxabi-LICENSE.TXT", "source": "packaging/licenses/llvm/libcxxabi-LICENSE.TXT", "component": "LLVM libc++ and libc++abi", "platforms": ["linux-x64", "linux-arm64"]},
-    {"name": "LLVM/libunwind-LICENSE.TXT", "source": "packaging/licenses/llvm/libunwind-LICENSE.TXT", "component": "LLVM libunwind", "platforms": ["linux-x64", "linux-arm64"]}
+    {"name": "LLVM/libunwind-LICENSE.TXT", "source": "packaging/licenses/llvm/libunwind-LICENSE.TXT", "component": "LLVM libunwind", "platforms": ["linux-x64", "linux-arm64"]},
+    {"name": "vst3_pluginterfaces.txt", "source": "packaging/licenses/vst3/vst3_pluginterfaces-LICENSE.txt", "part": "vst3_pluginterfaces", "title": "VST3 interface headers (vst3_pluginterfaces v3.8.1_build_84, MIT)"}
   ]
 }

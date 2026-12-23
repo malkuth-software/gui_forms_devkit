@@ -47,6 +47,24 @@ endif()
 # by gui_forms_devkit_program and staged once at the end.
 set_property(GLOBAL PROPERTY GUI_FORMS_DEVKIT_FONT_PROGRAMS "")
 
+# <build>/package_parts/<target>.txt: the third-party parts the program holds
+# beyond the SDK's, one per line and empty for none, which
+# programs/tools/package_programs.py reads for the notices to ship
+# (packaging/licenses.json, part). GUI_Host's VST3 adapter is the one there is.
+function(gui_forms_devkit_record_parts target)
+    set(parts "")
+    foreach(model IN LISTS ARGN)
+        if(NOT TARGET ${model})
+            continue()
+        endif()
+        get_target_property(definitions ${model} COMPILE_DEFINITIONS)
+        if("GUI_HOST_WITH_VST3" IN_LIST definitions)
+            string(APPEND parts "vst3_pluginterfaces\n")
+        endif()
+    endforeach()
+    file(WRITE "${PROJECT_BINARY_DIR}/package_parts/${target}.txt" "${parts}")
+endfunction()
+
 # gui_forms_devkit_program(<target> OUTPUT <name> SOURCES <files...>
 #                          LINKS <targets...> [BUNDLE_NAME <name> BUNDLE_ID <id>])
 # BUNDLE_NAME and BUNDLE_ID make a macOS bundle.
@@ -67,6 +85,7 @@ function(gui_forms_devkit_program target)
     set_target_properties(${target} PROPERTIES OUTPUT_NAME "${program_OUTPUT}")
     target_link_libraries(${target} PRIVATE ${program_LINKS} gui_forms_devkit_shell GUIForms::Application)
     gui_forms_use_library_allocator(${target})
+    gui_forms_devkit_record_parts(${target} ${program_LINKS})
 endfunction()
 
 # --- The lab models -------------------------------------------------------------
