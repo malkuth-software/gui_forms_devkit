@@ -248,8 +248,8 @@ constexpr std::array catalogue{
 #endif
 #ifdef POCKET_REFERENCE_GUI_HOST
     InterfaceSpec{gf::gui_host::gui_host_id, "GUI Host", InterfaceGroup::views,
-                  "Live audio through a chain of effects, VST3 plug-ins included: patched on a node canvas from an "
-                  "input device to an output device, and silent until you start it.",
+                  "Live audio through a chain of effects, VST3 plug-ins made with the GUI.Forms kit included: patched on a "
+                  "node canvas from an input device to an output device, and silent until you start it.",
                   gf::gui_host::gui_host_size, false, &gf::gui_host::make_gui_host},
 #endif
 };

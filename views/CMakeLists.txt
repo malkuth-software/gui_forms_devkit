@@ -116,7 +116,10 @@ if(TARGET GUIForms::Audio)
             DESTINATION "${_devkit_vst3_headers}/pluginterfaces" FILES_MATCHING PATTERN "*.h")
         target_sources(gui_forms_devkit_view_gui_host PRIVATE
             gui_host/vst3/host_objects.cpp gui_host/vst3/interfaces.cpp gui_host/vst3/module.cpp
-            gui_host/vst3/parameter_flow.cpp gui_host/vst3/plug_in.cpp gui_host/vst3/plug_in_format.cpp)
+            gui_host/vst3/parameter_flow.cpp gui_host/vst3/plug_in.cpp gui_host/vst3/plug_in_format.cpp
+            gui_host/vst3/standard_mark.cpp)
+        # standard_mark reads the bundle's moduleinfo.json with STXlib's JSON reader.
+        target_link_libraries(gui_forms_devkit_view_gui_host PRIVATE stxlib::algorithms)
         if(WIN32)
             target_sources(gui_forms_devkit_view_gui_host PRIVATE gui_host/vst3/native_module_windows.cpp)
         elseif(APPLE)
