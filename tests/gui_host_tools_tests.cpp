@@ -15,7 +15,11 @@
 // seeds bound the graph's own list to a few steps, so that it drops its
 // oldest: the undo list must drop the same ones, and never offer a graph
 // step the graph no longer has. A window that waits refuses the tools with
-// the window's own sentence.
+// the window's own sentence. Each patch so made is saved and opened again:
+// the same document, values and bypasses; with one name unknown and one
+// value out of range, the rest restored and the two named in one sentence;
+// with its effects missing, their settings kept through a second save; and
+// as a file of version 1, every effect at its defaults.
 #include "gui_host/effect.hpp"
 #include "gui_host/effect_rack.hpp"
 #include "gui_host/kit/trim.hpp"
@@ -87,6 +91,17 @@ public:
                         dragging);
     }
 
+    // What the window's Open does with a checked file.
+    std::string open(std::string_view text) {
+        const LayoutCheck check = check_layout(text);
+        require(check.layout() != nullptr, "the saved file opens: " + std::string(check.reason()));
+        require(document_.adopt(*check.layout()), "the file replaces the patch");
+        history_.clear(document_.graph());
+        rack_.clear();
+        hold_effects(document_, rack_);
+        return restore_settings(document_, rack_, (*check.layout()).settings);
+    }
+
     std::string waiting_{};
     std::string values_waiting_{};
 
@@ -129,7 +144,7 @@ private:
 // What both patches must agree on.
 [[nodiscard]] std::string state_of(TestHost& host) {
     PatchDocument& document = host.tool_document();
-    std::string state = document.layout_text(SceneViewTransform{});
+    std::string state = document.layout_text(SceneViewTransform{}, settings_of(document, host.tool_rack()));
     state.append("undo " + std::to_string(host.tool_history().undo_steps()) + " redo " +
                  std::to_string(host.tool_history().redo_steps()) + "\n");
     for (const std::string& key : live_keys(document, true)) {
@@ -342,6 +357,70 @@ void walk_history(TestHost& hand, TestHost& tool, const std::string& empty, bool
     require(state_of(hand) == last, "redoing everything gives the last state");
 }
 
+[[nodiscard]] std::string saved_text(TestHost& host) {
+    return host.tool_document().layout_text(SceneViewTransform{},
+                                            settings_of(host.tool_document(), host.tool_rack()));
+}
+
+[[nodiscard]] std::string replaced(std::string text, std::string_view from, std::string_view to) {
+    for (std::size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + to.size())) {
+        text.replace(at, from.size(), to);
+    }
+    return text;
+}
+
+[[nodiscard]] double gain_at(TestHost& host, const std::string& key) {
+    const RackEntry* const entry = host.tool_rack().find(key);
+    require(entry != nullptr && (*entry).effect != nullptr, "the effect " + key + " is there");
+    return (*(*entry).effect).parameter(gain_id);
+}
+
+void save_and_open(TestHost& made, const std::string& where) {
+    const std::string text = saved_text(made);
+    TestHost opened{};
+    require(opened.open(text).empty(), where + "everything saved is restored");
+    require(saved_text(opened) == text, where + "the patch opens as it was saved:\n" + text + "opened:\n" +
+                                            saved_text(opened));
+
+    // One name unknown and one value out of range.
+    const LayoutCheck check = check_layout(text);
+    std::vector<EffectSettings> settings = (*check.layout()).settings;
+    if (settings.size() >= 2U) {
+        settings[0].values[0].name = "Gainz";
+        settings[1].values[0].value = 99.0;
+        TestHost spoiled{};
+        const std::string sentence = spoiled.open(made.tool_document().layout_text(SceneViewTransform{}, settings));
+        require(sentence.starts_with("3 settings could not be restored") && sentence.find("Gainz") != std::string::npos,
+                where + "the settings not restored are named in one sentence: " + sentence);
+        const double initial = plug_in_kit::trim::description().parameters[0].initial;
+        for (std::size_t index = 0U; index < settings.size(); ++index) {
+            const double expected = index < 2U ? initial : settings[index].values[0].value;
+            require(gain_at(spoiled, settings[index].key) == expected, where + "each value is restored or default");
+            require((*spoiled.tool_rack().find(settings[index].key)).bypassed == settings[index].bypassed,
+                    where + "each bypass is restored");
+        }
+    }
+
+    // Missing effects keep what was saved.
+    const std::string missing = replaced(text, "trim", "gone");
+    TestHost gone{};
+    require(gone.open(missing).empty(), where + "a missing effect's settings are kept, not refused");
+    require(saved_text(gone) == missing, where + "saving again keeps a missing effect's settings");
+
+    // A file of version 1 kept no settings.
+    std::string old = replaced(text, "gui-host-layout 2;", "gui-host-layout 1;");
+    for (std::size_t at = old.find("settings "); at != std::string::npos; at = old.find("settings ")) {
+        old.erase(at, old.find('\n', at) + 1U - at);
+    }
+    TestHost older{};
+    require(older.open(old).empty(), where + "a file of version 1 opens");
+    for (const std::string& key : live_keys(older.tool_document(), true)) {
+        require(gain_at(older, key) == plug_in_kit::trim::description().parameters[0].initial &&
+                    !(*older.tool_rack().find(key)).bypassed,
+                where + "a file of version 1 starts every effect at its defaults");
+    }
+}
+
 void test_tools_make_the_hands_changes() {
     for (std::uint64_t seed = 1U; seed <= 24U; ++seed) {
         // From seed 17 the graph keeps 1 to 8 steps.
@@ -354,6 +433,7 @@ void test_tools_make_the_hands_changes() {
             apply_both(hand, tool, sequence, step);
         }
         walk_history(hand, tool, empty, graph_steps > 0U);
+        save_and_open(hand, "seed " + std::to_string(seed) + ": ");
     }
 }
 

@@ -203,7 +203,7 @@ void HostRoot::attach(Window& window) {
     connect();
     shortcuts_ = commands_.bind(window);
     show_patch(nullptr);
-    saved_revision_ = document_.graph().revision();
+    mark_saved();
     after_edit();
     hold_host_tools();
     tools_held_ = true;
@@ -408,6 +408,7 @@ void HostRoot::on_parameter_drag_ended() { history_.end_drag(); }
 void HostRoot::bypass_set(const RackEntry& entry) {
     static_cast<void>(session_.set_bypassed(entry.instance, entry.bypassed));
     refresh_notes();
+    update_title();
 }
 
 // -- the tools ----------------------------------------------------------------------------
@@ -455,7 +456,10 @@ void HostRoot::patch_edited(bool removed) {
     after_edit();
 }
 
-void HostRoot::settings_changed() { (*parameter_panel_).refresh(); }
+void HostRoot::settings_changed() {
+    (*parameter_panel_).refresh();
+    update_title();
+}
 
 std::string_view HostRoot::audio_state() const noexcept {
     if (session_.running()) {
@@ -578,10 +582,14 @@ void HostRoot::on_link_refused(const LinkRefused& refused) {
 
 // -- the layout file ----------------------------------------------------------------------
 
-bool HostRoot::changed() const noexcept {
-    const bool unsaved = document_.graph().revision() != saved_revision_;
+// Unsaved while what a file would keep differs from what was saved or
+// opened, so undoing back to it is saved again.
+bool HostRoot::changed() {
+    const bool unsaved = document_.content_text(settings_of(document_, rack_)) != saved_content_;
     return unsaved;
 }
+
+void HostRoot::mark_saved() { saved_content_ = document_.content_text(settings_of(document_, rack_)); }
 
 void HostRoot::update_title() {
     if (window_ != nullptr) {
@@ -598,8 +606,8 @@ void HostRoot::ask_to_replace(Replacement replacement) {
     TaskDialogPage page{};
     page.caption = "GUI_Host";
     page.heading = "Save the layout of \xE2\x80\x9C" + layout_name_ + "\xE2\x80\x9D first?";
-    page.text = "Its changes are lost if you do not. A layout keeps the nodes and cables, never effect settings, "
-                "sound or devices.";
+    page.text = "Its changes are lost if you do not. A layout keeps the nodes, the cables and the effects' "
+                "settings, never sound or devices.";
     page.icon = TaskDialogIcon::warning;
     page.buttons = {make_button(save_button, "Save"), make_button(discard_button, "Don't save"),
                     make_button(cancel_button, "Cancel")};
@@ -624,7 +632,7 @@ void HostRoot::replace_patch(Replacement replacement) {
     rack_.clear();
     layout_path_.clear();
     layout_name_ = "Untitled";
-    saved_revision_ = document_.graph().revision();
+    mark_saved();
     show_patch(nullptr);
     after_edit();
     (*canvas_).frame_all();
@@ -672,9 +680,20 @@ void HostRoot::open_file() {
     rack_.clear();
     layout_path_ = path;
     layout_name_ = name_of(path);
-    saved_revision_ = document_.graph().revision();
     show_patch(&layout.view);
     after_edit();
+    // Before any sound: every copy takes what the file kept. What was not
+    // restored leaves the patch unsaved, as it now differs from its file. A
+    // file of version 1 kept no settings: its effects start at their
+    // defaults, saved, as they always did.
+    const std::string unrestored = restore_settings(document_, rack_, layout.settings);
+    if (unrestored.empty()) {
+        mark_saved();
+    } else {
+        saved_content_ = document_.content_text(layout.settings);
+    }
+    refresh_notes();
+    update_title();
     std::size_t missing = 0U;
     for (const NodeRecord& node : document_.graph().node_slots()) {
         const RackEntry* const entry = node.live ? rack_.find(node.key) : nullptr;
@@ -684,7 +703,10 @@ void HostRoot::open_file() {
     }
     if (missing > 0U) {
         report(NoticeSeverity::warning, "Some effects are missing",
-               std::to_string(missing) + " of this layout's effects are not found yet. Edit one to look for it.");
+               std::to_string(missing) + " of this layout's effects are not found yet; their settings are kept. " +
+                   (unrestored.empty() ? std::string("Edit one to look for it.") : unrestored));
+    } else if (!unrestored.empty()) {
+        report(NoticeSeverity::warning, "Some settings were not restored", unrestored);
     }
 }
 
@@ -710,7 +732,7 @@ bool HostRoot::save(bool ask_where) {
     std::string path = layout_path_;
     if (ask_where || path.empty()) {
         SaveFileDialog dialog{};
-        dialog.title = "Save layout (nodes and cables; not effect settings, sound or devices)";
+        dialog.title = "Save layout (nodes, cables and effect settings; not sound or devices)";
         dialog.filter = std::string(layout_filter);
         dialog.default_ext = "guihost";
         dialog.file_name = layout_name_ + ".guihost";
@@ -728,14 +750,15 @@ bool HostRoot::save(bool ask_where) {
         }
         path = dialog.file_names().front();
     }
-    const Outcome written = write_layout_file(path, document_.layout_text((*canvas_).view()));
+    const Outcome written =
+        write_layout_file(path, document_.layout_text((*canvas_).view(), settings_of(document_, rack_)));
     if (!written.succeeded()) {
         report(NoticeSeverity::error, "The layout was not saved", std::string(written.reason()));
         return false;
     }
     layout_path_ = path;
     layout_name_ = name_of(path);
-    saved_revision_ = document_.graph().revision();
+    mark_saved();
     update_title();
     return true;
 }

@@ -469,6 +469,60 @@ namespace {
 
 } // namespace
 
+std::vector<EffectSettings> settings_of(const PatchDocument& document, EffectRack& rack) {
+    std::vector<EffectSettings> every{};
+    for (const NodeRecord& node : document.graph().node_slots()) {
+        RackEntry* const entry = node.live && node.kind == effect_kind ? rack.find(node.key) : nullptr;
+        if (entry == nullptr) {
+            continue;
+        }
+        EffectSettings settings{.key = node.key, .bypassed = (*entry).bypassed, .values = {}};
+        if ((*entry).effect == nullptr) {
+            settings.values = (*entry).kept;
+        } else {
+            for (const EffectParameter& parameter : (*(*entry).effect).parameters()) {
+                settings.values.push_back(SavedValue{.name = parameter.name,
+                                                     .unit = parameter.unit,
+                                                     .value = (*(*entry).effect).parameter(parameter.id)});
+            }
+        }
+        every.push_back(std::move(settings));
+    }
+    return every;
+}
+
+std::string restore_settings(const PatchDocument& document, EffectRack& rack,
+                             const std::vector<EffectSettings>& settings) {
+    constexpr std::size_t named_at_most = 8U;
+    std::vector<std::string> unrestored{};
+    for (const EffectSettings& saved : settings) {
+        const NodeId node = document.graph().find_node(saved.key);
+        const NodeRecord* const record = document.graph().node(node);
+        if (record == nullptr) {
+            continue;
+        }
+        RackEntry& entry = rack.hold(saved.key, document.identity(node));
+        entry.bypassed = saved.bypassed;
+        for (const std::string& name : restore_values(entry, saved.values)) {
+            unrestored.push_back(name + " of " + (*record).title);
+        }
+    }
+    if (unrestored.empty()) {
+        return std::string{};
+    }
+    std::string sentence = unrestored.size() == 1U ? "One setting could not be restored and is at its default: "
+                                                   : std::to_string(unrestored.size()) +
+                                                         " settings could not be restored and are at their defaults: ";
+    for (std::size_t index = 0U; index < unrestored.size() && index < named_at_most; ++index) {
+        sentence += (index == 0U ? "" : ", ") + unrestored[index];
+    }
+    if (unrestored.size() > named_at_most) {
+        sentence += ", and " + std::to_string(unrestored.size() - named_at_most) + " more";
+    }
+    sentence.push_back('.');
+    return sentence;
+}
+
 PatchReply effects_reply(PatchToolHost& host, std::string_view arguments) {
     static_cast<void>(arguments);
     EffectRack& rack = host.tool_rack();
@@ -686,8 +740,8 @@ PatchReply edit_reply(PatchToolHost& host, std::string_view arguments) {
     const std::vector<ValueChange> asked = edit.values();
     ValuesSet set = set_values(host, std::move(edit.values()));
     if (!set.refused.empty()) {
-        static_cast<void>(set_values(host, reverted(set.made)));
         static_cast<void>(graph.rollback_undo_group());
+        static_cast<void>(set_values(host, reverted(set.made)));
         edit.forget_placed();
         const std::size_t first = set.refused.front();
         const ValueChange& value = asked[first];

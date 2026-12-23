@@ -108,7 +108,8 @@ private:
     void on_link_refused(const LinkRefused& refused);
 
     // -- the layout file
-    [[nodiscard]] bool changed() const noexcept;
+    [[nodiscard]] bool changed();
+    void mark_saved();
     void ask_to_replace(Replacement replacement);
     void replace_patch(Replacement replacement);
     void open_file();
@@ -196,7 +197,9 @@ private:
 
     std::string layout_path_{};
     std::string layout_name_{"Untitled"};
-    std::uint64_t saved_revision_{};
+    // What a file kept of the patch when it was last saved or opened
+    // (PatchDocument::content_text).
+    std::string saved_content_{};
     // Where the next effect goes, and the output that feeds it.
     stxlib::Optional<WorldPoint> add_at_{};
     stxlib::Optional<PortRef> add_from_{};
