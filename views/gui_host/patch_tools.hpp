@@ -9,6 +9,7 @@
 
 #include "effect_rack.hpp"
 #include "patch_document.hpp"
+#include "patch_history.hpp"
 
 // What a model reads and changes of the patch through GUI_Host's MCP tools
 // (host_tools.hpp registers them; fix-5-6/plugin/DESIGN.md, section 5). The
@@ -17,10 +18,10 @@
 //
 // Every change goes through the calls the window's own gestures and commands
 // use: PatchDocument's add_effect, remove_effects and disconnect, the rule
-// link_refusal states for a cable, NodeGraph::move_nodes for a move, the
-// host's set_bypassed for Bypass and Effect::set_parameter for a parameter.
-// A list of changes is one undo step, and is applied whole or not at all.
-// UI thread.
+// link_refusal states for a cable, NodeGraph::move_nodes for a move, and
+// set_values for Bypass and a parameter. A list of changes is one step of
+// the patch's undo list (patch_history.hpp), and is applied whole or not at
+// all. UI thread.
 namespace gui_forms::gui_host {
 
 // What the tools need of the window they act on: HostRoot, or a test's
@@ -33,15 +34,17 @@ public:
 
     [[nodiscard]] virtual PatchDocument& tool_document() noexcept = 0;
     [[nodiscard]] virtual EffectRack& tool_rack() noexcept = 0;
+    [[nodiscard]] virtual PatchHistory& tool_history() noexcept = 0;
     // Empty while the patch takes edits; otherwise the sentence that says
     // what the window is waiting for, as a person would find it.
     [[nodiscard]] virtual std::string edits_refused() const = 0;
-    // After a list of changes reached the graph: what a gesture's end does
-    // (each effect node gets its copy, the audio follows the route, the
-    // notes, commands and title are shown again). `removed` says nodes went.
+    // After a change reached the graph, an undo and a redo included: what a
+    // gesture's end does (each effect node gets its copy, the audio follows
+    // the route, the notes, commands and title are shown again). `removed`
+    // says nodes went.
     virtual void patch_edited(bool removed) = 0;
-    // Bypass, as the window's command sets it.
-    virtual void set_bypassed(const std::vector<NodeId>& nodes, bool bypassed) = 0;
+    // A copy's Bypass changed: the audio and the node's note follow it.
+    virtual void bypass_set(const RackEntry& entry) = 0;
     // A parameter changed: whatever shows it reads it again.
     virtual void settings_changed() = 0;
     // "stopped", "playing" or "restarting".

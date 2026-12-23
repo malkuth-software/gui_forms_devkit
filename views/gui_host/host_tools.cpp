@@ -91,8 +91,8 @@ const std::array<Declared, 4> declared{{
      "move {node, x, y}; remove {node}; connect {from: {node, port?}, to: {node, port?}}; "
      "disconnect {link} or {node} (every cable of the node); bypass {node, on}; set {node, name, value}. "
      "Nodes are named by key, ports by name; a port left out is the node's first of the kind needed. A change to "
-     "the route restarts the audio on the new route, as it does by hand. Bypass and set are not undo steps, as "
-     "by hand.",
+     "the route restarts the audio on the new route, as it does by hand. Bypass and set are part of the step, "
+     "and a layout file keeps neither.",
      "{\"type\":\"object\",\"properties\":{\"window\":{\"type\":\"string\"},\"changes\":{\"type\":\"array\","
      "\"items\":{\"type\":\"object\",\"properties\":{\"op\":{\"type\":\"string\",\"enum\":[\"place\",\"move\","
      "\"remove\",\"connect\",\"disconnect\",\"bypass\",\"set\"]}},\"required\":[\"op\"]},\"minItems\":1,"
