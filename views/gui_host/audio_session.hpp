@@ -60,6 +60,8 @@ struct SessionReport final {
     PlanReport plan{};
     // Blocks that were silence because the effects were not done in time.
     std::uint64_t late_blocks{};
+    // Whether the effects finished a block since the last report.
+    bool progressed{};
     // How far the output is behind the input, the devices aside.
     std::uint64_t latency_frames{};
     // Empty while the audio runs; otherwise the sentence to show.

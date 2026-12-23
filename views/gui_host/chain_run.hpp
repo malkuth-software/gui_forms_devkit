@@ -71,6 +71,9 @@ public:
     // UI thread. Whether the run ended by itself: crashed, or condemned for
     // not answering.
     [[nodiscard]] bool lost() const noexcept;
+    // UI thread. Whether the run finished a block since the last call. While
+    // it does not, an effect may be hanging with a lock its other half wants.
+    [[nodiscard]] bool progressed() noexcept;
     // UI thread, after the stream has closed: asks the run to leave and waits
     // for that, for a bounded time. True when it left and everything here can
     // be destroyed. False when it was given up: `given_up` says why, and this
@@ -126,6 +129,8 @@ private:
     // part of them whose lag is measured.
     std::uint32_t settling_blocks_{};
     std::uint32_t measured_blocks_{};
+    // The UI's own: what finished_ was when progressed was last asked.
+    std::uint32_t seen_finished_{};
 
     // Last: it is let go before what its entry uses.
     stxlib::ManagedThread thread_{};

@@ -233,6 +233,7 @@ SessionReport AudioSession::poll() {
     report.plan = (*run_).take_report();
     report.late_blocks = (*run_).late_blocks();
     report.latency_frames = (*run_).latency_frames();
+    report.progressed = (*run_).progressed();
     const AudioStreamState state = stream_.state();
     if ((*run_).lost()) {
         report.ended = "The effects' thread ended. The audio is stopped.";

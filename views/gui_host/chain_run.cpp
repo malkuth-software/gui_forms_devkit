@@ -177,6 +177,13 @@ bool ChainRun::lost() const noexcept {
     return ended;
 }
 
+bool ChainRun::progressed() noexcept {
+    const std::uint32_t finished = finished_.load(std::memory_order_acquire);
+    const bool moved_on = finished != seen_finished_;
+    seen_finished_ = finished;
+    return moved_on;
+}
+
 std::string ChainRun::reason_of_loss() const {
     const stxlib::ManagedThreadDiagnostics record = thread_.diagnostics();
     switch (record.reason) {
