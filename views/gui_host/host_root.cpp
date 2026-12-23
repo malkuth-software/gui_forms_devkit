@@ -1065,8 +1065,8 @@ void HostRoot::on_layer_closed() {
 void HostRoot::show_add_panel() {
     (*add_panel_).show_effects(rack_.catalogue().effects());
     (*add_panel_).show_searching(false);
-    (*add_panel_).show_status("Looking for effects loads each plug-in installed on this system. A plug-in that "
-                              "crashes takes this program with it.");
+    (*add_panel_).show_status("Looking for effects reads the description of each plug-in installed on this "
+                              "system; none of their code runs.");
     show_layer(add_panel_, "Add effect");
 }
 
@@ -1110,15 +1110,13 @@ void HostRoot::toggle_search() {
 void HostRoot::search_step() {
     const SearchStep step = rack_.catalogue().search_next();
     if (!step.finished) {
-        (*add_panel_).show_status(step.problem.empty() ? "Looked at " + step.looked_at + "."
-                                                       : step.looked_at + ": " + step.problem);
+        (*add_panel_).show_status(step.look.problem.empty() ? "Looked at " + step.look.looked_at + "."
+                                                            : step.look.problem);
         return;
     }
     searching_ = false;
-    std::vector<EffectDescription> found = rack_.catalogue().effects();
-    (*add_panel_).show_status(std::to_string(found.size()) + (found.size() == 1U ? " effect" : " effects") +
-                              " found.");
-    (*add_panel_).show_effects(std::move(found));
+    (*add_panel_).show_status(rack_.catalogue().search_summary());
+    (*add_panel_).show_effects(rack_.catalogue().effects());
     (*add_panel_).show_searching(false);
     for (const NodeRecord& node : document_.graph().node_slots()) {
         if (node.live && node.kind == effect_kind) {
@@ -1144,10 +1142,10 @@ void HostRoot::choose_effect_file() {
     if (window_ == nullptr || result != DialogResult::ok || dialog.file_names().empty()) {
         return;
     }
-    const Outcome added = rack_.catalogue().add_file(dialog.file_names().front());
+    const Look added = rack_.catalogue().add_file(dialog.file_names().front());
     (*add_panel_).show_effects(rack_.catalogue().effects());
-    (*add_panel_).show_status(added.succeeded() ? std::string_view("The plug-in's effects are in the list.")
-                                                : added.reason());
+    (*add_panel_).show_status(added.refused == RefusalKind::none ? "The plug-in's effects are in the list."
+                                                                 : added.problem);
 }
 
 void HostRoot::ask(Question question, TaskDialogPage page) {

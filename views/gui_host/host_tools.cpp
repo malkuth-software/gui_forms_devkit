@@ -67,8 +67,10 @@ void answer_tool(void* context, const automation::ModelToolCall& call, automatio
 const std::array<Declared, 4> declared{{
     {"gui_host_effects", "GUI Host: effects",
      "Lists the effects GUI Host can place (format, class_id, name, vendor), and the plug-ins it looked at and "
-     "refused, each with the reason a person reads. GUI Host plays only effects made with the GUI.Forms plug-in "
-     "kit.",
+     "refused, each with its kind (ordinary, not_yet, other_version, damaged, no_effect, not_a_plug_in) and the "
+     "reason a person reads; last_search, after a search, is its summary in one sentence. GUI Host plays only "
+     "effects made with the GUI.Forms plug-in kit, and this version opens no plug-in: one with the kit's mark is "
+     "refused as not_yet.",
      "{\"type\":\"object\",\"properties\":{\"window\":{\"type\":\"string\"}}}", automation::ModelToolAccess::read_only,
      &effects_reply},
     {"gui_host_patch", "GUI Host: patch",

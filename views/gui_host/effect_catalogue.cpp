@@ -1,10 +1,7 @@
 #include "effect.hpp"
 
 #include "built_in_format.hpp"
-
-#if defined(GUI_HOST_WITH_VST3)
 #include "vst3/plug_in_format.hpp"
-#endif
 
 #include <array>
 #include <charconv>
@@ -80,18 +77,89 @@ void EffectCatalogue::begin_search() {
         (*format).begin_search();
     }
     searching_ = 0U;
+    looked_ = 0U;
+    refused_.fill(0U);
+    searched_ = false;
 }
 
 SearchStep EffectCatalogue::search_next() {
     while (searching_ < formats_.size()) {
         SearchStep step = (*formats_[searching_]).search_next();
         if (!step.finished) {
-            note(step.looked_at, step.problem);
+            note(step.look);
+            ++looked_;
+            ++refused_[static_cast<std::size_t>(step.look.refused)];
             return step;
         }
         ++searching_;
     }
+    searched_ = true;
     return SearchStep{.finished = true};
+}
+
+namespace {
+
+static_assert(static_cast<std::size_t>(RefusalKind::not_a_plug_in) + 1U == 7U, "refused_ has one count per kind");
+
+// "1 is an ordinary VST3 effect, which keeps working in your other music
+// programs", and the like.
+[[nodiscard]] std::string refused_part(RefusalKind kind, std::size_t count) {
+    const bool one = count == 1U;
+    std::string part = std::to_string(count) + " ";
+    switch (kind) {
+    case RefusalKind::ordinary:
+        part += one ? "is an ordinary VST3 effect, which keeps" : "are ordinary VST3 effects, which keep";
+        part += " working in your other music programs";
+        break;
+    case RefusalKind::not_yet:
+        part += one ? "was" : "were";
+        part += " made for GUI Host, which cannot open plug-ins yet";
+        break;
+    case RefusalKind::other_version:
+        part += one ? "was" : "were";
+        part += " made for another version of GUI Host";
+        break;
+    case RefusalKind::damaged:
+        part += one ? "has a description that can't be read" : "have descriptions that can't be read";
+        break;
+    case RefusalKind::no_effect: part += one ? "holds no audio effect" : "hold no audio effect"; break;
+    case RefusalKind::not_a_plug_in:
+    case RefusalKind::none: part += one ? "is not a plug-in" : "are not plug-ins"; break;
+    }
+    return part;
+}
+
+} // namespace
+
+std::string EffectCatalogue::search_summary() const {
+    if (!searched_) {
+        return std::string{};
+    }
+    if (looked_ == 0U) {
+        return "No plug-ins were found in this system's plug-in folders.";
+    }
+    const std::size_t offered = refused_[static_cast<std::size_t>(RefusalKind::none)];
+    const std::size_t refused = looked_ - offered;
+    std::string summary = "Looked at " + std::to_string(looked_) + (looked_ == 1U ? " plug-in" : " plug-ins");
+    if (refused == 0U) {
+        return summary + ", and every one has effects to add.";
+    }
+    summary += refused == looked_ ? (looked_ == 1U ? ", and it can't be used here: " : ", and none can be used here: ")
+                                  : "; " + std::to_string(refused) + " can't be used here: ";
+    std::vector<std::string> parts{};
+    for (std::size_t kind = 1U; kind < refused_.size(); ++kind) {
+        if (refused_[kind] > 0U) {
+            parts.push_back(refused_part(static_cast<RefusalKind>(kind), refused_[kind]));
+        }
+    }
+    for (std::size_t index = 0U; index < parts.size(); ++index) {
+        if (index > 0U) {
+            summary += index + 1U == parts.size() ? " and " : ", ";
+        }
+        summary += parts[index];
+    }
+    summary += refused == 1U ? "; nothing of it was loaded." : "; nothing of them was loaded.";
+    return summary;
 }
 
 std::string EffectCatalogue::file_filter() const {
@@ -109,35 +177,36 @@ std::string EffectCatalogue::file_filter() const {
     return filter;
 }
 
-Outcome EffectCatalogue::add_file(const std::string& path) {
-    Outcome last = Outcome::refused("This build has no effect format to read that file.");
+Look EffectCatalogue::add_file(const std::string& path) {
+    Look last{.looked_at = path,
+              .refused = RefusalKind::not_a_plug_in,
+              .problem = "That file is not a plug-in GUI Host knows."};
     for (const std::unique_ptr<EffectFormat>& format : formats_) {
         last = (*format).add_file(path);
-        if (last.succeeded()) {
-            note(path, std::string_view{});
-            return last;
+        if (last.refused != RefusalKind::not_a_plug_in) {
+            break;
         }
     }
-    note(path, last.reason());
+    note(last);
     return last;
 }
 
-// An empty reason takes a refusal back: the plug-in is offered now.
-void EffectCatalogue::note(std::string looked_at, std::string_view reason) {
+// A look that offers effects takes a refusal back.
+void EffectCatalogue::note(const Look& look) {
     std::vector<EffectRefusal>::iterator same = refusals_.begin();
-    while (same != refusals_.end() && (*same).looked_at != looked_at) {
+    while (same != refusals_.end() && (*same).looked_at != look.looked_at) {
         ++same;
     }
     if (same != refusals_.end()) {
         refusals_.erase(same);
     }
-    if (reason.empty()) {
+    if (look.refused == RefusalKind::none) {
         return;
     }
     if (refusals_.size() >= maximum_effect_refusals) {
         refusals_.erase(refusals_.begin());
     }
-    refusals_.push_back(EffectRefusal{.looked_at = std::move(looked_at), .reason = std::string(reason)});
+    refusals_.push_back(EffectRefusal{.looked_at = look.looked_at, .kind = look.refused, .reason = look.problem});
 }
 
 std::vector<EffectDescription> EffectCatalogue::effects() const {
@@ -165,9 +234,7 @@ EffectCatalogue built_in_effects() {
     EffectCatalogue catalogue{};
     // First, so a picked file's refusal is the last format's to read files.
     catalogue.add(make_built_in_format());
-#if defined(GUI_HOST_WITH_VST3)
     catalogue.add(vst3::make_format());
-#endif
     return catalogue;
 }
 

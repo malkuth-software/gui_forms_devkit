@@ -434,6 +434,23 @@ void hold_effects(const PatchDocument& document, EffectRack& rack) {
     }
 }
 
+namespace {
+
+[[nodiscard]] std::string_view refusal_kind_name(RefusalKind kind) noexcept {
+    switch (kind) {
+    case RefusalKind::none: return "none";
+    case RefusalKind::ordinary: return "ordinary";
+    case RefusalKind::not_yet: return "not_yet";
+    case RefusalKind::other_version: return "other_version";
+    case RefusalKind::damaged: return "damaged";
+    case RefusalKind::no_effect: return "no_effect";
+    case RefusalKind::not_a_plug_in: return "not_a_plug_in";
+    }
+    return "damaged";
+}
+
+} // namespace
+
 PatchReply effects_reply(PatchToolHost& host, std::string_view arguments) {
     static_cast<void>(arguments);
     EffectRack& rack = host.tool_rack();
@@ -456,10 +473,15 @@ PatchReply effects_reply(PatchToolHost& host, std::string_view arguments) {
     for (const EffectRefusal& refusal : rack.catalogue().refusals()) {
         writer.begin_object();
         writer.member_string("looked_at", refusal.looked_at);
+        writer.member_string("kind", refusal_kind_name(refusal.kind));
         writer.member_string("reason", refusal.reason);
         writer.end_object();
     }
     writer.end_array();
+    const std::string summary = rack.catalogue().search_summary();
+    if (!summary.empty()) {
+        writer.member_string("last_search", summary);
+    }
     writer.end_object();
     return success(writer, json);
 }
