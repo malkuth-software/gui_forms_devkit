@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gui_forms/application/application.hpp"
 #include "gui_forms/types/geometry/geometry.hpp"
 #include "gui_forms/window.hpp"
 

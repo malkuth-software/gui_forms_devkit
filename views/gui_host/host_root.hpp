@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gui_forms/application/application.hpp"
 #include "gui_forms/basic_controls.hpp"
 #include "gui_forms/components/timer/timer.hpp"
 #include "gui_forms/controls/indicator_lamp.hpp"
@@ -71,6 +72,7 @@ private:
     void add_effect();
     void edit_selection();
     void edit_effect(NodeId node);
+    void show_parameters(const std::string& title, const RackEntry& entry);
     void bypass_selection();
     void disconnect_selection();
     void remove_selection();
@@ -102,6 +104,8 @@ private:
     void begin_audio();
     void start_now();
     bool stop_audio();
+    // Stops for good, not to start again at once.
+    void end_audio();
     // Stops the sound and has the timer start it again.
     void stop_to_restart();
     void attend_effects();

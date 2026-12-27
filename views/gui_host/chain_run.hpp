@@ -3,6 +3,7 @@
 #include "gui_forms/audio/audio.hpp"
 
 #include <stxlib/atomic_word.hpp>
+#include <stxlib/clocks.hpp>
 #include <stxlib/managed_thread.hpp>
 #include <stxlib/threads.hpp>
 
@@ -59,7 +60,8 @@ public:
     ChainRun(const ChainRun&) = delete;
     ChainRun& operator=(const ChainRun&) = delete;
 
-    // UI thread. Starts the thread; it waits for blocks.
+    // UI thread, before the stream opens. Starts the thread; it waits for
+    // blocks.
     [[nodiscard]] Outcome start();
 
     // The callback: hands `input` over (empty for silence) and fills
@@ -74,6 +76,9 @@ public:
     // UI thread. Whether the run finished a block since the last call. While
     // it does not, an effect may be hanging with a lock its other half wants.
     [[nodiscard]] bool progressed() noexcept;
+    // UI thread. Whether the run finished a block just now, or is about to:
+    // false once it is lost or has been quiet for longer than any block.
+    [[nodiscard]] bool answering() noexcept;
     // UI thread, after the stream has closed: asks the run to leave and waits
     // for that, for a bounded time. True when it left and everything here can
     // be destroyed. False when it was given up: `given_up` says why, and this
@@ -131,6 +136,8 @@ private:
     std::uint32_t measured_blocks_{};
     // The UI's own: what finished_ was when progressed was last asked.
     std::uint32_t seen_finished_{};
+    // When it was last seen to change.
+    stxlib::IntervalTime moved_on_at_{};
 
     // Last: it is let go before what its entry uses.
     stxlib::ManagedThread thread_{};

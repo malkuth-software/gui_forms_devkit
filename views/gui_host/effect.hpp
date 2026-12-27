@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gui_forms/application/application.hpp"
 #include "gui_forms/window.hpp"
 
 #include <cstddef>
@@ -78,30 +79,6 @@ struct EffectParameter final {
     double initial{};
 };
 
-// How an effect shows its own interface. The host asks, and opens each kind
-// the same way.
-enum class EditorKind : std::uint8_t {
-    // The effect draws into a place of the system's own; its format's adapter
-    // makes that place and keeps every native type to itself.
-    native,
-};
-
-// The effect's own interface, opened over an application window. Closing it
-// changes neither the effect nor the audio.
-class EffectEditor {
-public:
-    virtual ~EffectEditor() = default;
-    EffectEditor(const EffectEditor&) = delete;
-    EffectEditor& operator=(const EffectEditor&) = delete;
-
-    [[nodiscard]] virtual EditorKind kind() const noexcept = 0;
-    [[nodiscard]] virtual Outcome open(Window& owner) = 0;
-    virtual void close() noexcept = 0;
-
-protected:
-    EffectEditor() = default;
-};
-
 class Effect {
 public:
     virtual ~Effect() = default;
@@ -134,9 +111,6 @@ public:
     // values the effect gave out, to its interface. True when the effect asks
     // to be released and prepared again; the caller stops the audio for it.
     [[nodiscard]] virtual bool attend() noexcept = 0;
-
-    // The effect's editor, owned by the effect; null when it has none.
-    [[nodiscard]] virtual EffectEditor* editor() noexcept = 0;
 
     // Called when this effect crashed or hung. From here on neither it nor
     // any effect of the same loaded code calls into that code; what they lent

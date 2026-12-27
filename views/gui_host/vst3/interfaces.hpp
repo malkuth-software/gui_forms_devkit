@@ -3,6 +3,7 @@
 #include <pluginterfaces/base/funknown.h>
 #include <pluginterfaces/base/ibstream.h>
 #include <pluginterfaces/base/ipluginbase.h>
+#include <pluginterfaces/gui/iplugview.h>
 #include <pluginterfaces/vst/ivstaudioprocessor.h>
 #include <pluginterfaces/vst/ivstcomponent.h>
 #include <pluginterfaces/vst/ivsteditcontroller.h>
@@ -68,6 +69,9 @@ public:
         const std::uint32_t left = (*object).release();
         return left;
     }
+    // Lets the object lie without giving the reference back: its code is not
+    // to be called again.
+    void forget() noexcept { object_ = nullptr; }
 
 private:
     Interface* object_{};

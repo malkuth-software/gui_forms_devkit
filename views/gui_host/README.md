@@ -18,9 +18,8 @@ program first warns that a microphone near speakers can howl.
 - Drag from an output to an input to run a cable. The patch is one chain: a port takes one
   cable, nothing is mixed or split, and nothing feeds itself. A cable that is refused says
   why above the patch.
-- **Edit** (F2, or a double-click on a node) opens an effect's editor, or its parameters
-  when it has none. On Input and Output it opens Audio Settings; on a missing effect, its
-  repair.
+- **Edit** (F2, or a double-click on a node) opens an effect's parameters. On Input and
+  Output it opens Audio Settings; on a missing effect, its repair.
 - **Bypass** passes the sound round the selected effects and keeps their cables.
 - A change to the route stops the sound at once and starts it again on the new route when
   that is whole. Moving a node changes nothing you hear.
@@ -61,6 +60,9 @@ which the build fetches at a fixed commit. `GUI_FORMS_DEVKIT_VST3_PLUGINTERFACES
 copy to use instead, for a build without a network, and `GUI_FORMS_DEVKIT_VST3=OFF` builds
 without the adapter. VST is a registered trademark of Steinberg Media Technologies GmbH.
 
+An effect's parameters are shown by GUI_Host itself, with their names, units and ranges. A
+plug-in's own editor window is not opened.
+
 ## Effects that crash or hang
 
 Effects are code this program did not write, so their audio runs on an STXlib
@@ -68,9 +70,14 @@ Effects are code this program did not write, so their audio runs on an STXlib
 that crashes there, or does not answer for two seconds, is taken out of the chain: the audio
 stops, its node says what happened, and Start Audio plays the rest without it. It is not
 called again while the program runs, and neither is any other effect of the same plug-in
-file. Each crash keeps a thread for the life of the program. There are 8 unless the SDK was
+file. Each crash keeps a thread for the life of the
+program. There are 8 unless the SDK was
 built with another number, shared with other content; when none is left, starting the audio
 says so.
+
+The run plays at the system's normal priority, the same on every system. A block it does not
+finish in time is silence, is counted on the status line, and lengthens the delay by one block;
+a larger buffering in Audio Settings makes that rarer.
 
 The price is delay: the output is at least one block behind the input, and more when the
 device asks for several blocks at once. The status line shows it, and counts the blocks that
@@ -78,15 +85,16 @@ were not ready in time.
 
 This does not cover everything. The program still ends, or goes wrong, when a plug-in
 
-- crashes on the user interface's thread: while it loads, in its parameters or in its editor;
+- crashes on the user interface's thread: while it loads or in its parameters;
 - crashes on a thread it made itself;
 - calls `abort()` or lets a C++ exception escape;
 - writes into memory that is not its own;
+- goes on after its crash: its own threads, timers and hooks keep running;
 - crashes while it holds a lock of the system, which then stays locked.
 
 A plug-in that hangs on the user interface's thread hangs the whole program: nothing watches
-that thread, and the plug-in is not taken out. Its editor, its parameters and its loading all
-run there, and so does a wait for a lock that its crashed or hanging audio half holds.
+that thread, and the plug-in is not taken out. Its parameters and its loading both run
+there, and so does a wait for a lock that its crashed or hanging audio half holds.
 
 ## How it is made
 
@@ -131,3 +139,4 @@ callback never waits, locks or allocates.
     why, and Start Audio plays the rest. The program goes on.
 13. Close the window, or leave the entry, while it plays: the sound stops and the program
     goes on.
+14. Open an effect: its parameters are shown, with their units, and moving one is heard.

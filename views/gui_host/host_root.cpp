@@ -206,13 +206,11 @@ void HostRoot::attach(Window& window) {
 
 void HostRoot::show_opening() { (*canvas_).frame_all(); }
 
-// The stream first: it runs the effects. Then their editors, which hold the
-// window, and last what listens to the window.
+// The stream first, which runs the effects, then what listens to the window.
 void HostRoot::let_go() noexcept {
     restart_pending_ = false;
     searching_ = false;
     session_.stop();
-    rack_.close_editors();
     shortcuts_.clear();
     timer_.reset();
     if (canvas_ != nullptr) {
@@ -328,7 +326,7 @@ void HostRoot::add_effect() {
 }
 
 // Edit on Input or Output is Audio Settings; on a missing effect, its
-// repair; on an effect without an editor, its parameters.
+// repair; on an effect, its parameters.
 void HostRoot::edit_selection() {
     const std::vector<NodeId> nodes = selected_nodes();
     if (nodes.size() != 1U) {
@@ -369,17 +367,17 @@ void HostRoot::edit_effect(NodeId node) {
                                                               "again.");
         return;
     }
-    EffectEditor* const editor = (*entry.effect).editor();
-    if (editor == nullptr) {
-        (*parameter_panel_).show_effect(title, entry.effect);
-        show_layer(parameter_panel_, title + " parameters");
+    if (!session_.answering()) {
+        report(NoticeSeverity::warning, title + " cannot be opened now",
+               "The effects are not answering. If that lasts, the one that hangs is taken out of the chain.");
         return;
     }
-    const Outcome opened = (*editor).open(*window_);
-    if (!opened.succeeded()) {
-        report(NoticeSeverity::warning, title + "'s editor did not open",
-               std::string(opened.reason()) + " The effect still runs.");
-    }
+    show_parameters(title, entry);
+}
+
+void HostRoot::show_parameters(const std::string& title, const RackEntry& entry) {
+    (*parameter_panel_).show_effect(title, entry.effect);
+    show_layer(parameter_panel_, title + " parameters");
 }
 
 void HostRoot::bypass_selection() {
@@ -428,11 +426,9 @@ void HostRoot::remove_selection() {
 
 void HostRoot::on_graph_edited() { after_edit(); }
 
-// After every change to the graph: each effect node has its copy, and each
-// removed one's editor is closed; then the audio, the notes and the
-// commands follow.
+// After every change to the graph: each effect node has its copy; then the
+// audio, the notes and the commands follow.
 void HostRoot::after_edit() {
-    rack_.close_editors_outside(document_.graph());
     for (const NodeRecord& node : document_.graph().node_slots()) {
         if (node.live && node.kind == effect_kind) {
             const NodeId id = document_.graph().find_node(node.key);
@@ -529,7 +525,7 @@ void HostRoot::replace_patch(Replacement replacement) {
         return;
     }
     clear_report();
-    static_cast<void>(stop_audio());
+    end_audio();
     (*canvas_).detach();
     static_cast<void>(document_.reset());
     rack_.clear();
@@ -572,7 +568,7 @@ void HostRoot::open_file() {
     }
     const CheckedLayout& layout = *check.layout();
     clear_report();
-    static_cast<void>(stop_audio());
+    end_audio();
     (*canvas_).detach();
     if (!document_.adopt(layout)) {
         show_patch(nullptr);
@@ -690,7 +686,7 @@ Outcome HostRoot::chain_steps(std::vector<PlanStep>& steps) {
 void HostRoot::toggle_audio() {
     if (session_.running() || restart_pending_) {
         clear_report();
-        static_cast<void>(stop_audio());
+        end_audio();
         show_status();
         update_commands();
         return;
@@ -787,6 +783,8 @@ bool HostRoot::stop_session() {
     }
     return loss.empty();
 }
+
+void HostRoot::end_audio() { static_cast<void>(stop_audio()); }
 
 bool HostRoot::stop_audio() {
     restart_pending_ = false;

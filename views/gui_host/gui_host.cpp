@@ -1,6 +1,7 @@
 #include "gui_host.hpp"
 
 #include <memory>
+#include <string_view>
 
 #include "host_root.hpp"
 

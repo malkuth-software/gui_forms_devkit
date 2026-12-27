@@ -88,6 +88,9 @@ public:
     [[nodiscard]] Outcome adopt(const AudioSettings& settings);
 
     [[nodiscard]] bool running() const noexcept { return run_ != nullptr; }
+    // Whether the effects can be called on the UI thread without a risk of
+    // waiting for one that hangs in the run: nothing runs, or it answers.
+    [[nodiscard]] bool answering() noexcept;
     // Prepares `steps`, opens the devices and starts. A refusal leaves the
     // session stopped, with nothing held.
     [[nodiscard]] Outcome start(std::vector<PlanStep> steps);

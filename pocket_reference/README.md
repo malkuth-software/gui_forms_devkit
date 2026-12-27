@@ -127,7 +127,7 @@ program remembers the choice.
   `engine-room-panel`), and in the devkit there is `mockup-factory`.
 - **Showcase Views**, in the devkit: `process-control`, `data-workbench`,
   `touch-start`, `correspondence`, `code-zoom` (with its font sandbox) and
-  `gui-host`: live audio through a chain of effects, VST3 plug-ins included
+  `gui-host`: live audio through a chain of effects made with the GUI.Forms plug-in kit
   (`../views/gui_host/README.md`).
 
 From the command line:

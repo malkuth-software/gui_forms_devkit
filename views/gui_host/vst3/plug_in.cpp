@@ -614,8 +614,6 @@ bool PlugInEffect::attend() noexcept {
     return restart;
 }
 
-EffectEditor* PlugInEffect::editor() noexcept { return nullptr; }
-
 void PlugInEffect::give_up() noexcept { (*plug_in_).module().give_up(); }
 
 bool PlugInEffect::given_up() const noexcept {
