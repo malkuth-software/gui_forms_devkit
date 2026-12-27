@@ -2,7 +2,7 @@
 
 #include "gui_forms/application/application.hpp"
 #include "gui_forms/basic_controls.hpp"
-#include "gui_forms/components/timer/timer.hpp"
+#include "gui_forms/timer/timer/timer.hpp"
 #include "gui_forms/controls/indicator_lamp.hpp"
 #include "gui_forms/controls/info_banner.hpp"
 #include "gui_forms/controls/label.hpp"
