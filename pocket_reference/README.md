@@ -214,6 +214,9 @@ The other ways to build it:
   `ReferenceBrowser` with `WindowUse::hosted`, which leaves the host
   window's title and keys alone, and compiles the theme package
   (`themes/pocket_reference`) itself.
+- `-DPOCKET_REFERENCE_INTERFACES=OFF`, with `POCKET_REFERENCE_CONTENT`,
+  builds the reference alone: no exhibits, mockups, views or World Map, so
+  no Mockups menu and no Showcase layout (the site's web book).
 
 The pages name the GUI.Forms build the program links. The reference docs come from the SDK itself when it ships them
 (`share/GUIForms/docs/api` and `share/GUIForms/ledgers/controls.json`), and

@@ -27,6 +27,10 @@
 // - the book's agent tools (src/reference_tools.hpp), for as long as it
 //   lives.
 //
+// Built without the interfaces (POCKET_REFERENCE_INTERFACES not defined:
+// the malkuthsoft.com site's web book), the Mockups menu and the Showcase
+// layout are left out and the book is the frame's one layout.
+//
 // A link that leaves the book (a web address, a page of GUI.Forms' docs the
 // book does not hold) is said in the viewer's status and never followed.
 #include "layout_setting.hpp"
@@ -34,7 +38,9 @@
 #include "reference_help.hpp"
 #include "reference_tools.hpp"
 #include "reference_frame_form.hpp"   // generated from forms/reference_frame.form
+#if defined(POCKET_REFERENCE_INTERFACES)
 #include "showcase_view.hpp"
+#endif
 
 #include <gui_forms/component/component/component.hpp>
 #include <gui_forms/components/business_card/business_card.hpp>
@@ -53,6 +59,7 @@
 namespace pocket_reference {
 
 class InterfaceLauncher;
+class ShowcaseView;
 
 class ReferenceBrowser final : public gui_forms::Component {
   public:

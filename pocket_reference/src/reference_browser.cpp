@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 #include "reference_browser.hpp"
 
+#if defined(POCKET_REFERENCE_INTERFACES)
 #include "interfaces/interface_catalogue.hpp"
 #include "interfaces/interface_launcher.hpp"
+#endif
 
 #include <gui_forms/controls/text_box.hpp>
 #include <gui_forms/controls/text_box_base.hpp>
@@ -107,9 +109,11 @@ void ReferenceBrowser::build_menus() {
     std::shared_ptr<gf::Command> about = command("about", "&About Pocket Reference", "");
     std::shared_ptr<gf::Command> contents = command("contents", "&Contents", "");
     std::shared_ptr<gf::Command> index = command("index", "&Index", "");
+#if defined(POCKET_REFERENCE_INTERFACES)
     layout_reference_ = command("layout.reference", "&Reference", "");
     layout_showcase_ = command("layout.showcase", "&Showcase", "");
     (*layout_reference_).set_checked(true);
+#endif
     bind_key(*search, gf::PhysicalKey::e, gf::Modifier::control);
     bind_key(*search, gf::PhysicalKey::e, gf::Modifier::meta);
 
@@ -126,10 +130,12 @@ void ReferenceBrowser::build_menus() {
     gf::MenuStripItemSpec view{};
     view.stable_id = "menu.view";
     view.text = "&View";
+#if defined(POCKET_REFERENCE_INTERFACES)
     view.items.push_back(
         gf::MenuItemSpec{"layout.reference", gf::MenuItemKind::radio, layout_reference_, "&Reference"});
     view.items.push_back(gf::MenuItemSpec{"layout.showcase", gf::MenuItemKind::radio, layout_showcase_, "&Showcase"});
     view.items.push_back(gf::MenuItemSpec{"view.separator", gf::MenuItemKind::separator});
+#endif
     view.items.push_back(gf::MenuItemSpec{"contents", gf::MenuItemKind::command, contents, "&Contents Pane"});
     view.items.push_back(gf::MenuItemSpec{"index", gf::MenuItemKind::command, index, "&Index"});
     menus.push_back(std::move(view));
@@ -140,6 +146,7 @@ void ReferenceBrowser::build_menus() {
     go.items.push_back(gf::MenuItemSpec{"forward", gf::MenuItemKind::command, forward, "&Forward"});
     go.items.push_back(gf::MenuItemSpec{"home", gf::MenuItemKind::command, home, "&Home"});
     menus.push_back(std::move(go));
+#if defined(POCKET_REFERENCE_INTERFACES)
     // The Mockups menu: a submenu per group of the interface catalogue
     // (the exhibits, the mockups, the showcase views), each item opening
     // its interface in its own window, or in place in the Showcase layout.
@@ -162,6 +169,7 @@ void ReferenceBrowser::build_menus() {
                                                  {}, std::string(group_label(group)), std::move(items)});
     }
     menus.push_back(std::move(mockups));
+#endif
     gf::MenuStripItemSpec help{};
     help.stable_id = "menu.help";
     help.text = "&Help";
@@ -216,11 +224,17 @@ void ReferenceBrowser::show_index(std::string_view keyword) { (*viewer_).show_in
 
 void ReferenceBrowser::set_launcher(InterfaceLauncher *launcher) noexcept {
     launcher_ = launcher;
+#if defined(POCKET_REFERENCE_INTERFACES)
     if (showcase_)
         (*showcase_).set_launcher(launcher);
+#endif
 }
 
 void ReferenceBrowser::set_layout(WindowLayout layout) {
+#if !defined(POCKET_REFERENCE_INTERFACES)
+    // Without the interfaces the book is the one layout.
+    static_cast<void>(layout);
+#else
     if (layout == layout_)
         return;
     layout_ = layout;
@@ -244,6 +258,7 @@ void ReferenceBrowser::set_layout(WindowLayout layout) {
         show_entry();
     }
     update_commands();
+#endif
 }
 
 void ReferenceBrowser::choose_layout(WindowLayout layout) {
@@ -254,6 +269,11 @@ void ReferenceBrowser::choose_layout(WindowLayout layout) {
 }
 
 void ReferenceBrowser::open_interface(std::string_view id) {
+#if !defined(POCKET_REFERENCE_INTERFACES)
+    // No menu names one without the interfaces.
+    static_cast<void>(id);
+    (*viewer_).set_status("This build of Pocket Reference has no interfaces.");
+#else
     if (layout_ == WindowLayout::showcase) {
         (*showcase_).open(id, {});
         return;
@@ -262,6 +282,7 @@ void ReferenceBrowser::open_interface(std::string_view id) {
                                                      : std::string("Interfaces open in the running program.");
     if (!refusal.empty())
         (*viewer_).set_status(refusal);
+#endif
 }
 
 void ReferenceBrowser::on_navigated(const std::string &entry) {
