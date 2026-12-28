@@ -48,7 +48,7 @@ struct OpenEntry final {
 } // namespace
 
 void ShowcaseView::build() {
-    gf::ListView &entries = *window_.showcase_entries;
+    gf::ListView &entries = *frame_.showcase_entries;
     entries.view = gf::ListViewView::tile;
     entries.tile_size = entry_size;
     entries.multi_select = false;
@@ -80,23 +80,23 @@ void ShowcaseView::build() {
     entries.set_items(std::move(items));
     gf::on(entries.selection_changed(), *this, &ShowcaseView::on_selection);
     gf::on(entries.item_activated(), *this, &ShowcaseView::on_activated);
-    gf::on((*window_.showcase_open).clicked(), *this, &ShowcaseView::on_open);
+    gf::on((*frame_.showcase_open).clicked(), *this, &ShowcaseView::on_open);
 }
 
 void ShowcaseView::enter() {
-    (*window_.showcase_panel).visible = true;
+    (*frame_.showcase_panel).visible = true;
     if (chosen_ != nullptr)
         present(*chosen_, {});
-    window_.request_focus(window_.showcase_entries);
+    window_.request_focus(frame_.showcase_entries);
 }
 
 void ShowcaseView::leave() {
     release();
-    (*window_.showcase_panel).visible = false;
+    (*frame_.showcase_panel).visible = false;
 }
 
 void ShowcaseView::open(std::string_view id, std::string_view detail) {
-    gf::ListView &entries = *window_.showcase_entries;
+    gf::ListView &entries = *frame_.showcase_entries;
     const stxlib::Optional<std::size_t> row = entries.index_of(id);
     const InterfaceSpec *const spec = find_interface(id);
     if (spec == nullptr || row.absent())
@@ -116,7 +116,7 @@ void ShowcaseView::on_selection(const gf::ListViewSelectionChange &change) {
     static_cast<void>(change);
     if (selecting_)
         return;
-    const gf::ListView &entries = *window_.showcase_entries;
+    const gf::ListView &entries = *frame_.showcase_entries;
     const std::vector<std::size_t> selected = entries.selected_indices();
     // An empty selection keeps the entry shown.
     if (selected.empty())
@@ -141,7 +141,7 @@ void ShowcaseView::on_open(gf::ButtonBase &button) {
 void ShowcaseView::on_page_asks(std::string_view id, std::string_view detail) {
     // Cancelled by the window when the panel goes first.
     const gf::DispatchOperation posted =
-        window_.begin_invoke(window_.showcase_panel, OpenEntry{this, std::string(id), std::string(detail)});
+        window_.begin_invoke(frame_.showcase_panel, OpenEntry{this, std::string(id), std::string(detail)});
     static_cast<void>(posted);
 }
 
@@ -154,14 +154,15 @@ void ShowcaseView::present(const InterfaceSpec &spec, std::string_view detail) {
     }
     release();
     chosen_ = &spec;
-    window_.text = std::string(spec.title) + " - Pocket Reference";
-    (*window_.showcase_title).text = std::string(spec.title);
-    (*window_.showcase_summary).text = std::string(spec.summary);
-    (*window_.showcase_open).enabled = true;
+    if (titles_)
+        window_.text = std::string(spec.title) + " - Pocket Reference";
+    (*frame_.showcase_title).text = std::string(spec.title);
+    (*frame_.showcase_summary).text = std::string(spec.summary);
+    (*frame_.showcase_open).enabled = true;
     say(made ? std::string() : std::string("This entry opens in its own window."));
     if (!made)
         return;
-    gf::Panel &stage = *window_.showcase_stage;
+    gf::Panel &stage = *frame_.showcase_stage;
     if (!spec.scrolls) {
         // Laid out once at its design size, which its anchors are measured
         // from, before it follows the stage; the stage scrolls it below that.
@@ -185,7 +186,7 @@ void ShowcaseView::release() {
     const std::shared_ptr<gf::Control> leaving = std::move(shown_);
     shown_.reset();
     (*leaving).dispose();
-    (*window_.showcase_stage).auto_scroll_min_size = gf::Size{};
+    (*frame_.showcase_stage).auto_scroll_min_size = gf::Size{};
 }
 
 void ShowcaseView::open_window(const InterfaceSpec &spec) {
@@ -196,7 +197,7 @@ void ShowcaseView::open_window(const InterfaceSpec &spec) {
 }
 
 void ShowcaseView::say(std::string text) {
-    (*window_.reference_status).set_item_text("status.source", std::move(text));
+    (*frame_.reference_status).set_item_text("status.source", std::move(text));
 }
 
 } // namespace pocket_reference

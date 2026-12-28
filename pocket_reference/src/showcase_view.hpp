@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-// ShowcaseView: the window's Showcase layout (forms/reference_window.form,
+// ShowcaseView: the window's Showcase layout (forms/reference_frame.form,
 // showcase.panel). Every interface of the catalogue but the reference stands
 // in a list by group; the chosen one is shown beside it under its title and
 // summary.
@@ -12,12 +12,13 @@
 // is only described here, and opens in its own window on a double click,
 // Enter or the button.
 #include "interfaces/interface_catalogue.hpp"
-#include "reference_window_form.hpp"  // generated from forms/reference_window.form
+#include "reference_frame_form.hpp"   // generated from forms/reference_frame.form
 
 #include <gui_forms/component/component/component.hpp>
 #include <gui_forms/control/control/control.hpp>
 #include <gui_forms/controls/button.hpp>
 #include <gui_forms/controls/list_view.hpp>
+#include <gui_forms/window/window.hpp>
 
 #include <memory>
 #include <string>
@@ -29,8 +30,11 @@ class InterfaceLauncher;
 
 class ShowcaseView final : public gui_forms::Component {
   public:
-    // Borrows the window, which outlives the view's use of it.
-    explicit ShowcaseView(ReferenceWindow &window) : window_(window) {}
+    // Borrows the frame and the window it is shown in, which outlive the
+    // view's use of them. `titles`: the view sets the window's title to the
+    // entry's (Pocket Reference's own window, not a host's).
+    ShowcaseView(ReferenceFrame &frame, gui_forms::Window &window, bool titles)
+        : frame_(frame), window_(window), titles_(titles) {}
 
     // Fills the list; once, while the view is held by a shared pointer.
     void build();
@@ -57,7 +61,9 @@ class ShowcaseView final : public gui_forms::Component {
     void open_window(const InterfaceSpec &spec);
     void say(std::string text);
 
-    ReferenceWindow &window_;
+    ReferenceFrame &frame_;
+    gui_forms::Window &window_;
+    bool titles_;
     InterfaceLauncher *launcher_{};
     // The entry described in the head, a row of the catalogue, and its tree
     // when it is shown in place.

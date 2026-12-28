@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-// ReferenceBrowser: Pocket Reference's behaviour over its window
-// (forms/reference_window.form: the menus, the frame and the status bar).
+// ReferenceBrowser: Pocket Reference's behaviour over its frame
+// (forms/reference_frame.form: the menus, the status bar and the place the
+// book fills). The frame is shown by Pocket Reference's own window
+// (forms/reference_window.form), or in place inside another program's
+// window (the malkuthsoft.com site's card): only its own window takes the
+// entry's title and the keyboard shortcuts, which a window binds for all of
+// its controls; in another program's window the menus and the viewer's
+// buttons do it.
 // The book is GUI.Forms' HelpBookViewer over the content's helpbook section
 // (src/reference_help.hpp), filling the frame: its bar (Hide, Back,
 // Forward, Home, Print, Find and the search field), its Contents, Index and
@@ -27,7 +33,7 @@
 #include "reference_document.hpp"
 #include "reference_help.hpp"
 #include "reference_tools.hpp"
-#include "reference_window_form.hpp"  // generated from forms/reference_window.form
+#include "reference_frame_form.hpp"   // generated from forms/reference_frame.form
 #include "showcase_view.hpp"
 
 #include <gui_forms/component/component/component.hpp>
@@ -35,6 +41,7 @@
 #include <gui_forms/controls/help_book_viewer.hpp>
 #include <gui_forms/controls/panel.hpp>
 #include <gui_forms/image_list/image_list/image_list.hpp>
+#include <gui_forms/window/window.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -49,10 +56,21 @@ class InterfaceLauncher;
 
 class ReferenceBrowser final : public gui_forms::Component {
   public:
+    // Whose window the frame is shown in.
+    enum class WindowUse : std::uint8_t {
+        // Pocket Reference's own: the browser sets its title to the entry's
+        // and binds the shortcuts to it.
+        own,
+        // Another program's: the browser leaves its title and keys alone.
+        hosted,
+    };
     // Shares the content (the book, its index and its section); borrows the
-    // window, which outlives the browser's use of it (the run owns the
-    // window; the browser is ended after the run).
-    ReferenceBrowser(std::shared_ptr<const ReferenceContent> content, ReferenceWindow &window);
+    // frame and the window it is shown in, which outlive the browser's use
+    // of them (the run owns the window; the browser is ended after the run,
+    // or before the host's control that holds the frame is released). The
+    // frame is in the window before attach().
+    ReferenceBrowser(std::shared_ptr<const ReferenceContent> content, ReferenceFrame &frame,
+                     gui_forms::Window &window, WindowUse use);
     ReferenceBrowser(const ReferenceBrowser &) = delete;
     ReferenceBrowser &operator=(const ReferenceBrowser &) = delete;
 
@@ -81,6 +99,8 @@ class ReferenceBrowser final : public gui_forms::Component {
 
   private:
     void on_command(const gui_forms::CommandInvocation &invocation);
+    // The window's title, in Pocket Reference's own window only.
+    void set_title(std::string title);
     void on_navigated(const std::string &entry);
     // The title, the status and the About column of the entry the book shows.
     void show_entry();
@@ -101,7 +121,9 @@ class ReferenceBrowser final : public gui_forms::Component {
     std::shared_ptr<const ReferenceContent> content_;
     // Declared after the content it publishes to the tools.
     ReferenceTools tools_;
-    ReferenceWindow &window_;
+    ReferenceFrame &frame_;
+    gui_forms::Window &window_;
+    WindowUse use_;
     std::shared_ptr<gui_forms::HelpBookViewer> viewer_;
     // The About page's column at the book's right, holding the business
     // card; shown only while the About page is.

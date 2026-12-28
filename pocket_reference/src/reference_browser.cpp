@@ -35,8 +35,14 @@ constexpr std::array<std::string_view, 5> book_commands{{"home", "find", "search
 
 } // namespace
 
-ReferenceBrowser::ReferenceBrowser(std::shared_ptr<const ReferenceContent> content, ReferenceWindow &window)
-    : content_(std::move(content)), tools_(content_), window_(window) {}
+ReferenceBrowser::ReferenceBrowser(std::shared_ptr<const ReferenceContent> content, ReferenceFrame &frame,
+                                   gf::Window &window, WindowUse use)
+    : content_(std::move(content)), tools_(content_), frame_(frame), window_(window), use_(use) {}
+
+void ReferenceBrowser::set_title(std::string title) {
+    if (use_ == WindowUse::own)
+        window_.text = std::move(title);
+}
 
 std::shared_ptr<gf::Command> ReferenceBrowser::command(std::string id, std::string label, std::string shortcut) {
     std::shared_ptr<gf::Command> made = std::make_shared<gf::Command>(std::move(id), std::move(label));
@@ -48,6 +54,11 @@ std::shared_ptr<gf::Command> ReferenceBrowser::command(std::string id, std::stri
 }
 
 void ReferenceBrowser::bind_key(gf::Command &bound, std::uint32_t key, gf::Modifier modifiers) {
+    // A window binds a shortcut for all of its controls: only Pocket
+    // Reference's own window takes them; in a host's, the menus and the
+    // viewer's buttons do it.
+    if (use_ != WindowUse::own)
+        return;
     accelerators_.push_back(bound.bind_shortcut(window_, gf::KeyGesture{key, modifiers}));
 }
 
@@ -61,10 +72,10 @@ void ReferenceBrowser::attach(std::string_view start) {
     (*about_column_).visible = false;
     about_card_ = gf::make_control<gf::BusinessCard>(gf::StableId("about.card"), gf::BusinessCardPresentation::page);
     (*about_column_).add_child(about_card_);
-    (*window_.reference_frame).add_child(about_column_);
+    frame_.add_child(about_column_);
     viewer_ = gf::make_control<gf::HelpBookViewer>(gf::StableId("reference.viewer"));
     (*viewer_).dock = gf::DockStyle::fill;
-    (*window_.reference_frame).add_child(viewer_);
+    frame_.add_child(viewer_);
 
     figure_images_ = std::make_shared<gf::ImageList>(window_, gf::Size{16.0, 16.0});
     build_menus();
@@ -156,7 +167,7 @@ void ReferenceBrowser::build_menus() {
     help.text = "&Help";
     help.items.push_back(gf::MenuItemSpec{"about", gf::MenuItemKind::command, about, "&About Pocket Reference"});
     menus.push_back(std::move(help));
-    (*window_.reference_menu).set_items(std::move(menus));
+    (*frame_.reference_menu).set_items(std::move(menus));
 }
 
 void ReferenceBrowser::build_status() {
@@ -174,7 +185,7 @@ void ReferenceBrowser::build_status() {
     pack.text = "GUI.Forms LTS \xC2\xB7 " + std::to_string((*content_).page_count) + " pages \xC2\xB7 " +
                 std::to_string((*(*content_).index).section_count()) + " addresses";
     items.push_back(std::move(pack));
-    (*window_.reference_status).set_items(std::move(items));
+    (*frame_.reference_status).set_items(std::move(items));
 }
 
 bool ReferenceBrowser::navigate(std::string_view target) {
@@ -219,10 +230,10 @@ void ReferenceBrowser::set_layout(WindowLayout layout) {
     if (showcase) {
         show_about_column(false);
         (*viewer_).visible = false;
-        window_.text = std::string("Showcase - Pocket Reference");
-        (*window_.reference_status).set_item_text("status.source", std::string());
+        set_title("Showcase - Pocket Reference");
+        (*frame_.reference_status).set_item_text("status.source", std::string());
         if (!showcase_) {
-            showcase_ = std::make_shared<ShowcaseView>(window_);
+            showcase_ = std::make_shared<ShowcaseView>(frame_, window_, use_ == WindowUse::own);
             (*showcase_).set_launcher(launcher_);
             (*showcase_).build();
         }
@@ -238,7 +249,7 @@ void ReferenceBrowser::set_layout(WindowLayout layout) {
 void ReferenceBrowser::choose_layout(WindowLayout layout) {
     set_layout(layout);
     if (layout_setting_ != nullptr && !(*layout_setting_).keep(layout))
-        (*window_.reference_status)
+        (*frame_.reference_status)
             .set_item_text("status.source", "The layout could not be written to your settings.");
 }
 
@@ -275,8 +286,8 @@ void ReferenceBrowser::show_entry() {
         title = std::string(reference_record_title(*content_, entry));
         source = std::string(reference_page_source(*content_, entry));
     }
-    window_.text = title.empty() ? std::string("Pocket Reference") : title + " - Pocket Reference";
-    (*window_.reference_status).set_item_text("status.source", source);
+    set_title(title.empty() ? std::string("Pocket Reference") : title + " - Pocket Reference");
+    (*frame_.reference_status).set_item_text("status.source", source);
 }
 
 void ReferenceBrowser::show_about_column(bool shown) {

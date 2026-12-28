@@ -46,6 +46,7 @@
 #include "reference_browser.hpp"
 #include "reference_help.hpp"
 #include "reference_tools.hpp"
+#include "reference_window_form.hpp"  // generated from forms/reference_window.form
 
 #include <gui_forms/capture/offscreen_raster/offscreen_raster.hpp>
 #include <gui_forms/components/business_card/business_card.hpp>
@@ -246,7 +247,9 @@ int capture_interfaces(gf::Application &application,
         std::unique_ptr<pocket_reference::ReferenceWindow> window =
             std::make_unique<pocket_reference::ReferenceWindow>(application);
         std::unique_ptr<pocket_reference::ReferenceBrowser> browser =
-            std::make_unique<pocket_reference::ReferenceBrowser>(content, *window);
+            std::make_unique<pocket_reference::ReferenceBrowser>(
+                content, *(*window).reference_frame, *window,
+                pocket_reference::ReferenceBrowser::WindowUse::own);
         (*browser).attach(options.page);
         capture_window(*window, spec.size, options.scale, path);
         browser.reset();
@@ -413,7 +416,9 @@ int main(int argc, char **argv) {
                 std::unique_ptr<pocket_reference::ReferenceWindow> window =
                     std::make_unique<pocket_reference::ReferenceWindow>(application);
                 std::unique_ptr<pocket_reference::ReferenceBrowser> browser =
-                    std::make_unique<pocket_reference::ReferenceBrowser>(content, *window);
+                    std::make_unique<pocket_reference::ReferenceBrowser>(
+                        content, *(*window).reference_frame, *window,
+                        pocket_reference::ReferenceBrowser::WindowUse::own);
                 content.reset();
                 (*browser).set_launcher(&launcher);
                 (*browser).attach(options.page);
