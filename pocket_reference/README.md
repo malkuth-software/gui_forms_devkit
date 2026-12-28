@@ -15,6 +15,13 @@ program: its window is a form (`forms/`), its look a theme package
 (`src/reference_help.cpp`): each page a help record whose stable ID is its
 address.
 
+[![Pull request](https://github.com/malkuth-software/gui_forms_devkit/actions/workflows/pull-request.yml/badge.svg)](https://github.com/malkuth-software/gui_forms_devkit/actions/workflows/pull-request.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+**[Download](https://github.com/malkuth-software/gui_forms_devkit/releases)** ·
+**[Building](#building)** ·
+**[GUI.Forms documentation](https://gui-forms.readthedocs.io/)** ·
+**[Licence](#licence)**
+
 ![Pocket Reference showing the Button page](docs/capture.png)
 
 ## The book
@@ -182,10 +189,31 @@ cmake --build build --target pocket-reference
 ```
 
 The devkit's build requires `stx_map`, `GUIForms::A661` and
-`GUIForms::Audio` in the SDK and stops at configure when one is missing.
-Built on its own against an SDK without `stx_map` or `GUIForms::A661`, the
-program leaves out the world map or the bridge panels, and without the
-devkit's view libraries it leaves out the views, GUI Host among them.
+`GUIForms::Audio` in the SDK and stops at configure when one is missing
+(`POCKET_REFERENCE_REQUIRE_PARTS`, on by default there). Built any other way,
+without `stx_map` or `GUIForms::A661` the program leaves out the world map or
+the bridge panels, and without the devkit's view libraries it leaves out the
+views, GUI Host among them, with their Mockups menu entries. The rule is the
+same on every platform.
+
+The other ways to build it:
+
+- `-DPOCKET_REFERENCE_TOOLKIT_SOURCE_DIR=<GUI.Forms checkout>` builds
+  GUI.Forms (and the STXlib it brings) in the same tree, in place of an
+  installed SDK; the checkout's docs are then the default
+  `POCKET_REFERENCE_DOCS`.
+- `-DPOCKET_REFERENCE_STX_SOURCE_DIR=<stx checkout>` takes `stx_map` from
+  that checkout's `stx_map/`.
+- `-DPOCKET_REFERENCE_TESTS=OFF` leaves out the tests.
+- `POCKET_REFERENCE_CONTENT=ON`, for a program that already has GUI.Forms
+  and shows the reference inside a window of its own (the malkuthsoft.com
+  site's card), builds only the library `pocket_reference_content` on that
+  program's GUI.Forms: no executable, tool, test or pack. The host adds
+  `pocket_reference/` after its GUI.Forms, makes the frame
+  (`ReferenceFrame`, from `forms/reference_frame.form`) and a
+  `ReferenceBrowser` with `WindowUse::hosted`, which leaves the host
+  window's title and keys alone, and compiles the theme package
+  (`themes/pocket_reference`) itself.
 
 The pages name the GUI.Forms build the program links. The reference docs come from the SDK itself when it ships them
 (`share/GUIForms/docs/api` and `share/GUIForms/ledgers/controls.json`), and
@@ -196,6 +224,14 @@ ships only the API pages; the written books come from a checkout.
 `-DPOCKET_REFERENCE_STXLIB_DOCS=<STXlib checkout>/docs` adds STXlib's pages.
 
 `tools/package.py` makes the download for the host it runs on.
+
+## The GUI.Forms family
+
+This folder is the one Pocket Reference. The
+[gui_forms_devkit](https://github.com/malkuth-software/gui_forms_devkit)
+builds it with the other GUI.Forms programs and attaches it to each release.
+[GUI.Forms](https://github.com/malkuth-software/gui_forms) is the toolkit and
+holds the documentation the reference is made from.
 
 ## Licence
 
