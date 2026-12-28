@@ -250,6 +250,31 @@ jobs:
           else
             ctest --test-dir "$BUILD_DIR" --output-on-failure --timeout 300
           fi
+      # Pocket Reference opts into the library allocator
+      # (gui_forms_use_library_allocator): started with
+      # GUI_FORMS_REQUIRE_LIBRARY_ALLOCATOR=1 it must keep running, since it
+      # exits with status 70 at startup when its operator new is not STXlib's
+      # allocator (GUI.Forms tools/check_allocator_startup.py, at the resolved
+      # revision).
+      - name: Check out GUI.Forms' allocator check at the resolved revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: malkuth-software/gui_forms
+          ref: ${{ steps.resolved.outputs.revision }}
+          path: .ci/gui_forms-allocator
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/check_allocator_startup.py
+      - name: Check that Pocket Reference's library allocator is live at startup
+        run: |
+          program=$(find "$BUILD_DIR/pocket_reference" -maxdepth 5 -type f \( -name 'PocketReference' -o -name 'PocketReference.exe' \) | head -1)
+          test -n "$program" || { echo "no PocketReference program under $BUILD_DIR/pocket_reference"; exit 1; }
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a python -B .ci/gui_forms-allocator/tools/check_allocator_startup.py "$program"
+          else
+            python -B .ci/gui_forms-allocator/tools/check_allocator_startup.py "$program"
+          fi
       - name: Check the views and programs (strict profile)
         if: matrix.platform == 'linux-x64'
         run: python -B harness/harness/run_checks.py --profile strict views programs
