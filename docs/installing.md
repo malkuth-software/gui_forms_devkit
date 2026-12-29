@@ -43,9 +43,25 @@ build's path: the build guard stops a build that would compile GUI.Forms
 sources.
 
 Network access is needed for the first build of a workspace (the SDK, the
-runtime and, on Windows, the toolchain come from GitHub releases). Every
-GitHub call goes through `gh` when it is installed and GitHub's public
-endpoints otherwise; the repositories are public, so no sign-in is needed.
+runtime and, on Windows, the toolchain come from GitHub releases). Whether
+a sign-in is needed depends on whether `gh` is on `PATH`, because the build
+resolves the GUI.Forms pin and downloads the SDK and the build's runtime
+asset (`harness/harness/resolve_gui_forms.py`) through `gh` whenever it
+finds it:
+
+- **`gh` installed.** Every one of those calls goes through `gh api` or
+  `gh release download`, with no fallback to the public endpoints, so `gh`
+  must be signed in (`gh auth login`) or `GH_TOKEN` must hold a token. With
+  a signed-out `gh` the build stops at its first GitHub call.
+- **No `gh`.** The calls go to GitHub's public endpoints. The repositories
+  are public, so no sign-in is needed; a token in `GH_TOKEN` or
+  `GITHUB_TOKEN` is sent with each request when one is set.
+
+Two downloads need no sign-in either way. On macOS and Linux the pinned
+C++ runtime (`harness/harness/pinned_runtime.py`) is fetched through `gh`
+and, when that fails, over plain HTTPS from the public release; on Windows
+the tool archives (`harness/harness/windows_toolchain.json`) always come over
+plain HTTPS from their official release addresses.
 
 ## Getting the devkit
 

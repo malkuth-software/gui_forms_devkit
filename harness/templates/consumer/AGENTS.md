@@ -46,9 +46,10 @@ follow the behaviour of the reference application code, GUI.Forms'
   child bounds that are negative or not finite; it does not repair them.
   Clamp a subtraction from the available size at zero, and give the window
   a `minimum_size` the layout works at.
-- **Look at a running program through its MCP** (`--mcp`; GUI.Forms
-  `docs/user/talk-to-a-program.md`), never by driving the screen. Measure
-  with the invalidation overlay off and no MCP session holding the window.
+- **Look at a running program through its MCP** (launch it with
+  `GUI_FORMS_MCP=shared`; GUI.Forms `docs/user/talk-to-a-program.md`),
+  never by driving the screen. Measure with the invalidation overlay off
+  and no MCP session holding the window.
 - **Memory errors and undefined behaviour are defects,** tests included.
 
 ## Commands
