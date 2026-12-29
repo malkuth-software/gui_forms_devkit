@@ -221,6 +221,7 @@ jobs:
             ${{ steps.own-runtime.outputs.cmake-options }} \
             $docs -DPOCKET_REFERENCE_COMMIT=${{ steps.resolved.outputs.revision }}
       - name: Build
+        id: build
         run: |
           ccache --zero-stats
           cmake --build "$BUILD_DIR" --parallel 4
@@ -232,7 +233,7 @@ jobs:
       # commands and maps and every DLL's imports, and fails on any MinGW,
       # Visual C++ or Windows SDK header or library.
       - name: Check the own runtime evidence
-        if: runner.os == 'Windows'
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (runner.os == 'Windows') }}
         run: python -B .ci/gui_forms-tools/tools/own_runtime.py evidence --build "$BUILD_DIR" --dlls "$BUILD_DIR"
       # Every linked Mach-O must list each function offset once in its
       # __unwind_info (harness/harness/check_unwind_unique.py,
@@ -243,6 +244,7 @@ jobs:
       # The program suites that moved from gui_forms_tests (tests/), headless;
       # Linux gives them a virtual display.
       - name: Run the program tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
             xvfb-run -a ctest --test-dir "$BUILD_DIR" --output-on-failure --timeout 300
@@ -250,12 +252,12 @@ jobs:
             ctest --test-dir "$BUILD_DIR" --output-on-failure --timeout 300
           fi
       - name: Check the views and programs (strict profile)
-        if: matrix.platform == 'linux-x64'
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && (matrix.platform == 'linux-x64') }}
         run: python -B harness/harness/run_checks.py --profile strict views programs
       - uses: ./.github/actions/windows-nsis
-        if: inputs.package && runner.os == 'Windows'
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (inputs.package && runner.os == 'Windows') }}
       - name: Package the programs and Pocket Reference
-        if: inputs.package
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (inputs.package) }}
         run: |
           runtime="${GUI_FORMS_DEVKIT_LLVM_RUNTIME:-}"
           platform_runtime=""
@@ -296,6 +298,7 @@ jobs:
       # The cache keeps what this build used (ci_cache.py evict), with each
       # object's inputs, for the next run and the cache proof's expectation.
       - name: Pack the devkit cache
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           python -B harness/harness/ci_cache.py evict --since "$DEVKIT_JOB_START"
           python -B harness/harness/devkit_cache.py pack --workspace . --platform ${{ matrix.platform }} \
