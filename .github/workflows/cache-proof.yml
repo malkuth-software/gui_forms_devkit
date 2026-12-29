@@ -182,6 +182,7 @@ jobs:
       - name: Compute the expected hits
         run: python -B harness/harness/devkit_cache.py expect --workspace . --row ${{ matrix.row.row }}
       - name: Build
+        id: build
         run: |
           cmake -S . -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_TOOLCHAIN_FILE="${{ steps.own-runtime.outputs.toolchain || 'harness/harness/cmake/llvm.cmake' }}" \
@@ -192,9 +193,10 @@ jobs:
           ccache --print-stats > .ci/ccache-stats-${{ matrix.row.row }}.txt
       # As build.yml: every Windows compile and link on STXlib's own runtime.
       - name: Check the own runtime evidence
-        if: runner.os == 'Windows'
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (runner.os == 'Windows') }}
         run: python -B .ci/gui_forms-tools/tools/own_runtime.py evidence --build "$BUILD_DIR" --dlls "$BUILD_DIR"
       - name: Prove the row
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           python -B harness/harness/devkit_cache.py prove --workspace . --platform ${{ matrix.target.platform }} \
             --row ${{ matrix.row.row }} --stats .ci/ccache-stats-${{ matrix.row.row }}.txt \
