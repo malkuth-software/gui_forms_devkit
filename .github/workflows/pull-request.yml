@@ -22,6 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        id: python
         with:
           python-version: '3.12'
       - name: Harness and packaging tests
@@ -32,12 +33,15 @@ jobs:
       # STXC group E: the smell triggers (tools/check_stxc_smells.py, GUI.Forms'
       # script; scope and reviewed verdicts in tools/stxc_smells/).
       - name: STXC smell triggers
+        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
         run: |
           python -B -m unittest discover -s tools -p test_check_stxc_smells.py
           python -B tools/check_stxc_smells.py
       - name: HOUSE_STYLE.md matches the notes repository
+        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
         run: python -B harness/harness/sync_house_style.py --check || echo "::warning file=HOUSE_STYLE.md::HOUSE_STYLE.md differs from notes main; run harness/harness/sync_house_style.py"
       - name: Views and programs checks (strict profile)
+        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
         run: python -B harness/harness/run_checks.py --profile strict views programs
   newest:
     uses: ./.github/workflows/build.yml
