@@ -149,6 +149,19 @@ jobs:
       # none verifies (Windows links its runtime statically from the toolchain).
       - name: Fetch the SDK and the runtime
         run: python -B harness/harness/resolve_gui_forms.py fetch --platform ${{ matrix.platform }}
+      # The SDK installs every component this repository's programs request
+      # (find_package(GUIForms ... COMPONENTS ...)): the SDK's own copy of
+      # gui_forms' tools/sdk_components.py, which says which call asks for
+      # what the SDK lacks before any configure. An SDK from before the check
+      # carries no copy, and then the configure is the check.
+      - name: Check the SDK installs every requested component
+        run: |
+          check=.sdk/gui-forms-sdk/share/GUIForms/tools/sdk_components.py
+          if [ -f "$check" ]; then
+            python -B "$check" check --sdk .sdk/gui-forms-sdk .
+          else
+            echo "the SDK carries no sdk_components.py; its configure checks the components"
+          fi
       - name: Verify the runtime, or build it
         if: runner.os != 'Windows'
         run: python -B harness/harness/restore_local.py runtime --platform ${{ matrix.platform }}
