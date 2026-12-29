@@ -9,6 +9,7 @@ where each part came from and what moved out of GUI.Forms.
 |---|---|---|
 | root | new | this repository's own |
 | `pocket_reference/` | malkuth-software/pocket_reference main 3328697, relicensed to MIT (936bcb5) | all 13 commits plus the relicence, merged with `--allow-unrelated-histories` |
+| `pocket_reference/src/map/`, `tests/map_model_tests.cpp`, `tools/test_package.py` | malkuth-software/pocket_reference e9db0c1, relicensed to MIT | none: a plain copy, the last code taken from that repository |
 | `programs/`, `views/` | malkuth-software/gui_forms main 8b920c0f2 (1.0.3) | the 308 commits touching the moving paths (filter-repo `--path` then `--path-rename`), merged the same way |
 | `harness/` | template_harness, see `harness/README.md` | none: a plain copy |
 
@@ -27,8 +28,8 @@ where each part came from and what moved out of GUI.Forms.
 | `tools/{publication_version,check_mcp_launch}.py` | `programs/tools/` (copied: the package and smoke tools import them) |
 
 Kept in gui_forms, against the first cut of the design, because the
-installed `GalleryModel` component or its `Lab` and `DemoControls`
-dependencies build them (CMakeLists.txt, `gui_forms_gallery_model`):
+installed Gallery models (then one `GalleryModel` component) or their `Lab`
+and `DemoControls` dependencies build them (CMakeLists.txt, `gui_forms_gallery_model`):
 `demo/gallery.cpp`, `gallery.hpp`, `gallery_instrument.*`, `gallery_parts.*`,
 `gallery_assets.hpp`, `gallery.form`, `gallery_form_pages.form`,
 `demo/composites/`, `demo/themes/{gallery,industrial,gost_paints}`,

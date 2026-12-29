@@ -17,8 +17,9 @@
 // extension, the types also register style properties (--wall-thickness,
 // --level-marks, --head-shape, --liquid-colour, --symbol-standard,
 // --line-weight) that their code reads with product::part_value, and the
-// packages select the program's own primitive, liquid-surface
-// (plant_primitives.hpp), for the tanks' liquid: the night room changes
+// packages select the program's own primitives (plant_primitives.hpp),
+// liquid-surface for the tanks' liquid and lamp-glow for the heater at the
+// published temperature's strength: the night room changes
 // the equipment's geometry as well as its colours, with no code for
 // either look.
 //

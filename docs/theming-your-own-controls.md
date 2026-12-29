@@ -49,7 +49,7 @@ constexpr gf::ControlAnatomy pump_anatomy_record{
 The program passes its types to every compile, beside the stock ones:
 
 ```cpp
-config.theme.controls = /* ReferencePage's anatomy and plant_control_anatomies() */;
+config.theme.controls = /* plant_control_anatomies() */;
 config.theme.effects = &pocket_reference::exhibits::plant_effect_registry();
 ```
 
@@ -93,9 +93,9 @@ Four things, the same in every type:
 4. **Say what it is.** `semantic_descriptor`: a tank is a `meter` with its
    level as the value; a pump and a valve are `toggle_switch` with a
    `press` action and their state as the value, so the state never rests
-   on colour.
+   on color.
 
-No colour appears in the C++. `PartPaint` carries a role, a family (what a
+No color appears in the C++. `PartPaint` carries a role, a family (what a
 theme without rules draws), bounds, states and a key, and the theme does
 the rest.
 
@@ -108,16 +108,22 @@ the rest.
 }
 @media (prefers-color-scheme: dark) { :root { plant-running: #82b361 on #141a14; } }
 
-/* By part role: reaches all three equipment types (each carries the class). */
-.equipment::role(label) { color: role(plant-ink); }
-.equipment::role(face):state(selected) { outline: 2px solid role(plant-ink foreground); }
+/* By class and part: reaches all three equipment types (each carries the class). */
+.equipment::part(label) { color: role(plant-ink); }
+.equipment::part(selection-focus):state(selected) { outline: 2px solid role(plant-ink foreground); outline-offset: 2px; }
 
 /* By type and custom state: each type its own. */
 pump-symbol::part(casing):state(tripped) { border-color: role(plant-tripped foreground); }
 process-tank::part(liquid):state(high-level) { background: ...; }
 ```
 
-- **Application colour roles** (`plant-running`, `plant-stopped`,
+- **A text color names a part, and an outline a focus cue.** `color` on a
+  role, or `outline` on a face, is dropped with warning W107. Each
+  equipment type therefore declares a `selection-focus` part, the size of
+  its face: a part whose name ends `-focus` is an inner focus cue, whose
+  outline a sheet may set, and the routine paints it round the face while
+  the equipment is selected.
+- **Application color roles** (`plant-running`, `plant-stopped`,
   `plant-tripped`, `plant-warning`, `plant-liquid`, and `plant-ink`,
   `plant-disabled` for text) replace the palette the operator station
   writes in `exhibit_parts.hpp`. Each falls back to a built-in role, so
@@ -137,7 +143,7 @@ process-tank::part(liquid):state(high-level) { background: ...; }
   registry, attaches it, and runs it on the window's motion clock only
   while motion is allowed; otherwise it draws the still pose. A theme may
   select only a verified effect: build the file with
-  `gui_forms_verify_effects` under Clang 22 with the GUI.Forms plugin, or
+  `gui_forms_verify_effects` under Clang 23 with the GUI.Forms plugin, or
   the lamp is drawn without it.
 - **A published value.** The exhibit publishes the mix tank's temperature,
   `window.publish_value("mix-temperature", t)`, when it moves; the package
@@ -146,9 +152,16 @@ process-tank::part(liquid):state(high-level) { background: ...; }
 
   ```css
   process-tank::part(heater):state(heating) {
-    opacity: clamp(0.4, calc((var(--mix-temperature) - 20) / 60), 1);
+    background: linear-gradient(to bottom, #ffd27a, #e8841a);
+    primitive: lamp-glow;
+    strength: clamp(0.4, calc((var(--mix-temperature) - 20) / 60), 1);
   }
   ```
+
+  A primitive's parameter takes such an expression; `opacity`, `scale` and
+  `translate` refuse one (E405). `lamp-glow` (`plant_primitives.hpp`) is
+  the program's own primitive: it draws the part's material as the engine
+  does and scales it by `strength`, the look `opacity` gives.
 
   Publishing repaints only the parts whose expressions read the value.
 
@@ -163,7 +176,7 @@ alone, so the exhibit sets the window's presentation to dark with it, and
 the stock controls in the side pane take windows-professional's dark
 records.
 
-A user theme still layers over a theme given to a window this way: the
+A user theme layers over a theme given to a window this way: the
 resolver takes the user theme's rules from the window whatever theme a
 control is drawn in. It can name the plant's types because the program
 passes them in `ApplicationThemeConfig::controls`.
@@ -203,7 +216,7 @@ if (head.choice == cone_head) { /* clip the shell to a cone */ }
 | `process-tank` | `--wall-thickness` | length, arrangement | `arrange` | where the liquid stands |
 | | `--level-marks` | integer | `on_paint` | how many level marks |
 | | `--head-shape` | `flat`, `dished`, `cone` | `on_paint` | the vessel's outline |
-| | `--liquid-colour` | colour, animatable | `on_paint` | the liquid primitive's colour |
+| | `--liquid-colour` | colour, animatable | `on_paint` | the liquid primitive's color |
 | `pump-symbol` | `--symbol-standard` | `iso`, `isa` | `on_paint` | a tangential discharge nozzle (isa) |
 | | `--line-weight` | length | publish, `on_paint` | the ports' thickness |
 | `valve-symbol` | `--symbol-standard` | `iso`, `isa` | `on_paint` | a ball in the body (isa) |
@@ -242,11 +255,11 @@ the resolved value, never a moving one: a test that wants the resolved
 value right after a change reads that form. Colours cross-fade in
 premultiplied sRGB.
 
-Under forced high contrast `part_value` answers the palette's colour for a
-registered colour (from the role it was written with, `StyleValue::origin`,
-as a primitive's colour parameter is drawn), so the tank passes it on
-unmapped. The pump still maps its effect's colours itself, as effects
-always have.
+Under forced high contrast `part_value` answers the palette's color for a
+registered color (from the role it was written with, `StyleValue::origin`,
+as a primitive's color parameter is drawn), so the tank passes it on
+unmapped. An effect's colors do not pass through `part_value`: the pump
+maps them to the palette itself.
 
 An `arrangement` property is defined only by rules naming no state, as
 the font properties are; a change re-arranges the control. The rest owe a
@@ -265,12 +278,12 @@ process-tank::part(liquid) { primitive: liquid-surface; meniscus: 2; bands: 3; s
 ```
 
 The tank passes its resolved `--liquid-colour` as `PartPaint::generator`'s
-colour, so the liquid follows the theme's colour and, over 200 ms when a
+color, so the liquid follows the theme's color and, over 200 ms when a
 level alarm changes it, the transition's moving value. The primitive states its cost:
 about six operations a device pixel and forty a row, declared as 48 a
 pixel, a bound that holds for a part one pixel wide.
 
-The types, the primitive, the effect and the published value are also
+The types, the primitives, the effect and the published value are also
 written as a control declarations file,
 `pocket_reference/plant_equipment.controls`, the text
 `write_control_declarations(source)` gives for a `ControlDeclarationsSource`
@@ -285,9 +298,9 @@ gui_forms_add_theme_check(pocket_reference_interfaces themes/plant_night BASE wi
 ```
 
 The check compiles the packages as the program does: the plant's types
-beside the stock ones, a stand-in of `liquid-surface` checked by name and
-parameter, `trip-beacon` beside the built-in effects (checked by name; it
-registers unverified there, since verification is a record in the
+beside the stock ones, stand-ins of `liquid-surface` and `lamp-glow` checked
+by name and parameter, `trip-beacon` beside the built-in effects (checked by name; it
+registers unverified there, because verification is a record in the
 program's binary, and the tool says so on standard error without a
 finding), and `mix-temperature` as a published value.
 
@@ -298,12 +311,13 @@ lines, with no code in the program for either look.
 ## The side pane
 
 Stock controls, refilled on a change of selection, room or the selected
-symbol's states, never per tick:
+symbol's states, never per tick. A symbol tells the exhibit when the pointer
+crosses it or its focus changes, and the pane writes only what differs:
 
 - the parts: name, role, present;
 - the rules of the active package that name the type or `.equipment`,
   read lexically from the package's sheet;
 - what each part resolves to: the primitive that draws it (or the built-in
-  recipe), its effect, and its text colour, from `product::part_plan` and
+  recipe), its effect, and its text color, from `product::part_plan` and
   `product::part_recipe`; then each style property the type registers, its
   value from `product::part_value`, and whether a rule authored it.

@@ -166,6 +166,12 @@ Book Book::from_text(std::string text) {
     return book;
 }
 
+Book Book::from_text(std::string text, std::vector<FigureImage> figures) {
+    Book book = from_text(std::move(text));
+    book.figures_ = std::move(figures);
+    return book;
+}
+
 Book Book::open(const std::filesystem::path &pack) {
     std::ifstream input(pack, std::ios::binary);
     if (!input)
@@ -200,8 +206,7 @@ Book Book::open(const std::filesystem::path &pack) {
     if (!std::equal(figures_digest.begin(), figures_digest.end(), bytes.begin() + static_cast<std::ptrdiff_t>(header + code_length + 4U)))
         throw std::runtime_error(pack.string() + " is damaged: its figures do not match their hash.");
     std::string decoded(text.begin(), text.end());
-    Book book = from_text(std::move(decoded));
-    book.figures_ = read_figures(figures, pack);
+    Book book = from_text(std::move(decoded), read_figures(figures, pack));
     return book;
 }
 

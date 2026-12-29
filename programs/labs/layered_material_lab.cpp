@@ -505,8 +505,10 @@ std::unique_ptr<Window> make_layered_material_lab() {
             StableId("layered-material.target." + std::to_string(index)),
             targets[index].first);
         (*selector).visual_style = ButtonVisualStyle::command;
+        // Keep the selectors inside the 680-unit minimum height. A
+        // scroll bar here would take width from the anchored inspector.
         add_at(root, selector,
-               {22.0 + static_cast<double>(index) * 126.0, 660.0,
+               {22.0 + static_cast<double>(index) * 126.0, 646.0,
                 116.0, 30.0});
         (*root).retain((*selector).clicked().subscribe(
             *root, SelectTarget{inspector, overlay, targets[index].second}));

@@ -99,13 +99,15 @@ The SDK manifest asset (published by GUI.Forms beside the SDK archives):
 
 Each platform's record is the producer's cache-manifest.json fields of the
 same names, so a consumer can match its compiler and environment before it
-builds. Every GitHub call goes through gh when installed and the public
-endpoints otherwise; tests replace `list_releases`, `read_json_asset`,
+builds. Every GitHub call goes through gh when it can authenticate (GH_TOKEN or
+GITHUB_TOKEN set, or `gh auth status` succeeds) and the public endpoints
+otherwise, so a gh that is installed but signed out is not used; tests replace `list_releases`, `read_json_asset`,
 `download_asset` and `descends_from`.
 """
 from __future__ import annotations
 
 import argparse
+import functools
 from dataclasses import dataclass
 import hashlib
 import json
@@ -256,17 +258,47 @@ def github_request(url: str) -> urllib.request.Request:
     return request
 
 
+def gh_usable() -> bool:
+    """Whether GitHub calls can go through gh: it is installed and can authenticate, by a token in the
+    environment or a signed-in account. A signed-out gh fails every call, so the public API is used instead."""
+    return gh_usable_for(shutil.which('gh') is not None,
+                         bool(os.environ.get('GH_TOKEN', '') or os.environ.get('GITHUB_TOKEN', '')),
+                         gh_signed_in)
+
+
+def gh_usable_for(installed: bool, token: bool, signed_in: Callable[[], bool]) -> bool:
+    """gh_usable's rule over its facts; signed_in is asked only when installed and no token is set."""
+    if not installed:
+        return False
+    if token:
+        return True
+    return signed_in()
+
+
+@functools.cache
+def gh_signed_in() -> bool:
+    """Whether `gh auth status` reports a signed-in github.com account (asked once per run)."""
+    try:
+        completed: subprocess.CompletedProcess[str] = subprocess.run(
+            ['gh', 'auth', 'status', '--hostname', 'github.com'], capture_output=True, text=True, check=False,
+            timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return completed.returncode == 0
+
+
 def gh_json(path: str) -> Any:
-    """GET a GitHub API path through gh, or from the public API without it."""
-    if shutil.which('gh') is None:
+    """GET a GitHub API path through gh when it can authenticate, else from the public API."""
+    if not gh_usable():
         try:
             with urllib.request.urlopen(github_request(GITHUB_API + path), timeout=60) as response:
                 value: Any = json.loads(response.read().decode('utf-8'))
         except OSError as error:
             raise ResolveError('GET ' + GITHUB_API + path + ' failed: ' + str(error)) from error
         return value
+    # gh writes UTF-8; text=True alone decodes with the locale's code page (cp1252 on Windows).
     completed: subprocess.CompletedProcess[str] = subprocess.run(['gh', 'api', path], capture_output=True,
-                                                                 text=True, check=False)
+                                                                 text=True, encoding='utf-8', check=False)
     if completed.returncode != 0:
         raise ResolveError('gh api ' + path + ' failed: ' + completed.stderr.strip())
     listed: Any = json.loads(completed.stdout)
@@ -300,7 +332,7 @@ def download_asset(repository: str, tag: str, name: str, directory: Path) -> Pat
     """Downloads one release asset into directory; returns its path."""
     directory.mkdir(parents=True, exist_ok=True)
     path: Path = directory / name
-    if shutil.which('gh') is None:
+    if not gh_usable():
         url: str = GITHUB_DOWNLOADS + repository + '/releases/download/' + tag + '/' + name
         try:
             stream: BinaryIO
@@ -360,8 +392,8 @@ def list_artifacts(repository: str, run: str) -> list[dict[str, Any]]:
 def download_artifact(repository: str, artifact: str, name: str, directory: Path) -> Path:
     """Downloads one workflow artifact's zip into directory through gh (the artifact endpoint needs a token and
     redirects to storage that refuses one); returns its path."""
-    if shutil.which('gh') is None:
-        raise ResolveError('Downloading the artifact ' + name + ' needs gh (with GH_TOKEN)')
+    if not gh_usable():
+        raise ResolveError('Downloading the artifact ' + name + ' needs gh, signed in or with GH_TOKEN set')
     directory.mkdir(parents=True, exist_ok=True)
     path: Path = directory / (name + '.zip')
     stream: BinaryIO

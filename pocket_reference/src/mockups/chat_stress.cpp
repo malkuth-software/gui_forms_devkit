@@ -489,6 +489,13 @@ class ChatStress final : public gf::Panel {
 
 } // namespace
 
+std::shared_ptr<gf::Control> show_chat_stress(const InterfacePlace &place) {
+    std::shared_ptr<ChatStress> root = gf::make_control<ChatStress>(gf::StableId("chat.root"));
+    (*root).build();
+    (*root).attach(place.window);
+    return root;
+}
+
 std::unique_ptr<gf::Window> make_chat_stress() {
     std::shared_ptr<ChatStress> root = gf::make_control<ChatStress>(gf::StableId("chat.root"));
     (*root).build();

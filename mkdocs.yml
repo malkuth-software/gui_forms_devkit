@@ -12,6 +12,7 @@ nav:
   - The lockstep and releases: lockstep-and-releases.md
   - Building the programs by hand: building-the-programs.md
   - Theming your own controls: theming-your-own-controls.md
+  - Designing an app for models: designing-an-app-for-models.md
   - Troubleshooting: troubleshooting.md
   - Reference: reference.md
   - Where the code came from: history.md

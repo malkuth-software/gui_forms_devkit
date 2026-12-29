@@ -3,6 +3,6 @@
   "name": "plant-daylight",
   "version": "0.1.0",
   "engine": ">=0.3",
-  "sheet": {"path": "plant_daylight.theme.css", "sha256": "d272cd2c5aceddfab23fbf707e4d5999ba44623f5d208a7104c17e09c4793aad"},
+  "sheet": {"path": "plant_daylight.theme.css", "sha256": "13662054e144ffc0a46a4054a436e22d558fe0ace5070eab994f020f7d49beca"},
   "published_values": ["mix-temperature"]
 }

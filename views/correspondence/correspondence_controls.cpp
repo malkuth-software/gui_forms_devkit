@@ -67,7 +67,7 @@ constexpr double search_width = 220.0;
         std::make_shared<Command>(std::string(id), std::string(text));
     (*command).set_description(std::string(description));
     if (!shortcut.empty()) {
-        (*command).set_shortcut(std::string(shortcut));
+        (*command).set_declared_shortcut(std::string(shortcut));
     }
     return command;
 }

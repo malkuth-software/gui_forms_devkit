@@ -16,8 +16,8 @@
 # and their receipts (with `package`), the devkit cache archive
 # (devkit_cache.py pack) and .ci/inputs.json, which publish_cache.py checks.
 # With `package` it also uploads pocket-reference-<platform>-gf<sha12> and
-# gallery-<platform>-gf<sha12> (the GUI.Forms commit built against; the
-# Gallery has no Linux package yet), each with .ci/gui_forms-resolved.json,
+# gallery-<platform>-gf<sha12>, both Gallery programs (the GUI.Forms commit
+# built against), each with .ci/gui_forms-resolved.json,
 # kept 3 days: runnable builds to compare without building (COLDSTONE).
 #
 # `head` (gui-forms-head.yml): `revision` is any GUI.Forms commit, such as a
@@ -149,6 +149,19 @@ jobs:
       # none verifies (Windows links its runtime statically from the toolchain).
       - name: Fetch the SDK and the runtime
         run: python -B harness/harness/resolve_gui_forms.py fetch --platform ${{ matrix.platform }}
+      # The SDK installs every component this repository's programs request
+      # (find_package(GUIForms ... COMPONENTS ...)): the SDK's own copy of
+      # gui_forms' tools/sdk_components.py, which says which call asks for
+      # what the SDK lacks before any configure. An SDK from before the check
+      # carries no copy, and then the configure is the check.
+      - name: Check the SDK installs every requested component
+        run: |
+          check=.sdk/gui-forms-sdk/share/GUIForms/tools/sdk_components.py
+          if [ -f "$check" ]; then
+            python -B "$check" check --sdk .sdk/gui-forms-sdk .
+          else
+            echo "the SDK carries no sdk_components.py; its configure checks the components"
+          fi
       - name: Verify the runtime, or build it
         if: runner.os != 'Windows'
         run: python -B harness/harness/restore_local.py runtime --platform ${{ matrix.platform }}
@@ -192,6 +205,7 @@ jobs:
             /docs/integrity/STXC.md
             /packaging/RELEASE_NOTES.md
             /include/gui_forms/c/gf_abi.h
+            /include/gui_forms/c/gf_abi_basic.h
             /include/gui_forms/drawing_c_api.h
             /include/gui_forms/host/types/host_capabilities/host_capabilities.hpp
             /manifests/controls.json
@@ -251,6 +265,31 @@ jobs:
           else
             ctest --test-dir "$BUILD_DIR" --output-on-failure --timeout 300
           fi
+      # Pocket Reference opts into the library allocator
+      # (gui_forms_use_library_allocator): started with
+      # GUI_FORMS_REQUIRE_LIBRARY_ALLOCATOR=1 it must keep running, since it
+      # exits with status 70 at startup when its operator new is not STXlib's
+      # allocator (GUI.Forms tools/check_allocator_startup.py, at the resolved
+      # revision).
+      - name: Check out GUI.Forms' allocator check at the resolved revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: malkuth-software/gui_forms
+          ref: ${{ steps.resolved.outputs.revision }}
+          path: .ci/gui_forms-allocator
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/check_allocator_startup.py
+      - name: Check that Pocket Reference's library allocator is live at startup
+        run: |
+          program=$(find "$BUILD_DIR/pocket_reference" -maxdepth 5 -type f \( -name 'PocketReference' -o -name 'PocketReference.exe' \) | head -1)
+          test -n "$program" || { echo "no PocketReference program under $BUILD_DIR/pocket_reference"; exit 1; }
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a python -B .ci/gui_forms-allocator/tools/check_allocator_startup.py "$program"
+          else
+            python -B .ci/gui_forms-allocator/tools/check_allocator_startup.py "$program"
+          fi
       - name: Check the views and programs (strict profile)
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && (matrix.platform == 'linux-x64') }}
         run: python -B harness/harness/run_checks.py --profile strict views programs
@@ -293,7 +332,8 @@ jobs:
           if-no-files-found: ${{ runner.os == 'Linux' && 'ignore' || 'error' }}
           retention-days: 3
           path: |
-            dist/*-gallery-*
+            dist/gui-forms-controls-*
+            dist/gui-forms-graphics-*
             .ci/gui_forms-resolved.json
       # The cache keeps what this build used (ci_cache.py evict), with each
       # object's inputs, for the next run and the cache proof's expectation.

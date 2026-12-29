@@ -79,3 +79,17 @@ gui_forms_devkit_view(code_zoom
             code_zoom/font_sandbox.cpp "${_devkit_code_zoom_embedded}" "${_devkit_code_zoom_notices}"
     LINKS stxlib::algorithms)
 target_include_directories(gui_forms_devkit_view_code_zoom PRIVATE "${_devkit_code_zoom_generated}")
+
+# GUI_Host: a patch of audio effects, played live, over the SDK's audio
+# component. Pocket Reference stops the configure when that is missing.
+if(TARGET GUIForms::Audio)
+    gui_forms_devkit_view(gui_host
+        SOURCES gui_host/audio_plan.cpp gui_host/audio_session.cpp gui_host/audio_settings_panel.cpp
+                gui_host/built_in_format.cpp gui_host/kit/trim.cpp
+                gui_host/chain_run.cpp gui_host/effect_catalogue.cpp gui_host/effect_panels.cpp gui_host/effect_rack.cpp
+                gui_host/gui_host.cpp gui_host/host_commands.cpp gui_host/host_root.cpp gui_host/host_tools.cpp
+                gui_host/patch_canvas.cpp gui_host/patch_document.cpp gui_host/patch_theme.cpp
+                gui_host/patch_history.cpp gui_host/patch_tools.cpp
+                gui_host/vst3/plug_in_folders.cpp gui_host/vst3/plug_in_format.cpp gui_host/vst3/standard_mark.cpp
+        LINKS GUIForms::Audio stx_json::stx_json)
+endif()

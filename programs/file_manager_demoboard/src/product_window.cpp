@@ -3446,7 +3446,7 @@ std::shared_ptr<ProductLifetime> wire_product(const ProductRefs& refs) {
 
     std::shared_ptr<gui_forms::Command> open = make_product_command(*lifetime, "selection.open", "Open",
                              "Open the selected fixture without touching disk");
-    (*open).set_shortcut("Enter");
+    (*open).set_declared_shortcut("Enter");
     (*open).set_default_action(true);
     std::shared_ptr<gui_forms::Command> open_preview = make_product_command(*lifetime, "selection.open_with.preview", "Preview",
                                      "Choose the fixture Preview handler");
@@ -3456,10 +3456,10 @@ std::shared_ptr<ProductLifetime> wire_product(const ProductRefs& refs) {
         "Choose the fixture Image Laboratory handler");
     std::shared_ptr<gui_forms::Command> cut = make_product_command(*lifetime, "selection.cut", "Cut",
                             "Mark fixture references for a later fake move");
-    (*cut).set_shortcut("Ctrl+X");
+    (*cut).set_declared_shortcut("Ctrl+X");
     std::shared_ptr<gui_forms::Command> copy = make_product_command(*lifetime, "selection.copy", "Copy",
                              "Copy deterministic fixture references");
-    (*copy).set_shortcut("Ctrl+C");
+    (*copy).set_declared_shortcut("Ctrl+C");
     std::shared_ptr<gui_forms::Command> move_orchard = make_product_command(*lifetime,
         "selection.move_copy.orchard", "Orchard Study",
         "Queue a same-volume fixture copy to Orchard Study");
@@ -3468,11 +3468,11 @@ std::shared_ptr<ProductLifetime> wire_product(const ProductRefs& refs) {
         "Queue a same-volume fixture copy to Reference");
     std::shared_ptr<gui_forms::Command> rename = make_product_command(*lifetime, "selection.rename", "Rename",
                                "Begin session-only inline label editing");
-    (*rename).set_shortcut("F2");
+    (*rename).set_declared_shortcut("F2");
     std::shared_ptr<gui_forms::Command> erase = make_product_command(*lifetime, "selection.delete", "Delete",
                               "Hide selected fixtures until reset or restart");
-    (*erase).set_shortcut("Delete");
-    (*erase).set_destructive(true);
+    (*erase).set_declared_shortcut("Delete");
+    (*erase).set_declared_destructive(true);
     std::shared_ptr<gui_forms::Command> properties = make_product_command(*lifetime,
         "view.properties", "Properties",
         "Reveal the retained Selection property projection");
@@ -3488,23 +3488,23 @@ std::shared_ptr<ProductLifetime> wire_product(const ProductRefs& refs) {
         "Create a deterministic session-only folder fixture");
     std::shared_ptr<gui_forms::Command> paste = make_product_command(*lifetime, "selection.paste", "Paste",
                               "Paste fixture references from the test clipboard");
-    (*paste).set_shortcut("Ctrl+V");
+    (*paste).set_declared_shortcut("Ctrl+V");
     (*paste).set_enabled(false);
     (*paste).set_availability_reason("The fixture clipboard is empty");
     std::shared_ptr<gui_forms::Command> select_all = make_product_command(*lifetime, "selection.select_all", "Select all",
                                    "Select every object in the current location");
-    (*select_all).set_shortcut("Ctrl+A");
+    (*select_all).set_declared_shortcut("Ctrl+A");
     std::shared_ptr<gui_forms::Command> nav_back = make_product_command(*lifetime, "nav.back", "Back",
                                  "Return to the previous retained location state");
-    (*nav_back).set_shortcut("Alt+Left");
+    (*nav_back).set_declared_shortcut("Alt+Left");
     (*nav_back).set_enabled(false);
     std::shared_ptr<gui_forms::Command> nav_forward = make_product_command(*lifetime, "nav.forward", "Forward",
                                     "Advance to the next retained location state");
-    (*nav_forward).set_shortcut("Alt+Right");
+    (*nav_forward).set_declared_shortcut("Alt+Right");
     (*nav_forward).set_enabled(false);
     std::shared_ptr<gui_forms::Command> nav_up = make_product_command(*lifetime, "nav.up", "Up",
                                "Navigate to the parent location");
-    (*nav_up).set_shortcut("Alt+Up");
+    (*nav_up).set_declared_shortcut("Alt+Up");
     std::shared_ptr<gui_forms::Command> about = make_product_command(*lifetime, "help.about_fixture", "About this fixture",
                               "Explain the native deterministic dogfood surface");
 

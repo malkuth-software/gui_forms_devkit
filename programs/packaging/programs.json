@@ -38,12 +38,12 @@
   },
   "programs": [
     {
-      "id": "gallery",
-      "display_name": "GUI.Forms Gallery",
-      "description": "Native control gallery: twenty pages of stock GUI.Forms controls grouped by function from the control registry, live, with diagnostics.",
+      "id": "controls",
+      "display_name": "GUI.Forms Controls",
+      "description": "The stock GUI.Forms controls, live, on pages grouped by function, with diagnostics.",
       "enabled": true,
       "fallback_fonts": true,
-      "status": "Registry-driven Gallery; the Complete Showcase's sixteen pages migrated into it (decision F.1) and its targets are retired.",
+      "status": "The Gallery of controls.",
       "required_platforms": [
         "macos-arm64",
         "windows-x64"
@@ -54,26 +54,68 @@
       },
       "platforms": {
         "macos-arm64": {
-          "target": "gui_forms_gallery",
-          "bundle": "GUI.Forms Gallery.app",
-          "executable": "Contents/MacOS/GUI.Forms Gallery",
-          "bundle_identifier": "local.guiforms.gallery",
+          "target": "gui_forms_controls_program",
+          "bundle": "GUI.Forms Controls.app",
+          "executable": "Contents/MacOS/GUI.Forms Controls",
+          "bundle_identifier": "local.guiforms.controls",
           "fonts": "bundle-resources"
         },
         "windows-x64": {
-          "target": "gui_forms_gallery_windows",
-          "executable": "GUI.Forms Gallery.exe",
+          "target": "gui_forms_controls_program_windows",
+          "executable": "GUI.Forms Controls.exe",
           "fonts": "sibling"
         },
         "linux-x64": {
-          "target": "gui_forms_gallery_linux",
-          "executable": "gui-forms-gallery",
+          "target": "gui_forms_controls_program_linux",
+          "executable": "gui-forms-controls",
           "fonts": "sibling",
           "planned": false
         },
         "linux-arm64": {
-          "target": "gui_forms_gallery_linux",
-          "executable": "gui-forms-gallery",
+          "target": "gui_forms_controls_program_linux",
+          "executable": "gui-forms-controls",
+          "fonts": "sibling",
+          "planned": false
+        }
+      }
+    },
+    {
+      "id": "graphics",
+      "display_name": "GUI.Forms Graphics",
+      "description": "GUI.Forms 3D graphics, LCD panes, instruments, live surfaces, node graphs and plots, live.",
+      "enabled": true,
+      "fallback_fonts": true,
+      "status": "The Gallery of graphics.",
+      "required_platforms": [
+        "macos-arm64",
+        "windows-x64"
+      ],
+      "automation_flag": "--mcp-fcfs",
+      "smoke": {
+        "extra_arguments": []
+      },
+      "platforms": {
+        "macos-arm64": {
+          "target": "gui_forms_graphics_program",
+          "bundle": "GUI.Forms Graphics.app",
+          "executable": "Contents/MacOS/GUI.Forms Graphics",
+          "bundle_identifier": "local.guiforms.graphics",
+          "fonts": "bundle-resources"
+        },
+        "windows-x64": {
+          "target": "gui_forms_graphics_program_windows",
+          "executable": "GUI.Forms Graphics.exe",
+          "fonts": "sibling"
+        },
+        "linux-x64": {
+          "target": "gui_forms_graphics_program_linux",
+          "executable": "gui-forms-graphics",
+          "fonts": "sibling",
+          "planned": false
+        },
+        "linux-arm64": {
+          "target": "gui_forms_graphics_program_linux",
+          "executable": "gui-forms-graphics",
           "fonts": "sibling",
           "planned": false
         }

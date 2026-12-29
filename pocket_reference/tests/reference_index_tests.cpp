@@ -12,12 +12,15 @@
 // budget and where its next piece starts, a symbol's overloads, and refused
 // arguments. Every call here goes through the tools' own dispatch
 // (call_reference_tool, after read_tool_arguments), and its reply must equal
-// the oracle's as text and as JSON, byte for byte.
+// the oracle's as text and as JSON, byte for byte, from a pack that lacks
+// the figures the book names and from one that holds them: a reply is the
+// book's text, whatever pixels came with it.
 //
 // Beside the goldens: the reader of the markup (the new block kinds and the
 // two tables), the argument reader's refusals, and that no reply's text holds
 // a control byte inside a field. No window, no host, no pack.
 #include "reference_document.hpp"
+#include "reference_help.hpp"
 #include "reference_index.hpp"
 #include "reference_tools.hpp"
 
@@ -27,6 +30,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -113,7 +117,7 @@ std::vector<GoldenCall> read_golden(const std::string &text) {
     return calls;
 }
 
-void golden_replies(const ReferenceIndex &index, const std::string &golden_path) {
+void golden_replies(const ReferenceIndex &index, const std::string &golden_path, const std::string &pack) {
     const std::vector<GoldenCall> calls = read_golden(read_file(golden_path));
     check(!calls.empty(), "the golden file holds calls");
     for (const GoldenCall &call : calls) {
@@ -127,11 +131,11 @@ void golden_replies(const ReferenceIndex &index, const std::string &golden_path)
         const std::string json = pocket_reference::reply_json(reply);
         if (text != call.text) {
             ++failures;
-            std::cerr << "FAILED: " << call.tool << ' ' << call.arguments << "\n--- oracle\n"
+            std::cerr << "FAILED: " << pack << ": " << call.tool << ' ' << call.arguments << "\n--- oracle\n"
                       << call.text << "\n--- engine\n"
                       << text << "\n---\n";
         }
-        check(json == call.json, "the JSON reply of " + call.tool + ' ' + call.arguments);
+        check(json == call.json, pack + ": the JSON reply of " + call.tool + ' ' + call.arguments);
         // Protocol safety: inside the text, tabs separate fields and
         // newlines rows; no other control byte appears.
         for (const char c : text) {
@@ -202,11 +206,14 @@ void reads_arguments() {
           "an integer past 64 bits is refused");
 }
 
-void index_lookups(const ReferenceIndex &index) {
+void index_lookups(const pocket_reference::ReferenceContent &content) {
+    const ReferenceIndex &index = *content.index;
     const std::size_t frame = index.section_at("gui.forms.guide.painting-and-damage.the-frame");
     check(frame != pocket_reference::no_section, "an address names its section");
     const pocket_reference::Place place = index.place(frame);
-    check(place.page == "doc/guide/painting-and-damage" && place.anchor == "the-frame", "a section's place");
+    // A place names the page by its help record.
+    check(content.records.page_of(place.page) == "doc/guide/painting-and-damage" && place.anchor == "the-frame",
+          "a section's place");
     check(index.section_at("gui.forms.nowhere") == pocket_reference::no_section, "no section for no address");
     check(index.resolve("LiveSurface") == index.section_at("gui_forms::LiveSurface"), "a name one section has");
     check(index.generation() == "1.0.9+abcdef012345", "the generation is the pack's version and commit");
@@ -229,12 +236,23 @@ void index_lookups(const ReferenceIndex &index) {
 int main() {
     try {
         const std::string fixtures = POCKET_REFERENCE_FIXTURES;
-        const Book book = Book::from_text(read_file(fixtures + "/reference_fixture.txt"));
+        const std::string markup = read_file(fixtures + "/reference_fixture.txt");
+        const Book book = Book::from_text(markup);
         reads_the_markup(book);
-        const ReferenceIndex index = ReferenceIndex::build(book);
-        golden_replies(index, fixtures + "/reference_golden.txt");
+        // The index as the window and the tools have it: read from the
+        // book's records once the book is a helpbook section.
+        const std::shared_ptr<const pocket_reference::ReferenceContent> content =
+            pocket_reference::make_reference_content(Book::from_text(markup));
+        const ReferenceIndex &index = *(*content).index;
+        golden_replies(index, fixtures + "/reference_golden.txt", "without figures");
+        const std::vector<pocket_reference::FigureImage> figures{
+            pocket_reference::FigureImage{"_static/frame.svg", 1U, {}},
+            pocket_reference::FigureImage{"drawing_surface", 1U, {}}};
+        const std::shared_ptr<const pocket_reference::ReferenceContent> figured =
+            pocket_reference::make_reference_content(Book::from_text(markup, figures));
+        golden_replies(*(*figured).index, fixtures + "/reference_golden.txt", "with figures");
         reads_arguments();
-        index_lookups(index);
+        index_lookups(*content);
     } catch (const std::exception &error) {
         std::cerr << "reference_index_tests: " << error.what() << '\n';
         return 1;

@@ -187,6 +187,17 @@ def windows_system_import(name: str) -> bool:
 LINUX_FALLBACK_DEPENDS: str = "libc6, libx11-6, libxcursor1, libxfixes3, libxrender1, libatk1.0-0t64 | libatk1.0-0, libatk-bridge2.0-0t64 | libatk-bridge2.0-0"
 
 
+def built_parts(record: Path) -> frozenset[str]:
+    """The third-party parts a program holds beyond the SDK's, from its build record.
+
+    The record is written at configure, empty when there are none, so a
+    missing one means the parts are unknown and fails the package.
+    """
+    if not record.is_file():
+        raise RuntimeError(f"no record of the program's third-party parts at {record}: configure the build again")
+    return frozenset(record.read_text(encoding="utf-8").split())
+
+
 def check_package_notices(root: Path, platform: str, licenses: dict[str, Any], font_notices: list[str]) -> None:
     """Raise RuntimeError unless the package at `root` is covered by its notices file.
 
@@ -728,7 +739,10 @@ class Packager:
                 (destination / name).unlink(missing_ok=True)
             self.log("  fallback notices left out (fallback_fonts: false)")
 
-    def copy_notices(self, destination: Path) -> None:
+    def copy_notices(self, destination: Path, target: str) -> None:
+        """Copy the notices of this platform, and of the parts `target`'s build record lists."""
+        parts: frozenset[str] = built_parts(self.build_dir / "package_parts" / f"{target}.txt")
+        rows: list[str] = []
         destination.mkdir(parents=True, exist_ok=True)
         data = json.loads(LICENSES_PATH.read_text(encoding="utf-8"))
         prefix_env: dict[str, Path | None] = {
@@ -741,6 +755,9 @@ class Packager:
             platforms = notice.get("platforms")
             if platforms and self.platform not in platforms:
                 continue
+            part: str | None = notice.get("part")
+            if part is not None and part not in parts:
+                continue
             source_text: str = notice["source"]
             source: Path | None = sdk_source(source_text, self.sdk) or ROOT / source_text
             for prefix, base in prefix_env.items():
@@ -752,9 +769,15 @@ class Packager:
                     self.log(f"  notice {notice['name']} skipped: {source_text} is absent")
                     continue
                 raise FileNotFoundError(f"required notice {notice['name']} missing: {source_text}")
-            target = destination / notice["name"]
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, target)
+            copied: Path = destination / notice["name"]
+            copied.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, copied)
+            if part is not None:
+                rows.append(f"| {notice['title']} | `licenses/{notice['name']}` |\n")
+        if rows:
+            # The SDK's notices file cannot name what the program itself adds.
+            with (destination / NOTICES_NAME).open("a", encoding="utf-8", newline="\n") as notices:
+                notices.write("\n## Parts of this program\n\n| Component | Licence file |\n|---|---|\n" + "".join(rows))
 
     def check_notices(self, root: Path, program: Program) -> None:
         """Fail unless the package at `root` is covered by THIRD_PARTY_NOTICES.md.
@@ -913,7 +936,7 @@ class Packager:
         images = self.bundle_macos_dependencies(app, executable, original_executable)
         resources = app / "Contents/Resources"
         self.copy_fonts(resources / "fonts", program)
-        self.copy_notices(resources / "licenses")
+        self.copy_notices(resources / "licenses", entry.target)
         self.write_readme(resources, program, f"open \"{program.display_name}.app\"")
         self.check_notices(resources, program)
         plist_path = app / "Contents/Info.plist"
@@ -1072,7 +1095,7 @@ class Packager:
                 if binary.suffix.lower() in (".exe", ".dll"):
                     self.run([strip, "--strip-unneeded", str(binary)])
         self.copy_fonts(bundle / "fonts", program)
-        self.copy_notices(bundle / "licenses")
+        self.copy_notices(bundle / "licenses", entry.target)
         self.write_readme(bundle, program, entry.executable)
         self.check_notices(bundle, program)
         self.write_package_manifest(bundle, program, bundle)
@@ -1158,7 +1181,7 @@ class Packager:
         executable.chmod(0o755)
         binaries = self.linux_closure(bundle, executable)
         self.copy_fonts(bundle / "fonts", program)
-        self.copy_notices(bundle / "licenses")
+        self.copy_notices(bundle / "licenses", entry.target)
         self.write_readme(bundle, program, "./" + entry.executable + " (X11 display required)")
         self.check_notices(bundle, program)
         self.write_package_manifest(bundle, program, bundle)

@@ -42,7 +42,7 @@ void form_pointer_motion() {
 
 void reference_control() {
     const std::shared_ptr<link_page_example::LinkPage> page =
-        gui_forms::make_control<link_page_example::LinkPage>(gui_forms::StableId("{{app}}.reference"));
+        gui_forms::make_control<link_page_example::LinkPage>(gui_forms::StableId("{{build_name}}.reference"));
     (*page).set_paragraphs(link_page_example::sample_document(2000U));
     const std::unique_ptr<gui_forms::Window> window =
         std::make_unique<gui_forms::Window>(page, gui_forms::Size{640.0, 480.0});

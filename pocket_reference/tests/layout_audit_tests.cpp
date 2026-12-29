@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: MIT
 // Pocket Reference under the devkit's layout audit (harness/layout_audit):
-// every page of the fixture book, shown in the reference page as the window
-// shows it, is scrolled, hovered and resized, and no control's layout may run
-// while its inputs are unchanged (GUI.Forms docs/user/retained-layout.md).
-// A headless window measured by fixed per-character advances; no pack, no
-// host.
+// every page of the fixture book, imported as help (src/reference_help.hpp)
+// and shown in GUI.Forms' HelpBookViewer as the window shows it, is
+// scrolled, hovered and resized, and no control's layout may run while its
+// inputs are unchanged (GUI.Forms docs/user/retained-layout.md). A headless
+// window measured by fixed per-character advances; no pack, no host.
 #include "reference_document.hpp"
-#include "reference_page.hpp"
+#include "reference_help.hpp"
 
 #include "../../harness/layout_audit/layout_audit.hpp"
 
+#include <gui_forms/controls/help_book_viewer.hpp>
 #include <gui_forms/typography/types/typography_types.hpp>
 #include <gui_forms/window/window.hpp>
 
@@ -33,7 +34,7 @@ namespace {
 
 namespace gf = gui_forms;
 using pocket_reference::Book;
-using pocket_reference::ReferencePage;
+using pocket_reference::ReferenceContent;
 
 // Prose and code at fixed advances per character, exact.
 class FixedText final : public gf::TextMetricsProvider {
@@ -65,17 +66,23 @@ std::string read_file(const std::string &path) {
     return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
 }
 
-// The book's pages, each shown in the one reference page.
+// The section's pages (its contents, the About page among them), each
+// shown in the one viewer.
 class BookPages final : public devkit::layout_audit::Pages {
   public:
-    BookPages(const Book &book, ReferencePage &page) : book_(book), page_(page) {}
-    [[nodiscard]] std::size_t count() const override { return book_.page_order().size(); }
-    [[nodiscard]] std::string name(std::size_t index) const override { return book_.page_order()[index]; }
-    void show(std::size_t index) override { page_.set_page(book_.page(book_.page_order()[index])); }
+    BookPages(const gf::HelpBookSection &section, gf::HelpBookViewer &viewer) : section_(section), viewer_(viewer) {}
+    [[nodiscard]] std::size_t count() const override { return section_.contents.nodes.size(); }
+    [[nodiscard]] std::string name(std::size_t index) const override {
+        return section_.contents.nodes[index].stable_id;
+    }
+    void show(std::size_t index) override {
+        if (!viewer_.show(section_.contents.nodes[index].stable_id))
+            throw std::runtime_error("the viewer cannot show " + section_.contents.nodes[index].stable_id);
+    }
 
   private:
-    const Book &book_;
-    ReferencePage &page_;
+    const gf::HelpBookSection &section_;
+    gf::HelpBookViewer &viewer_;
 };
 
 } // namespace
@@ -83,13 +90,16 @@ class BookPages final : public devkit::layout_audit::Pages {
 int main() {
     try {
         const std::string fixtures = POCKET_REFERENCE_FIXTURES;
-        const Book book = Book::from_text(read_file(fixtures + "/reference_fixture.txt"));
+        const std::shared_ptr<const ReferenceContent> content =
+            pocket_reference::make_reference_content(Book::from_text(read_file(fixtures + "/reference_fixture.txt")));
         FixedText text;
-        const std::shared_ptr<ReferencePage> page = gf::make_control<ReferencePage>(gf::StableId("page"));
-        gf::Window window(page, gf::Size{640.0, 420.0});
+        const std::shared_ptr<gf::HelpBookViewer> viewer =
+            gf::make_control<gf::HelpBookViewer>(gf::StableId("reference.viewer"));
+        gf::Window window(viewer, gf::Size{900.0, 560.0});
         window.set_text_metrics_provider(&text);
+        (*viewer).set_section((*content).section);
         window.perform_layout();
-        BookPages pages(book, *page);
+        BookPages pages(*(*content).section, *viewer);
         const std::vector<devkit::layout_audit::Finding> findings = devkit::layout_audit::audit(window, pages);
         for (const devkit::layout_audit::Finding &finding : findings)
             std::cerr << "pocket-reference-layout-audit: " << devkit::layout_audit::describe(finding) << '\n';

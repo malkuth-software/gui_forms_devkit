@@ -294,13 +294,15 @@ way.
 |---|---|
 | `--smoke-test` | run normally, close once a frame has been presented, print `GUI.Forms window smoke passed` and exit 0 (1 when no frame came within ten seconds) |
 | `--capture PATH` | write the first full presented frame as PNG to `PATH`, print a JSON line and close |
-| `--headless` | the Gallery, Process Control and Touch Start draw offscreen for `--capture` |
+| `--headless` | the Gallery programs (GUI.Forms Controls and GUI.Forms Graphics), Process Control and Touch Start draw offscreen for `--capture` |
 | `--size WxH` | create the window at this logical size |
 | `--scale FACTOR` | recorded as a hint only |
-| `--page ID` | the Gallery opens on this page |
-| `--theme-base gui-forms\|windows-professional` | the Gallery's theme base |
+| `--page ID` | a Gallery program opens on this page, one of its own |
+| `--theme-base gui-theme\|gui-forms\|windows-professional` | the Gallery's theme base: GUI.Theme by default; `gui-forms` (also `gui-prototype`) and `windows-professional` are compatibility bases |
 | `--scheme light\|dark` | the Gallery's colour scheme |
-| `--familiar-theme ID` | the Gallery runs in a stock familiar theme |
+| `--familiar-theme ID` | the Gallery runs in a built-in theme by ID: `gui-theme`, or a compatibility ID |
+| `--appearance depth\|color`, `--accent #RRGGBB` | GUI.Theme's treatment for this run; an accent implies Color |
+| `--show-diagnostics` | outline each control's layout bounds |
 | `--reveal ID`, `--open-menu ID[/ITEM]`, `--check ID` | the Gallery's capture staging |
 | `--backdrop LIST` | the compositor lab's window backdrop |
 | `--mcp`, `--mcp-shared`, `--mcp-fcfs`, `--mcp-socket`, `--mcp-appearance-review`, `--mcp-script FILE`, `--mcp-help [TOPIC]` | the library's automation (MCP) options |

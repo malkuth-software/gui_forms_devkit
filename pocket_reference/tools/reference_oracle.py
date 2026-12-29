@@ -233,7 +233,8 @@ class ReferenceText:
             elif key == "note":
                 self.add(at, Block("note", runs_text(f(2)), name=f(1)))
             elif key in ("image", "fig"):
-                self.add(at, Block("figure", runs_text(f(2)), name=f(1)))
+                # A figure without a caption reads as its own name.
+                self.add(at, Block("figure", runs_text(f(2)) or f(1), name=f(1)))
             elif key == "dt":
                 self.add(at, Block("member", runs_text(f(2)), name=f(1)))
             elif key in ("th", "tr"):

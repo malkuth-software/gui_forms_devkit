@@ -146,9 +146,7 @@ void test_lab_trace_inspection_and_complexity() {
     // A material within the bake budget is one raster from the material
     // kernel (one rasteriser, stage T4); past it, its layers. On a rounded
     // box (watercolor's corners are 5) each keyline is the inset rounded
-    // ring clipped to its edge's half, so it follows the corners
-    // (gui_forms f2c349873, "Material: keylines meet at the corners"), not
-    // a straight line.
+    // ring clipped between its edge's corner bisectors.
     require((*watercolor).authored_material &&
                 (*(*watercolor).authored_material).keylines.size() == 2U &&
                 (baked(*watercolor) ||

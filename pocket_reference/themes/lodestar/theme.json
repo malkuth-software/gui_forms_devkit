@@ -1,0 +1,7 @@
+{
+  "format": "gui-forms-theme/1",
+  "name": "lodestar",
+  "version": "1.0.0",
+  "engine": ">=0.3",
+  "sheet": {"path": "lodestar.theme.css", "sha256": "cd6e8f6d5247e7f38ab65d3b6c43aa082553272865bbd2863a2f362fb440272e"}
+}

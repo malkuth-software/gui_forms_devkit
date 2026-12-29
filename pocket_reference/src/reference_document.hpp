@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 // Pocket Reference's pages: the book of pages a pack holds, and one page
-// parsed into blocks and runs for ReferencePage to lay out. The markup is
-// written by tools/make_reference_text.py, which documents it.
+// parsed into blocks and runs, which the importer writes as a help record
+// (src/reference_help.hpp). The markup is written by
+// tools/make_reference_text.py, which documents it.
 //
 // A Book is immutable once made: every member is const and keeps no cache,
 // so one book may be read from several threads at once (the agent tools
@@ -12,6 +13,7 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace pocket_reference {
@@ -126,6 +128,8 @@ class Book final {
     [[nodiscard]] static Book open(const std::filesystem::path &pack);
     // Reads markup that is not packed (a test, or a pack's own text).
     [[nodiscard]] static Book from_text(std::string text);
+    // The same with the figures a pack would hold beside it.
+    [[nodiscard]] static Book from_text(std::string text, std::vector<FigureImage> figures);
 
     [[nodiscard]] const std::string &version() const noexcept { return version_; }
     [[nodiscard]] const std::string &commit() const noexcept { return commit_; }
@@ -142,6 +146,9 @@ class Book final {
     [[nodiscard]] Page page(std::string_view id) const;
     // The figures' images: each control id at densities 1 and 2.
     [[nodiscard]] const std::vector<FigureImage> &figures() const noexcept { return figures_; }
+    // Moves the figures' images out (make_reference_content keeps the
+    // pixels when it lets the book go); figures() is empty after.
+    [[nodiscard]] std::vector<FigureImage> release_figures() noexcept { return std::move(figures_); }
 
   private:
     struct Entry final {

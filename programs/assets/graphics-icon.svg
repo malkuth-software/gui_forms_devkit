@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- The GUI.Forms Graphics icon: the Controls icon's window, holding a lit sphere over a plot. -->
+  <defs>
+    <linearGradient id="frame" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4f6fa"/>
+      <stop offset="1" stop-color="#d9dee8"/>
+    </linearGradient>
+    <linearGradient id="sphere" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#8fe0c4"/>
+      <stop offset="0.45" stop-color="#27a37a"/>
+      <stop offset="1" stop-color="#125a43"/>
+    </linearGradient>
+  </defs>
+  <rect x="20" y="28" width="216" height="200" rx="22" fill="url(#frame)" stroke="#8c97aa" stroke-width="4"/>
+  <rect x="20" y="28" width="216" height="40" rx="22" fill="#3b67c9"/>
+  <rect x="20" y="52" width="216" height="16" fill="#3b67c9"/>
+  <rect x="44" y="88" width="168" height="120" rx="10" fill="#1d2a44"/>
+  <circle cx="128" cy="140" r="38" fill="url(#sphere)"/>
+  <path d="M56 184 L88 168 L112 192 L144 176 L172 196 L200 160" fill="none" stroke="#e0a023" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>
