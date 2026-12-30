@@ -57,7 +57,9 @@ there. Links between pages work as in a browser (Back, Forward, Home); a
 link that leaves the book is shown in the status bar, not followed. Find in
 page, select and copy (a table copies as tab-separated rows) work on every
 page. This is the help window every GUI.Forms program has; Pocket Reference
-adds its menus, the figures and the About page.
+adds the figures and the About page, and with the interfaces the View and
+Mockups menus (below). The bar has no Show me: it rings a program's own
+control, and Pocket Reference has none to ring.
 
 ## For an agent
 

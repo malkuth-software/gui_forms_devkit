@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: MIT -->
-<!-- Pocket Reference's frame: the menus and the status bar around the place
-     the browser (src/reference_browser.cpp) fills with GUI.Forms'
+<!-- Pocket Reference's frame: the menus (View and Mockups, with the
+     interfaces; the browser hides the bar without them) and the status bar
+     around the place the browser (src/reference_browser.cpp) fills with GUI.Forms'
      HelpBookViewer (its bar, its Contents, Index and Search, the page) and
      the About page's column. showcase.panel is the frame's other layout, the
      Showcase (src/showcase_view.cpp): every exhibit, mockup and view in a

@@ -7,7 +7,6 @@
 #endif
 
 #include <gui_forms/controls/text_box.hpp>
-#include <gui_forms/controls/text_box_base.hpp>
 #include <gui_forms/event/event/event.hpp>
 
 #include <algorithm>
@@ -33,7 +32,7 @@ constexpr double about_card_width = 300.0;
 constexpr double about_card_margin = 16.0;
 constexpr std::string_view search_prefix = gf::HelpBookViewer::search_page_prefix;
 // The commands that act on the book, which the Showcase layout turns off.
-constexpr std::array<std::string_view, 5> book_commands{{"home", "find", "search", "contents", "index"}};
+constexpr std::array<std::string_view, 1> book_commands{{"search"}};
 
 } // namespace
 
@@ -57,8 +56,8 @@ std::shared_ptr<gf::Command> ReferenceBrowser::command(std::string id, std::stri
 
 void ReferenceBrowser::bind_key(gf::Command &bound, std::uint32_t key, gf::Modifier modifiers) {
     // A window binds a shortcut for all of its controls: only Pocket
-    // Reference's own window takes them; in a host's, the menus and the
-    // viewer's buttons do it.
+    // Reference's own window takes them; in a host's, the viewer's buttons
+    // and the keys it answers itself do it.
     if (use_ != WindowUse::own)
         return;
     accelerators_.push_back(bound.bind_shortcut(window_, gf::KeyGesture{key, modifiers}));
@@ -94,59 +93,33 @@ void ReferenceBrowser::attach(std::string_view start) {
 }
 
 void ReferenceBrowser::build_menus() {
-    // The viewer answers Alt+Left, Alt+Right, Alt+Home, Ctrl+F and Escape
-    // itself while it holds focus; the menu names them. Copy and Select All
-    // bind no window shortcut, so Ctrl+C (Cmd+C) and Ctrl+A (Cmd+A) still
-    // reach whichever control has focus: a text box copies its own text,
-    // the page its selection.
-    std::shared_ptr<gf::Command> back = command("back", "&Back", "Alt+Left");
-    std::shared_ptr<gf::Command> forward = command("forward", "&Forward", "Alt+Right");
-    std::shared_ptr<gf::Command> home = command("home", "&Home", "Alt+Home");
-    std::shared_ptr<gf::Command> find = command("find", "&Find in Page", "Ctrl+F");
+    // The menus hold only what the window offers nowhere else: the View
+    // menu's two layouts and the Mockups menu, both with the interfaces.
+    // Back, Forward, Home, Find, the contents pane, the Index and the
+    // search are the viewer's bar, tabs and keys (it answers Alt+Left,
+    // Alt+Right, Alt+Home, Ctrl+F and Escape itself while it holds focus);
+    // About is the contents' last row; Copy and Select All are the focused
+    // control's own Ctrl+C and Ctrl+A (Cmd+C, Cmd+A). Without the
+    // interfaces (the malkuthsoft.com site's web book) the frame has no
+    // menu bar.
     std::shared_ptr<gf::Command> search = command("search", "&Search", "Ctrl+E");
-    std::shared_ptr<gf::Command> copy = command("copy", "&Copy", "Ctrl+C");
-    std::shared_ptr<gf::Command> select_all = command("select-all", "Select &All", "Ctrl+A");
-    std::shared_ptr<gf::Command> about = command("about", "&About Pocket Reference", "");
-    std::shared_ptr<gf::Command> contents = command("contents", "&Contents", "");
-    std::shared_ptr<gf::Command> index = command("index", "&Index", "");
-#if defined(POCKET_REFERENCE_INTERFACES)
+    bind_key(*search, gf::PhysicalKey::e, gf::Modifier::control);
+    bind_key(*search, gf::PhysicalKey::e, gf::Modifier::meta);
+#if !defined(POCKET_REFERENCE_INTERFACES)
+    (*frame_.reference_menu).visible = false;
+#else
     layout_reference_ = command("layout.reference", "&Reference", "");
     layout_showcase_ = command("layout.showcase", "&Showcase", "");
     (*layout_reference_).set_checked(true);
-#endif
-    bind_key(*search, gf::PhysicalKey::e, gf::Modifier::control);
-    bind_key(*search, gf::PhysicalKey::e, gf::Modifier::meta);
 
     std::vector<gf::MenuStripItemSpec> menus;
-    gf::MenuStripItemSpec edit{};
-    edit.stable_id = "menu.edit";
-    edit.text = "&Edit";
-    edit.items.push_back(gf::MenuItemSpec{"copy", gf::MenuItemKind::command, copy, "&Copy"});
-    edit.items.push_back(gf::MenuItemSpec{"select-all", gf::MenuItemKind::command, select_all, "Select &All"});
-    edit.items.push_back(gf::MenuItemSpec{"edit.separator", gf::MenuItemKind::separator});
-    edit.items.push_back(gf::MenuItemSpec{"find", gf::MenuItemKind::command, find, "&Find in Page"});
-    edit.items.push_back(gf::MenuItemSpec{"search", gf::MenuItemKind::command, search, "&Search"});
-    menus.push_back(std::move(edit));
     gf::MenuStripItemSpec view{};
     view.stable_id = "menu.view";
     view.text = "&View";
-#if defined(POCKET_REFERENCE_INTERFACES)
     view.items.push_back(
         gf::MenuItemSpec{"layout.reference", gf::MenuItemKind::radio, layout_reference_, "&Reference"});
     view.items.push_back(gf::MenuItemSpec{"layout.showcase", gf::MenuItemKind::radio, layout_showcase_, "&Showcase"});
-    view.items.push_back(gf::MenuItemSpec{"view.separator", gf::MenuItemKind::separator});
-#endif
-    view.items.push_back(gf::MenuItemSpec{"contents", gf::MenuItemKind::command, contents, "&Contents Pane"});
-    view.items.push_back(gf::MenuItemSpec{"index", gf::MenuItemKind::command, index, "&Index"});
     menus.push_back(std::move(view));
-    gf::MenuStripItemSpec go{};
-    go.stable_id = "menu.go";
-    go.text = "&Go";
-    go.items.push_back(gf::MenuItemSpec{"back", gf::MenuItemKind::command, back, "&Back"});
-    go.items.push_back(gf::MenuItemSpec{"forward", gf::MenuItemKind::command, forward, "&Forward"});
-    go.items.push_back(gf::MenuItemSpec{"home", gf::MenuItemKind::command, home, "&Home"});
-    menus.push_back(std::move(go));
-#if defined(POCKET_REFERENCE_INTERFACES)
     // The Mockups menu: a submenu per group of the interface catalogue
     // (the exhibits, the mockups, the showcase views), each item opening
     // its interface in its own window, or in place in the Showcase layout.
@@ -169,13 +142,8 @@ void ReferenceBrowser::build_menus() {
                                                  {}, std::string(group_label(group)), std::move(items)});
     }
     menus.push_back(std::move(mockups));
-#endif
-    gf::MenuStripItemSpec help{};
-    help.stable_id = "menu.help";
-    help.text = "&Help";
-    help.items.push_back(gf::MenuItemSpec{"about", gf::MenuItemKind::command, about, "&About Pocket Reference"});
-    menus.push_back(std::move(help));
     (*frame_.reference_menu).set_items(std::move(menus));
+#endif
 }
 
 void ReferenceBrowser::build_status() {
@@ -290,7 +258,6 @@ void ReferenceBrowser::on_navigated(const std::string &entry) {
     load_figures();
     if (layout_ == WindowLayout::reference)
         show_entry();
-    update_commands();
 }
 
 void ReferenceBrowser::show_entry() {
@@ -375,34 +342,9 @@ void ReferenceBrowser::update_commands() {
     const bool book = layout_ == WindowLayout::reference;
     for (const std::shared_ptr<gf::Command> &each : commands_) {
         const std::string_view id = (*each).stable_id();
-        if (id == "back")
-            (*each).set_enabled(book && (*viewer_).can_go_back());
-        else if (id == "forward")
-            (*each).set_enabled(book && (*viewer_).can_go_forward());
-        else if (std::find(book_commands.begin(), book_commands.end(), id) != book_commands.end())
+        if (std::find(book_commands.begin(), book_commands.end(), id) != book_commands.end())
             (*each).set_enabled(book);
     }
-}
-
-// Copy or Select All from the menu: a focused text box (the search field,
-// the index field, the find text) takes them, else the page.
-void ReferenceBrowser::edit_focused(bool copy) {
-    const std::shared_ptr<gf::TextBoxBase> box =
-        std::dynamic_pointer_cast<gf::TextBoxBase>(window_.focused_control());
-    if (box != nullptr) {
-        if (copy)
-            static_cast<void>((*box).copy());
-        else
-            (*box).select_all();
-        return;
-    }
-    if (layout_ != WindowLayout::reference)
-        return;
-    const std::shared_ptr<gf::HelpBook> book = (*viewer_).book();
-    if (copy)
-        static_cast<void>((*book).copy());
-    else
-        (*book).select_all();
 }
 
 void ReferenceBrowser::on_external_link(gf::HelpLinkActivation &activation) {
@@ -421,29 +363,10 @@ void ReferenceBrowser::on_command(const gf::CommandInvocation &invocation) {
         open_interface(std::string_view(id).substr(interface_prefix.size()));
         return;
     }
-    if (id == "back")
-        static_cast<void>((*viewer_).back());
-    else if (id == "forward")
-        static_cast<void>((*viewer_).forward());
-    else if (id == "home")
-        static_cast<void>((*viewer_).home());
-    else if (id == "layout.reference")
+    if (id == "layout.reference")
         choose_layout(WindowLayout::reference);
     else if (id == "layout.showcase")
         choose_layout(WindowLayout::showcase);
-    else if (id == "about") {
-        // The About page is the book's.
-        set_layout(WindowLayout::reference);
-        static_cast<void>((*viewer_).show(reference_about_record));
-    }
-    else if (id == "copy" || id == "select-all")
-        edit_focused(id == "copy");
-    else if (id == "find")
-        (*viewer_).show_find();
-    else if (id == "contents")
-        (*viewer_).set_navigation_visible(!(*viewer_).navigation_visible());
-    else if (id == "index")
-        (*viewer_).show_index({});
     else if (id == "search")
         window_.request_focus((*viewer_).search_field());
 }

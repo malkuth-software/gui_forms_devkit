@@ -6,17 +6,20 @@
 // (forms/reference_window.form), or in place inside another program's
 // window (the malkuthsoft.com site's card): only its own window takes the
 // entry's title and the keyboard shortcuts, which a window binds for all of
-// its controls; in another program's window the menus and the viewer's
-// buttons do it.
+// its controls; in another program's window the viewer's buttons and the
+// keys it answers itself do it.
 // The book is GUI.Forms' HelpBookViewer over the content's helpbook section
 // (src/reference_help.hpp), filling the frame: its bar (Hide, Back,
-// Forward, Home, Print, Find and the search field), its Contents, Index and
-// Search, the page with its find bar, the history and search as you type
-// are the library's, as every program's help is (help plan stage 8). The
-// browser adds Pocket Reference's own:
+// Forward, Home, Print where the host prints, Find and the search field),
+// its Contents, Index and Search, the page with its find bar, the history
+// and search as you type are the library's, as every program's help is
+// (help plan stage 8). Show me is not on the bar: it rings a program's own
+// control, which the help system does and Pocket Reference has none to
+// ring. The browser adds Pocket Reference's own:
 //
-// - the menus: Edit, View, Go, Mockups (the interfaces, each in its own
-//   window) and Help (the About page);
+// - with the interfaces, the menus View (the two layouts) and Mockups (the
+//   interfaces, each in its own window); nothing else, since the bar, the
+//   tabs and the keys do the rest; without them, no menu bar;
 // - the window's two layouts, on the View menu: the book, or the Showcase
 //   (src/showcase_view.hpp), which hides the book, turns off the menu items
 //   that act on it and shows what the Mockups menu chooses in place;
@@ -114,7 +117,6 @@ class ReferenceBrowser final : public gui_forms::Component {
     void choose_layout(WindowLayout layout);
     void open_interface(std::string_view id);
     void on_external_link(gui_forms::HelpLinkActivation &activation);
-    void edit_focused(bool copy);
     std::shared_ptr<gui_forms::Command> command(std::string id, std::string label, std::string shortcut);
     void bind_key(gui_forms::Command &command, std::uint32_t key, gui_forms::Modifier modifiers);
     void build_menus();
