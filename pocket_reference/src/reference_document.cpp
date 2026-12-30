@@ -182,14 +182,25 @@ Book Book::open(const std::filesystem::path &pack) {
         throw std::runtime_error(pack.string() + " is not a Pocket Reference pack.");
     if (read_word(bytes, 4U) != 2U)
         throw std::runtime_error(pack.string() + " is a pack of another format.");
-    const std::size_t length = read_word(bytes, 8U);
-    const std::size_t code_length = read_word(bytes, 12U);
-    const std::size_t figures_at = header + code_length + 4U + 32U;
-    if (bytes.size() < figures_at)
+    // The pack is admitted here, at its one boundary: the header's sums are made in 64 bits,
+    // so no number the file states can pass what it holds on any target, and the stated text
+    // length is admitted against the code that is there (lz_greatest_length) before any of it
+    // is decoded.
+    const std::uint64_t stated_length = read_word(bytes, 8U);
+    const std::uint64_t stated_code = read_word(bytes, 12U);
+    const std::uint64_t file_size = bytes.size();
+    const std::uint64_t figures_end = std::uint64_t{header} + stated_code + 4U + 32U;
+    if (file_size < figures_end)
         throw std::runtime_error(pack.string() + " is cut short.");
-    const std::size_t figures_length = read_word(bytes, header + code_length);
-    if (bytes.size() != figures_at + figures_length)
+    const std::size_t code_length = static_cast<std::size_t>(stated_code);
+    const std::size_t figures_at = static_cast<std::size_t>(figures_end);
+    const std::uint64_t stated_figures = read_word(bytes, header + code_length);
+    if (file_size != figures_end + stated_figures)
         throw std::runtime_error(pack.string() + " is cut short.");
+    const std::size_t figures_length = static_cast<std::size_t>(stated_figures);
+    if (stated_length > pl::lz_greatest_length(code_length))
+        throw std::runtime_error(pack.string() + " is damaged: it states more text than its code can hold.");
+    const std::size_t length = static_cast<std::size_t>(stated_length);
     std::vector<std::uint8_t> text;
     const std::span<const std::uint8_t> code(bytes.data() + header, code_length);
     if (!pl::lz_decode(code, length, text))
@@ -256,6 +267,10 @@ void Book::index() {
             const std::vector<std::string_view> fields = fields_of(line);
             ContentsRow row{};
             row.depth = count_of(field(fields, 0U));
+            // A tree in reading order: a row is at most one level below the row before it.
+            const std::size_t deepest = contents_.empty() ? 1U : contents_.back().depth + 1U;
+            if (row.depth > deepest)
+                throw std::runtime_error("The pack is damaged: its contents skip a level.");
             row.id = std::string(field(fields, 1U));
             row.label = std::string(field(fields, 2U));
             row.icon = std::string(field(fields, 3U));
@@ -268,6 +283,9 @@ void Book::index() {
                 break;
             AddressRow row{};
             row.depth = count_of(fields[0]);
+            const std::size_t deepest = addresses_.empty() ? 1U : addresses_.back().depth + 1U;
+            if (row.depth > deepest)
+                throw std::runtime_error("The pack is damaged: its address table skips a level.");
             row.address = std::string(fields[1]);
             row.page = std::string(fields[2]);
             row.anchor = std::string(fields[3]);
