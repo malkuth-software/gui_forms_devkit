@@ -6,6 +6,9 @@
 #include "interfaces/interface_launcher.hpp"
 #endif
 
+#include <gui_forms/controls/button.hpp>
+#include <gui_forms/controls/search_field.hpp>
+#include <gui_forms/resources/stock_icons/stock_icons.hpp>
 #include <gui_forms/controls/text_box.hpp>
 #include <gui_forms/event/event/event.hpp>
 
@@ -26,13 +29,25 @@ std::span<const std::byte> bytes_of(const std::vector<std::uint8_t> &data) {
     return std::as_bytes(std::span<const std::uint8_t>(data.data(), data.size()));
 }
 
+// A navigation key's mark: the theme's stock icon, drawn as the key's
+// glyph part in the colour GUI.Theme gives button.navigation-key, as the
+// Gallery's location bars set theirs. All three are the outline drawings
+// (the 24-unit grid's strokes), so the chevrons and the house are lines of
+// one weight in one ink; the solid house is a filled shape.
+void set_navigation_mark(gf::Button &button, std::string_view name) {
+    button.content_padding = gf::Insets{4.0, 4.0, 4.0, 4.0};
+    // The variant nearest the drawn size: the outline drawing (24-unit
+    // grid) drawn in the key's 20-unit slot.
+    button.image = gf::stock_icon_image(name, gf::StockIconStyle::outline);
+}
+
 // The About page's card column: the card's width beside the book and the
 // margin around it.
 constexpr double about_card_width = 300.0;
 constexpr double about_card_margin = 16.0;
 constexpr std::string_view search_prefix = gf::HelpBookViewer::search_page_prefix;
 // The commands that act on the book, which the Showcase layout turns off.
-constexpr std::array<std::string_view, 1> book_commands{{"search"}};
+constexpr std::array<std::string_view, 2> book_commands{{"home", "search"}};
 
 } // namespace
 
@@ -76,10 +91,14 @@ void ReferenceBrowser::attach(std::string_view start) {
     frame_.add_child(about_column_);
     viewer_ = gf::make_control<gf::HelpBookViewer>(gf::StableId("reference.viewer"));
     (*viewer_).dock = gf::DockStyle::fill;
+    // The frame's browser bar (reference.navbar) stands in for the
+    // viewer's labelled one.
+    (*viewer_).set_bar_visible(false);
     frame_.add_child(viewer_);
 
     figure_images_ = std::make_shared<gf::ImageList>(window_, gf::Size{16.0, 16.0});
     build_menus();
+    build_navbar();
     build_status();
 
     gf::on((*viewer_).navigated(), *this, &ReferenceBrowser::on_navigated);
@@ -146,6 +165,45 @@ void ReferenceBrowser::build_menus() {
 #endif
 }
 
+// The browser bar (forms/reference_frame.form's reference.navbar): GUI.Theme's
+// navigation keys for Back, Forward and Home, marked with the theme's
+// chevrons and house, and one find field. The buttons are
+// bound to commands, which keep them enabled as the history allows; the
+// keys (Alt+Left, Alt+Right, Alt+Home) are the viewer's own while the book
+// has focus. The field searches the whole book: as typed, the Search tab
+// lists the names (through the viewer's hidden field); Enter opens the full
+// results. Find in page stays on Ctrl+F.
+void ReferenceBrowser::build_navbar() {
+    std::shared_ptr<gf::Command> back = command("back", "&Back", "Alt+Left");
+    std::shared_ptr<gf::Command> forward = command("forward", "&Forward", "Alt+Right");
+    std::shared_ptr<gf::Command> home = command("home", "&Home", "Alt+Home");
+    (*frame_.reference_back).bind(*back);
+    (*frame_.reference_forward).bind(*forward);
+    (*frame_.reference_home).bind(*home);
+    set_navigation_mark(*frame_.reference_back, "chevron-left");
+    set_navigation_mark(*frame_.reference_forward, "chevron-right");
+    set_navigation_mark(*frame_.reference_home, "home");
+    gf::on((*frame_.reference_find).text_changed(), *this, &ReferenceBrowser::on_find_text);
+    gf::on((*frame_.reference_find).cleared(), *this, &ReferenceBrowser::on_find_cleared);
+    // Enter: the editor's commit (the field's own search_requested also
+    // comes when typing pauses, which lists the names, not the results).
+    gf::on((*(*frame_.reference_find).editor()).committed(), *this, &ReferenceBrowser::on_find_entered);
+    update_commands();
+}
+
+void ReferenceBrowser::on_find_text(const std::string &text) {
+    // The viewer's hidden search field lists the names as typed.
+    (*(*viewer_).search_field()).text = text;
+}
+
+void ReferenceBrowser::on_find_cleared() { (*(*viewer_).search_field()).text = std::string(); }
+
+void ReferenceBrowser::on_find_entered(const std::string &text) {
+    if (text.empty())
+        return;
+    (*viewer_).show_search(text);
+}
+
 void ReferenceBrowser::build_status() {
     std::vector<gf::ToolStripItemSpec> items;
     gf::ToolStripItemSpec source{};
@@ -209,6 +267,8 @@ void ReferenceBrowser::set_layout(WindowLayout layout) {
     const bool showcase = layout == WindowLayout::showcase;
     (*layout_reference_).set_checked(!showcase);
     (*layout_showcase_).set_checked(showcase);
+    // The browser bar acts on the book: it goes with it.
+    (*frame_.reference_navbar).visible = !showcase;
     if (showcase) {
         show_about_column(false);
         (*viewer_).visible = false;
@@ -258,6 +318,8 @@ void ReferenceBrowser::on_navigated(const std::string &entry) {
     load_figures();
     if (layout_ == WindowLayout::reference)
         show_entry();
+    // Back and Forward follow the history.
+    update_commands();
 }
 
 void ReferenceBrowser::show_entry() {
@@ -342,7 +404,11 @@ void ReferenceBrowser::update_commands() {
     const bool book = layout_ == WindowLayout::reference;
     for (const std::shared_ptr<gf::Command> &each : commands_) {
         const std::string_view id = (*each).stable_id();
-        if (std::find(book_commands.begin(), book_commands.end(), id) != book_commands.end())
+        if (id == "back")
+            (*each).set_enabled(book && (*viewer_).can_go_back());
+        else if (id == "forward")
+            (*each).set_enabled(book && (*viewer_).can_go_forward());
+        else if (std::find(book_commands.begin(), book_commands.end(), id) != book_commands.end())
             (*each).set_enabled(book);
     }
 }
@@ -363,12 +429,18 @@ void ReferenceBrowser::on_command(const gf::CommandInvocation &invocation) {
         open_interface(std::string_view(id).substr(interface_prefix.size()));
         return;
     }
-    if (id == "layout.reference")
+    if (id == "back")
+        static_cast<void>((*viewer_).back());
+    else if (id == "forward")
+        static_cast<void>((*viewer_).forward());
+    else if (id == "home")
+        static_cast<void>((*viewer_).home());
+    else if (id == "layout.reference")
         choose_layout(WindowLayout::reference);
     else if (id == "layout.showcase")
         choose_layout(WindowLayout::showcase);
     else if (id == "search")
-        window_.request_focus((*viewer_).search_field());
+        window_.request_focus(frame_.reference_find);
 }
 
 } // namespace pocket_reference

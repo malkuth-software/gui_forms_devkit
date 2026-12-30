@@ -14,6 +14,29 @@
      program code. -->
 <panel xmlns="urn:gui-forms:form:1" id="reference.frame" classes="frame" dock="fill">
   <menu-strip id="reference.menu" dock="top"/>
+  <!-- PROPOSAL: the browser bar. Back, Forward and Home are GUI.Theme's
+       navigation keys (button.navigation-key, the round keys of the
+       Gallery's location bars, flat in Color), their marks the theme's
+       stock icons (src/reference_browser.cpp); then one find field over
+       the whole book. The viewer's own labelled bar is hidden. The bar
+       lays its row out and never scrolls (auto-scroll off). -->
+  <flex-panel id="reference.navbar" dock="top" bounds="0 0 1180 38"
+      margin="0" padding="5 8" auto-scroll="false"
+      style="flex-direction: row; align-items: center; column-gap: 5px">
+    <button id="reference.back" classes="navigation-key"
+        accessible-name="Back" tool-tip-text="Back (Alt+Left)"
+        item-style="width: 28px; height: 28px"/>
+    <button id="reference.forward" classes="navigation-key"
+        accessible-name="Forward" tool-tip-text="Forward (Alt+Right)"
+        item-style="width: 28px; height: 28px"/>
+    <button id="reference.home" classes="navigation-key"
+        accessible-name="Home" tool-tip-text="Home (Alt+Home)"
+        item-style="width: 28px; height: 28px"/>
+    <search-field id="reference.find"
+        placeholder-text="Find in the reference"
+        accessible-name="Find in the reference"
+        item-style="flex-grow: 1; flex-basis: 0px"/>
+  </flex-panel>
   <status-strip id="reference.status" dock="bottom"/>
   <panel id="showcase.panel" dock="fill" visible="false">
     <panel id="showcase.side" bounds="0 0 304 10" dock="left" padding="8">

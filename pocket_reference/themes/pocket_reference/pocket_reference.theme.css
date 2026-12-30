@@ -1,74 +1,18 @@
 /* SPDX-License-Identifier: MIT */
-/* Pocket Reference's look, over the windows-professional base: the colors
-   and gradients of Pocket Reference's design mockup on the frame, the menu
-   bar, the status bar, the wells, the contents tree and the book's index
-   cards. The rest of the book is GUI.Forms' HelpBookViewer, drawn in the
-   program's theme like every program's help (help plan 2.2, question 6). */
+/* Pocket Reference's look, over GUI.Theme in Color: GUI.Theme draws the
+   frame, the menus, the bar's navigation keys, the fields, the contents
+   tree, the tabs and the book's index cards, and this sheet sets no colour
+   of its own over them. The rest of the book is GUI.Forms' HelpBookViewer,
+   drawn in the program's theme like every program's help (help plan 2.2,
+   question 6). */
 
-:root {
-  color-roles: well-line from dark-line, card-line from ordinary-line, hover-line from selection-line, selected-line from selection-line;
-  well-line: #696967;
-  card-line: #c9c9c7;
-  hover-line: #3f7fc4;
-  selected-line: #336fb3;
-}
-
-/* The frame behind the book: the desk, the greyest layer, as on the
-   documentation site (depth order: back is greyer than the sheet). */
-panel.frame::part(face) {
-  background: #eceef1;
-  border: none;
-}
-
-/* The menu bar: flat stock. */
-menu-strip::part(face) {
-  background: #f5f5f3;
-  border: none;
-  box-shadow: none;
-}
-
-/* The fields: white wells with a dark frame and an inner shadow. */
-text-box::part(well) {
-  background: #ffffff;
-  border: 1px solid role(well-line);
-  border-radius: 0;
-  box-shadow: inset 0 1px 2px #2a2a2833;
-}
-
-/* The contents: the tree on white. */
-tree-view::part(face) {
-  background: #ffffff;
-  border: 1px solid role(well-line);
-}
-tree-view::part(row):hover {
-  background: linear-gradient(to bottom, #f0f7fe, #dfedfc);
-  border: 1px solid role(hover-line);
-}
-tree-view::part(row):state(selected) {
-  background: linear-gradient(to bottom, #dbeafa, #c7def7);
-  border: 1px solid role(selected-line);
-}
-
-/* The book's index cards (a page's grid of linked cards): warm stock with
-   a light line, turning to the contents' hover blue while the pointer is
-   anywhere on one (HelpBook's card part is hot while its link is under the
-   pointer). The look Pocket Reference's own page had for its cards before
-   the book moved onto the HelpBookViewer (reference-page::part(card)). */
-help-book::part(card) {
-  background: #fcfcfb;
-  border: 1px solid role(card-line);
-}
+/* The book's index cards (a page's grid of linked cards) light up while
+   the pointer is anywhere on one (HelpBook's card part is hot while its
+   link is under the pointer), in GUI.Theme's own hover ink. */
 help-book::part(card):hover {
-  background: linear-gradient(to bottom, #f0f7fe, #dfedfc);
-  border-color: role(hover-line);
+  background: role(choice-shade);
+  border-color: role(hot-edge);
 }
 
 /* The Showcase layout: the shown entry's name over it. */
 .showcase-title { font-family: control; font-size: 15px; font-weight: 700; }
-
-/* The status bar: flat stock under a grey line. */
-status-strip::part(face) {
-  background: #f5f5f3;
-  border: none;
-  box-shadow: inset 0 1px 0 #b4b4b2;
-}

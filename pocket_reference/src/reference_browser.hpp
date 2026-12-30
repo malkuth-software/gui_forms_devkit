@@ -9,14 +9,14 @@
 // its controls; in another program's window the viewer's buttons and the
 // keys it answers itself do it.
 // The book is GUI.Forms' HelpBookViewer over the content's helpbook section
-// (src/reference_help.hpp), filling the frame: its bar (Hide, Back,
-// Forward, Home, Print where the host prints, Find and the search field),
-// its Contents, Index and Search, the page with its find bar, the history
-// and search as you type are the library's, as every program's help is
-// (help plan stage 8). Show me is not on the bar: it rings a program's own
-// control, which the help system does and Pocket Reference has none to
-// ring. The browser adds Pocket Reference's own:
+// (src/reference_help.hpp), filling the frame: its Contents, Index and
+// Search, the page with its find bar, the history and search as you type
+// are the library's, as every program's help is (help plan stage 8). The
+// viewer's labelled bar is hidden (PROPOSAL, claude/pr-control-bar-proposal);
+// the browser adds Pocket Reference's own:
 //
+// - the browser bar (the frame's reference.navbar): GUI.Theme's navigation
+//   keys for Back, Forward and Home, and one find field over the whole book;
 // - with the interfaces, the menus View (the two layouts) and Mockups (the
 //   interfaces, each in its own window); nothing else, since the bar, the
 //   tabs and the keys do the rest; without them, no menu bar;
@@ -120,6 +120,10 @@ class ReferenceBrowser final : public gui_forms::Component {
     std::shared_ptr<gui_forms::Command> command(std::string id, std::string label, std::string shortcut);
     void bind_key(gui_forms::Command &command, std::uint32_t key, gui_forms::Modifier modifiers);
     void build_menus();
+    void build_navbar();
+    void on_find_text(const std::string &text);
+    void on_find_cleared();
+    void on_find_entered(const std::string &text);
     void build_status();
     // Loads the figures the page shown names that are not loaded yet, and
     // gives the viewer the new list when there are any.
