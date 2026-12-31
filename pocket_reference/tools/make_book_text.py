@@ -1007,8 +1007,10 @@ class Library:
     def figure_target(self, source: "Source", target: str) -> str:
         """The image line's target for `target` named on `source`'s page: an SVG
         figure of the docs becomes book_figures/<its docs path, dashed>.svg, its
-        text outlined so pocket-reference-figures can rasterize it; anything
-        else stays as written."""
+        text outlined, so the pack carries it as a drawing that needs no font
+        (pocket-reference-figures, tools/pack_main.cpp); anything else stays as
+        written. A figure the outliner refuses is written as its source, with a
+        note: its text is left, so pocket-reference-figures keeps it a PNG."""
         if self.outliner is None or self.docs is None or not target.endswith(".svg") or "://" in target:
             return target
         path = (source.path.parent / target).resolve()
@@ -1016,7 +1018,12 @@ class Library:
             return target
         name = path.relative_to(self.docs).as_posix().replace("/", "-")
         if name not in self.figures:
-            self.figures[name] = self.outliner.outline(path.read_text(encoding="utf-8"), source.display)
+            svg = path.read_text(encoding="utf-8")
+            try:
+                self.figures[name] = self.outliner.outline(svg, source.display)
+            except ValueError as refusal:
+                self.figures[name] = svg
+                self.notes.append(f"{refusal}; book_figures/{name} is not outlined and stays a PNG")
         return "book_figures/" + name
 
     @staticmethod

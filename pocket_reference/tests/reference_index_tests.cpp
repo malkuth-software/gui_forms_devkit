@@ -246,8 +246,8 @@ int main() {
         const ReferenceIndex &index = *(*content).index;
         golden_replies(index, fixtures + "/reference_golden.txt", "without figures");
         const std::vector<pocket_reference::FigureImage> figures{
-            pocket_reference::FigureImage{"_static/frame.svg", 1U, {}},
-            pocket_reference::FigureImage{"drawing_surface", 1U, {}}};
+            pocket_reference::FigureImage{"_static/frame.svg", 1U, {}, {}, 0U, {}},
+            pocket_reference::FigureImage{"drawing_surface", 1U, {}, {}, 0U, {}}};
         const std::shared_ptr<const pocket_reference::ReferenceContent> figured =
             pocket_reference::make_reference_content(Book::from_text(markup, figures));
         golden_replies(*(*figured).index, fixtures + "/reference_golden.txt", "with figures");

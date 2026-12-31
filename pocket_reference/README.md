@@ -92,12 +92,27 @@ file and line. The text carries the address table and the phrasing table
 beside the pages; `pocket-reference-pack` codes it whole. The program builds
 its index when it opens the pack.
 
+The figures go in beside the text. A control page's figure is its stock
+specimen as PNGs at 1x and 2x, which `pocket-reference-figures` captures;
+specimens several controls share are stored once. A diagram of the docs
+(`book_figures/<name>.svg`) is stored once as a drawing: its SVG with the
+text already turned into glyph outlines (`tools/svg_outline.py`), so no font
+is needed to draw it and every platform draws the same pixels. Each drawing
+is coded on its own, and the program decodes and rasterizes one, through
+GUI.Forms' vector reader, when its page is shown, at the window's scale. It
+keeps the raster until the scale changes. A diagram the outliner refuses
+(text with markup) is noted when the text is written and kept as PNGs;
+`raster_figures.txt` beside the figures lists those.
+
 Tests: `python3 -B -m unittest discover -s tools -p "test_*.py"` (the
 importer and the oracle); `pocket-reference-index-tests` holds the C++
 engine and tools to the oracle's golden replies
 (`tests/fixtures/reference_golden.txt`; after changing the oracle or the
 fixture, `python3 tools/reference_oracle.py golden
-tests/fixtures/reference_fixture.txt tests/fixtures/reference_golden.txt`).
+tests/fixtures/reference_fixture.txt tests/fixtures/reference_golden.txt`). With
+`POCKET_REFERENCE_DOCS`, `pocket-reference-pack-tests` checks the built
+pack's figures: every drawing decodes, holds no text and paints at 1x and
+2x, and no diagram is shipped as PNGs while its outlined SVG exists.
 
 ## Exhibits, mockups and views
 

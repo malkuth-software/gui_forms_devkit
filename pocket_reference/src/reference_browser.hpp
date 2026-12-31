@@ -20,7 +20,11 @@
 // - the window's two layouts, on the View menu: the book, or the Showcase
 //   (src/showcase_view.hpp), which hides the book, turns off the menu items
 //   that act on it and shows what the Mockups menu chooses in place;
-// - the figures the pages show, loaded as a page first names them;
+// - the figures the pages show, loaded as a page first names them: a
+//   control's PNGs at 1x and 2x, and a book figure's drawing (its outlined
+//   SVG) rasterized by GUI.Forms' vector reader for the window's scale when
+//   its page is shown, kept until the scale changes, then drawn again for
+//   the new one (never per frame or event);
 // - the About page, with Malkuthsoft's business card in a column beside the
 //   book while it is shown;
 // - the status bar's page source and pack;
@@ -58,6 +62,7 @@
 
 namespace pocket_reference {
 
+class FigureScaleWatch;
 class InterfaceLauncher;
 class ShowcaseView;
 
@@ -80,6 +85,7 @@ class ReferenceBrowser final : public gui_forms::Component {
                      gui_forms::Window &window, WindowUse use);
     ReferenceBrowser(const ReferenceBrowser &) = delete;
     ReferenceBrowser &operator=(const ReferenceBrowser &) = delete;
+    ~ReferenceBrowser() override;
 
     // Puts the viewer and the About column in the frame, builds the menus
     // and the status bar, gives the viewer the section and shows `start`
@@ -122,6 +128,13 @@ class ReferenceBrowser final : public gui_forms::Component {
     // Loads the figures the page shown names that are not loaded yet, and
     // gives the viewer the new list when there are any.
     void load_figures();
+    // The drawn figures again at the window's new scale (FigureScaleWatch,
+    // the settle's scale step, before its layout).
+    void redraw_figures(double scale);
+    // `figure`'s drawing rasterized at `scale`, sized for its box in the
+    // book (its intrinsic size times the scale), as a window image; false
+    // when it does not decode, read or raster.
+    bool draw_figure(const FigureImage &figure, double scale, gui_forms::HelpBookImage &shown);
     void show_about_column(bool shown);
     void update_commands();
 
@@ -142,6 +155,16 @@ class ReferenceBrowser final : public gui_forms::Component {
     // has of them.
     std::shared_ptr<gui_forms::ImageList> figure_images_;
     std::vector<gui_forms::HelpBookImage> figures_shown_;
+    // The shown figures that are drawings: the image name and its figure,
+    // whose rasters (window images the browser made, named in
+    // figures_shown_) are drawn again when the scale changes.
+    struct DrawnFigure final {
+        std::string image;
+        const FigureImage *figure{};
+    };
+    std::vector<DrawnFigure> drawn_figures_;
+    // In the frame, told of scale changes; forgets the browser when it ends.
+    std::shared_ptr<FigureScaleWatch> scale_watch_;
     InterfaceLauncher *launcher_{};
     LayoutSetting *layout_setting_{};
     WindowLayout layout_{WindowLayout::reference};

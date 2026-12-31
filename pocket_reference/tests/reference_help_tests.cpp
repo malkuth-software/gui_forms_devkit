@@ -289,8 +289,8 @@ int main() {
         imports_the_book(Book::from_text(marked_book()), *marked, "marked");
         // The same book from a pack that holds every figure it names.
         const std::vector<pocket_reference::FigureImage> figures{
-            pocket_reference::FigureImage{"art/[a]_b.svg", 1U, {}},
-            pocket_reference::FigureImage{"no_caption", 1U, {}}};
+            pocket_reference::FigureImage{"art/[a]_b.svg", 1U, {}, {}, 0U, {}},
+            pocket_reference::FigureImage{"no_caption", 1U, {}, {}, 0U, {}}};
         const std::shared_ptr<const ReferenceContent> figured =
             pocket_reference::make_reference_content(Book::from_text(marked_book(), figures));
         imports_the_book(Book::from_text(marked_book()), *figured, "marked, with its figures");
