@@ -38,7 +38,7 @@ class SpeedStage : public gui_forms::Control {
     void start_clock();
     void set_running(bool running);
     // Steps (and so frames published) per second: the clock's interval is
-    // one second divided by `rate`, between 1 and 240.
+    // one second divided by `rate`, between 1 and 400.
     void set_rate(double rate);
     [[nodiscard]] bool running() const noexcept { return running_; }
     // A command from the toolbar, run on the sub-surface's thread.

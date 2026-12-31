@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <stxlib/optional.hpp>
 #include <utility>
 #include <vector>
@@ -178,6 +179,13 @@ using Text = std::array<char, 40>;
 // The toolbar's command to the board: its steps per second.
 constexpr std::uint32_t market_rate = 1U;
 constexpr double market_default_rate = 60.0;
+// POCKET_MARKET_RATE starts the board at another rate (a comparison run).
+double initial_market_rate() {
+    // std-rules: allow(getenv) read once when the board is built
+    const char *const value = std::getenv("POCKET_MARKET_RATE");
+    const double rate = value != nullptr ? std::atof(value) : 0.0;
+    return rate > 0.0 ? std::clamp(rate, 15.0, 400.0) : market_default_rate;
+}
 constexpr double market_toolbar_height = 40.0;
 
 // The board: everything below the frame meter, drawn by one control.
@@ -566,9 +574,9 @@ class MarketBoard final : public gf::Panel, public FrameStep {
         rate_ = gf::make_control<gf::NumericUpDown>(gf::StableId("market.rate"));
         (*rate_).accessible_name = "Frames the board steps and publishes each second";
         (*rate_).minimum = 15.0;
-        (*rate_).maximum = 240.0;
+        (*rate_).maximum = 400.0;
         (*rate_).increment = 15.0;
-        (*rate_).value = market_default_rate;
+        (*rate_).value = initial_market_rate();
         add_at(*tools, rate_, gf::Rect{52.0, 6.0, 76.0, 26.0});
         add_at(*tools,
                make_label("market.rate.note",

@@ -28,7 +28,7 @@ constexpr double longest_step = 0.1;
 SpeedStage::SpeedStage(gf::StableId stable_id) : gf::Control(std::move(stable_id)), interval_(stage_interval) {}
 
 void SpeedStage::set_rate(double rate) {
-    rate = std::clamp(rate, 1.0, 240.0);
+    rate = std::clamp(rate, 1.0, 400.0);
     const auto interval = std::chrono::duration_cast<gf::FrameInterval>(std::chrono::duration<double>(1.0 / rate));
     if (interval == interval_)
         return;

@@ -77,6 +77,8 @@ class FrameMeter final : public gui_forms::Control {
     FrameStep *step_{};
     std::shared_ptr<gui_forms::SubSurfaceHost> host_{};
     std::uint64_t presents_seen_{};
+    std::uint64_t published_seen_{};
+    std::string published_text_;
     gui_forms::AnimationTimer timer_{};
     gui_forms::FrameTime last_tick_{};
     gui_forms::FrameTime window_start_{};

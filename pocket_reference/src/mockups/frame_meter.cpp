@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <cstdlib>
 #include <chrono>
 #include <cmath>
 #include <utility>
@@ -94,11 +95,16 @@ gf::AnimationTickResult FrameMeter::tick(gf::FrameTime now) {
             const std::shared_ptr<gf::LiveSurface> surface = (*host_).live_surface();
             const std::uint64_t presents = surface ? (*surface).presentation_record().presents : 0U;
             const double shown = static_cast<double>(presents - presents_seen_) / elapsed;
+            const std::uint64_t published = (*host_).statistics().frames_published;
+            const double made = static_cast<double>(published - published_seen_) / elapsed;
+            published_seen_ = published;
             presents_seen_ = presents;
             shown_rate_ = static_cast<std::uint32_t>(std::lround(shown));
             std::array<char, 64> text{};
             std::snprintf(text.data(), text.size(), "%.0f fps", shown);
             rate_text_ = text.data();
+            std::snprintf(text.data(), text.size(), "%.0f published a second", made);
+            published_text_ = text.data();
         }
         frames_in_window_ = 0U;
         window_start_ = now;
@@ -151,6 +157,22 @@ void FrameMeter::on_paint(gf::Painter &painter, gf::Rect local_damage) {
 
     const gf::FontSpec title_font = drawn_font(gf::FontRole::control, 30.0, 700);
     painter.draw_text_utf8(gf::Point{bounds.x + 18.0, bounds.y + 38.0}, title_, title_font, speed::ink_strong);
+    // Which way the sub-surface paces its frames (GUI.Forms' experiment
+    // switch, read here as GUI.Forms reads it), so two copies side by side
+    // can be told apart, and how many frames it published each second.
+    if (host_) {
+        // std-rules: allow(getenv) the same switch GUI.Forms reads, once
+        static const bool inventory = std::getenv("GUI_FORMS_LIVE_SLOTS") != nullptr;
+        const gf::FontSpec mode_font = drawn_font(gf::FontRole::control, 14.0, 700);
+        const std::string_view mode = inventory ? std::string_view("INVENTORY PACING") : std::string_view("DISPLAY PACING");
+        const double mode_width = painter.measure_text_utf8(mode, mode_font).width;
+        const gf::Rect badge{bounds.x + bounds.width * 0.42, bounds.y + 14.0, mode_width + 20.0, 26.0};
+        painter.fill_rounded_rect(badge, 13.0, inventory ? gf::Color::rgba(196, 120, 20) : gf::Color::rgba(46, 116, 196));
+        painter.draw_text_utf8(gf::Point{badge.x + 10.0, badge.y + 18.0}, mode, mode_font, speed::ink_strong);
+        if (!published_text_.empty())
+            painter.draw_text_utf8(gf::Point{badge.x + badge.width + 16.0, badge.y + 18.0}, published_text_,
+                                   drawn_font(gf::FontRole::control, 14.0, 600), speed::ink_soft);
+    }
     const double title_width = painter.measure_text_utf8(title_, title_font).width;
     const std::string_view rate = running_ ? std::string_view(rate_text_) : std::string_view("paused");
     painter.draw_text_utf8(gf::Point{bounds.x + 18.0 + title_width + 28.0, bounds.y + 38.0}, rate, title_font,
