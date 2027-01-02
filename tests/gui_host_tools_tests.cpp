@@ -173,7 +173,7 @@ private:
     const NodeId node = document.graph().find_node(key);
     const NodeRecord& record = *document.graph().node(node);
     for (std::size_t index = 0U; index < record.ports.size(); ++index) {
-        if (record.ports[index].name == name) return PortRef{node, PortIndex{static_cast<std::uint32_t>(index)}};
+        if (record.ports[index].name == name) return PortRef{node, PortIndex{static_cast<std::uint16_t>(index)}};
     }
     require(false, "the port is there");
     return PortRef{};
@@ -480,7 +480,8 @@ void test_a_list_is_one_step_or_none() {
     require(taken.fault == PatchFault::none, "the list is taken: " + taken.message);
     require(host.tool_history().undo_steps() == 1U && host.tool_document().graph().undo_steps() == 1U,
             "the list, values with it, is one undo step");
-    require(host.tool_document().chain().effects() != nullptr && (*host.tool_document().chain().effects()).size() == 1U,
+    const Chain route = host.tool_document().chain();
+    require(route.effects() != nullptr && (*route.effects()).size() == 1U,
             "the route runs through the placed effect");
     const PatchReply read = patch_reply(host, std::string_view{});
     require(read.fault == PatchFault::none && read.json.find("\"undo_steps\":1") != std::string::npos,
