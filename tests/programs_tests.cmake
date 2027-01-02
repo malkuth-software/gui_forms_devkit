@@ -120,6 +120,12 @@ endif()
 if(TARGET pocket-reference-index-tests)
     add_test(NAME pocket_reference_index_tests COMMAND pocket-reference-index-tests)
 endif()
+# Its built pack's figures: every drawing decodes, reads without text and
+# paints at 1x and 2x, and no book figure is shipped as PNGs while its
+# outlined SVG exists (built only with POCKET_REFERENCE_DOCS).
+if(TARGET pocket-reference-pack-tests)
+    add_test(NAME pocket_reference_pack_tests COMMAND pocket-reference-pack-tests)
+endif()
 # Its interfaces: --list-interfaces names every one, each lays out and
 # draws at its default size, and the exhibits' models behave.
 if(TARGET pocket-reference-interface-tests)

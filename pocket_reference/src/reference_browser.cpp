@@ -6,15 +6,19 @@
 #include "interfaces/interface_launcher.hpp"
 #endif
 
+#include <gui_forms/control/control/control.hpp>
 #include <gui_forms/controls/button.hpp>
 #include <gui_forms/controls/search_field.hpp>
 #include <gui_forms/resources/stock_icons/stock_icons.hpp>
 #include <gui_forms/controls/text_box.hpp>
 #include <gui_forms/event/event/event.hpp>
+#include <gui_forms/resources/vector_drawing/vector_drawing.hpp>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <span>
 #include <string>
 #include <string_view>
@@ -51,9 +55,34 @@ constexpr std::array<std::string_view, 2> book_commands{{"home", "search"}};
 
 } // namespace
 
+// An empty, hidden control in the frame whose one job is the settle's scale
+// step: the browser is a component and is not told of a scale change
+// itself.
+class FigureScaleWatch final : public gf::Control {
+  public:
+    explicit FigureScaleWatch(gf::StableId stable_id) : gf::Control(std::move(stable_id)) {}
+    void watch(ReferenceBrowser *browser) noexcept { browser_ = browser; }
+
+  protected:
+    void on_scale_settled(double scale) override {
+        gf::Control::on_scale_settled(scale);
+        if (browser_ != nullptr)
+            (*browser_).redraw_figures(scale);
+    }
+
+  private:
+    ReferenceBrowser *browser_{};
+};
+
 ReferenceBrowser::ReferenceBrowser(std::shared_ptr<const ReferenceContent> content, ReferenceFrame &frame,
                                    gf::Window &window, WindowUse use)
     : content_(std::move(content)), tools_(content_), frame_(frame), window_(window), use_(use) {}
+
+ReferenceBrowser::~ReferenceBrowser() {
+    // The frame may outlive the browser in a host's window.
+    if (scale_watch_ != nullptr)
+        (*scale_watch_).watch(nullptr);
+}
 
 void ReferenceBrowser::set_title(std::string title) {
     if (use_ == WindowUse::own)
@@ -97,6 +126,10 @@ void ReferenceBrowser::attach(std::string_view start) {
     frame_.add_child(viewer_);
 
     figure_images_ = std::make_shared<gf::ImageList>(window_, gf::Size{16.0, 16.0});
+    scale_watch_ = gf::make_control<FigureScaleWatch>(gf::StableId("reference.figure-scale"));
+    (*scale_watch_).visible = false;
+    (*scale_watch_).watch(this);
+    frame_.add_child(scale_watch_);
     build_menus();
     build_navbar();
     build_status();
@@ -366,6 +399,22 @@ void ReferenceBrowser::load_figures() {
         }
         if (named == nullptr)
             continue;
+        // A drawing is rasterized for the window's scale now, as its page
+        // is laid out.
+        const FigureImage *drawing = nullptr;
+        for (const FigureImage &image : (*content_).figure_images) {
+            if (image.id == (*named).figure && image.drawing())
+                drawing = &image;
+        }
+        if (drawing != nullptr) {
+            gf::HelpBookImage shown{(*named).image, {}, {}};
+            if (draw_figure(*drawing, window_.scale(), shown)) {
+                figures_shown_.push_back(std::move(shown));
+                drawn_figures_.push_back(DrawnFigure{(*named).image, drawing});
+                added = true;
+            }
+            continue;
+        }
         // The figure at each density the pack holds it, the 2x one drawn
         // where it is there: the book draws one image in a box of its
         // logical size.
@@ -398,6 +447,57 @@ void ReferenceBrowser::load_figures() {
         std::vector<gf::HelpBookImage> images = figures_shown_;
         (*viewer_).set_images(std::move(images));
     }
+}
+
+bool ReferenceBrowser::draw_figure(const FigureImage &figure, double scale, gf::HelpBookImage &shown) {
+    const std::string svg = figure_svg(figure);
+    if (svg.empty())
+        return false;
+    const gf::VectorReadResult read =
+        gf::VectorDrawing::read(std::as_bytes(std::span<const char>(svg.data(), svg.size())));
+    if (read.drawing == nullptr)
+        return false;
+    const gf::Size size = (*read.drawing).intrinsic_size();
+    const double device = scale > 0.0 ? scale : 1.0;
+    const long width = std::lround(size.width * device);
+    const long height = std::lround(size.height * device);
+    if (width <= 0L || height <= 0L || width > static_cast<long>(gf::maximum_vector_raster_side) ||
+        height > static_cast<long>(gf::maximum_vector_raster_side))
+        return false;
+    const std::uint32_t pixel_width = static_cast<std::uint32_t>(width);
+    const std::uint32_t pixel_height = static_cast<std::uint32_t>(height);
+    // Exactly the figure's box at this scale; the window's registry copies
+    // it, and this buffer goes when the call returns.
+    std::vector<std::byte> pixels(static_cast<std::size_t>(pixel_width) * pixel_height * 4U);
+    if (!(*read.drawing).rasterize(pixel_width, pixel_height, gf::VectorColours{}, std::span<std::byte>(pixels)))
+        return false;
+    const gf::ImageLoadResult loaded =
+        window_.load_bgra32_premultiplied(pixel_width, pixel_height, static_cast<std::uint64_t>(pixel_width) * 4U,
+                                          std::span<const std::byte>(pixels));
+    if (loaded.image.value == 0U)
+        return false;
+    shown.image = loaded.image;
+    shown.size = gf::Size{static_cast<double>(pixel_width) / device, static_cast<double>(pixel_height) / device};
+    return true;
+}
+
+void ReferenceBrowser::redraw_figures(double scale) {
+    if (drawn_figures_.empty())
+        return;
+    for (const DrawnFigure &drawn : drawn_figures_) {
+        for (gf::HelpBookImage &shown : figures_shown_) {
+            if (shown.name != drawn.image)
+                continue;
+            gf::HelpBookImage redrawn{shown.name, {}, {}};
+            const gf::ImageId old = shown.image;
+            if (draw_figure(*drawn.figure, scale, redrawn)) {
+                shown = std::move(redrawn);
+                static_cast<void>(window_.remove_image(old));
+            }
+        }
+    }
+    std::vector<gf::HelpBookImage> images = figures_shown_;
+    (*viewer_).set_images(std::move(images));
 }
 
 void ReferenceBrowser::update_commands() {

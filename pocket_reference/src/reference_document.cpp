@@ -9,6 +9,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <span>
 #include <stdexcept>
 #include <utility>
@@ -51,32 +52,101 @@ std::uint32_t read_word(std::span<const std::uint8_t> bytes, std::size_t at) {
     return value;
 }
 
-// The figures section (tools/pack_main.cpp), its hash already checked.
+constexpr std::uint32_t figure_png = 1U;
+constexpr std::uint32_t figure_drawing = 2U;
+
+// One stored image of the figures section.
+struct PackedImage final {
+    std::uint32_t kind{};
+    std::uint32_t density{};
+    std::size_t length{};
+    std::span<const std::uint8_t> stored;
+};
+
+// The figures section (tools/pack_main.cpp), its hash already checked: the
+// images, then the names, each name one FigureImage.
 std::vector<FigureImage> read_figures(std::span<const std::uint8_t> section, const std::filesystem::path &pack) {
     std::vector<FigureImage> figures;
     const std::runtime_error damaged(pack.string() + " is damaged: its figures are cut short.");
     if (section.size() < 4U)
         throw damaged;
-    const std::size_t count = read_word(section, 0U);
-    std::size_t at = 4U;
-    for (std::size_t index = 0U; index < count; ++index) {
+    // The drawings' glyph base: its text's length, its code's length, its code.
+    if (section.size() < 8U)
+        throw damaged;
+    const std::size_t base_length = read_word(section, 0U);
+    const std::size_t base_code_length = read_word(section, 4U);
+    std::size_t at = 8U;
+    if (section.size() - at < base_code_length || base_length > maximum_figure_svg_bytes)
+        throw damaged;
+    std::shared_ptr<pl::LzBase> base;
+    if (base_length > 0U) {
+        base = std::make_shared<pl::LzBase>();
+        if (!pl::lz_decode_base(section.subspan(at, base_code_length), base_length, *base))
+            throw std::runtime_error(pack.string() + " is damaged: its drawings' base does not decode.");
+    }
+    at += base_code_length;
+    if (section.size() - at < 4U)
+        throw damaged;
+    const std::size_t image_count = read_word(section, at);
+    at += 4U;
+    // Each image takes at least its 16-byte head, so a count the section
+    // cannot hold is refused before anything is reserved.
+    if (image_count > (section.size() - at) / 16U)
+        throw damaged;
+    std::vector<PackedImage> images;
+    images.reserve(image_count);
+    for (std::size_t index = 0U; index < image_count; ++index) {
+        if (section.size() - at < 16U)
+            throw damaged;
+        PackedImage image;
+        image.kind = read_word(section, at);
+        image.density = read_word(section, at + 4U);
+        image.length = read_word(section, at + 8U);
+        const std::size_t stored_length = read_word(section, at + 12U);
+        at += 16U;
+        if (section.size() - at < stored_length)
+            throw damaged;
+        const bool png = image.kind == figure_png && (image.density == 1U || image.density == 2U) &&
+                         image.length == stored_length;
+        const bool drawing =
+            image.kind == figure_drawing && image.density == 0U && image.length <= maximum_figure_svg_bytes;
+        if (!png && !drawing)
+            throw std::runtime_error(pack.string() + " is damaged: a figure of no kind it reads.");
+        image.stored = section.subspan(at, stored_length);
+        at += stored_length;
+        images.push_back(image);
+    }
+    if (section.size() - at < 4U)
+        throw damaged;
+    const std::size_t name_count = read_word(section, at);
+    at += 4U;
+    if (name_count > (section.size() - at) / 8U)
+        throw damaged;
+    figures.reserve(name_count);
+    for (std::size_t index = 0U; index < name_count; ++index) {
         if (section.size() - at < 4U)
             throw damaged;
         const std::size_t id_length = read_word(section, at);
         at += 4U;
-        if (section.size() - at < id_length + 8U)
+        if (section.size() - at < id_length || section.size() - at - id_length < 4U)
             throw damaged;
         FigureImage figure;
         figure.id.assign(reinterpret_cast<const char *>(section.data() + at), id_length);
         at += id_length;
-        figure.density = read_word(section, at);
-        const std::size_t png_length = read_word(section, at + 4U);
-        at += 8U;
-        if (section.size() - at < png_length)
+        const std::size_t image_index = read_word(section, at);
+        at += 4U;
+        if (image_index >= images.size())
             throw damaged;
-        figure.png.assign(section.begin() + static_cast<std::ptrdiff_t>(at),
-                          section.begin() + static_cast<std::ptrdiff_t>(at + png_length));
-        at += png_length;
+        const PackedImage &image = images[image_index];
+        if (image.kind == figure_png) {
+            figure.density = image.density;
+            figure.png.assign(image.stored.begin(), image.stored.end());
+        } else {
+            figure.density = 0U;
+            figure.svg_code.assign(image.stored.begin(), image.stored.end());
+            figure.svg_length = image.length;
+            figure.svg_base = base;
+        }
         figures.push_back(std::move(figure));
     }
     if (at != section.size())
@@ -172,6 +242,19 @@ Book Book::from_text(std::string text, std::vector<FigureImage> figures) {
     return book;
 }
 
+std::string figure_svg(const FigureImage &figure) {
+    if (!figure.drawing() || figure.svg_length > maximum_figure_svg_bytes)
+        return std::string();
+    std::vector<std::uint8_t> svg;
+    const std::span<const std::uint8_t> code(figure.svg_code.data(), figure.svg_code.size());
+    const bool decoded = figure.svg_base != nullptr ? pl::lz_decode(code, figure.svg_length, svg, *figure.svg_base)
+                                                    : pl::lz_decode(code, figure.svg_length, svg);
+    if (!decoded)
+        return std::string();
+    std::string text(svg.begin(), svg.end());
+    return text;
+}
+
 Book Book::open(const std::filesystem::path &pack) {
     std::ifstream input(pack, std::ios::binary);
     if (!input)
@@ -180,7 +263,7 @@ Book Book::open(const std::filesystem::path &pack) {
     constexpr std::size_t header = 4U + 12U + 32U;
     if (bytes.size() < header || std::memcmp(bytes.data(), "PRPK", 4U) != 0)
         throw std::runtime_error(pack.string() + " is not a Pocket Reference pack.");
-    if (read_word(bytes, 4U) != 2U)
+    if (read_word(bytes, 4U) != pack_format)
         throw std::runtime_error(pack.string() + " is a pack of another format.");
     // The pack is admitted here, at its one boundary: the header's sums are made in 64 bits,
     // so no number the file states can pass what it holds on any target, and the stated text

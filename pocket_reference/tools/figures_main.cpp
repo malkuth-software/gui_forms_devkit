@@ -16,10 +16,14 @@
 //
 // Each "image" line naming a book figure (book_figures/<name>.svg, written
 // beside the page text by make_reference_text.py with its text already
-// outlined, tools/svg_outline.py) is read with VectorDrawing and
-// rasterized at its own size, scale 1 and 2, onto the figure's file name;
-// figures.txt lists it under the image line's target, which is how the page
-// finds it.
+// outlined, tools/svg_outline.py) is read with VectorDrawing to check it
+// draws, and copied as book-<name>.svg; figures.txt lists it under the image
+// line's target with the density "svg", and the pack carries it as a
+// drawing the viewer rasterizes for its scale. A figure whose text was left
+// (the outliner refused it: make_reference_text.py notes which) would need
+// a font to draw, so it is rasterized here at its own size, scale 1 and 2,
+// and listed as PNGs, as every book figure was before; those are named on
+// stdout and in raster_figures.txt beside the listing.
 #include "gui_forms/application.hpp"
 #include "gui_forms/capture/offscreen_raster/offscreen_raster.hpp"
 #include "gui_forms/controls/stock_specimens.hpp"
@@ -184,8 +188,8 @@ std::vector<std::string> book_figure_targets(const std::filesystem::path &text_p
 // `density`, encoded as a PNG of that density, written to `path`.
 bool rasterize_figure(const gf::VectorDrawing &drawing, int density, const std::filesystem::path &path) {
     const gf::Size size = drawing.intrinsic_size();
-    const auto width = static_cast<std::uint32_t>(std::lround(size.width * static_cast<double>(density)));
-    const auto height = static_cast<std::uint32_t>(std::lround(size.height * static_cast<double>(density)));
+    const std::uint32_t width = static_cast<std::uint32_t>(std::lround(size.width * static_cast<double>(density)));
+    const std::uint32_t height = static_cast<std::uint32_t>(std::lround(size.height * static_cast<double>(density)));
     if (width == 0U || height == 0U || width > gf::maximum_vector_raster_side || height > gf::maximum_vector_raster_side)
         return false;
     gf::WindowCapture picture{};
@@ -200,10 +204,11 @@ bool rasterize_figure(const gf::VectorDrawing &drawing, int density, const std::
     return gf::encode_window_capture_png(picture, png) && write_file(path, png);
 }
 
-// The book figures: read, rasterized at scale 1 and 2, listed. The count
-// that failed; the reason for each goes to stderr.
+// The book figures: read, listed as drawings (or, with text left, rasterized
+// at scale 1 and 2 and listed as PNGs, their targets added to `rasters`).
+// The count that failed; the reason for each goes to stderr.
 std::size_t render_book_figures(const std::filesystem::path &text_path, const std::filesystem::path &out,
-                                std::string &listing, std::size_t &rendered) {
+                                std::string &listing, std::string &rasters, std::size_t &rendered) {
     std::size_t failed = 0U;
     for (const std::string &target : book_figure_targets(text_path)) {
         const std::filesystem::path source = text_path.parent_path() / target;
@@ -216,11 +221,24 @@ std::size_t render_book_figures(const std::filesystem::path &text_path, const st
             ++failed;
             continue;
         }
-        if ((*read.drawing).has_text())
-            std::fprintf(stderr, "%s: holds text the outliner left, skipped: %s\n", target.c_str(),
-                         (*read.drawing).skipped_summary().c_str());
         std::string stem = target.substr(std::string_view("book_figures/").size());
         stem = stem.substr(0U, stem.size() - std::string_view(".svg").size());
+        if (!(*read.drawing).has_text()) {
+            const std::string file = "book-" + stem + ".svg";
+            const std::vector<std::byte> svg(reinterpret_cast<const std::byte *>(bytes.data()),
+                                             reinterpret_cast<const std::byte *>(bytes.data()) + bytes.size());
+            if (write_file(out / file, svg)) {
+                listing += target + "\tsvg\t" + file + "\n";
+                ++rendered;
+            } else {
+                std::fprintf(stderr, "%s: cannot write %s\n", target.c_str(), file.c_str());
+                ++failed;
+            }
+            continue;
+        }
+        std::fprintf(stdout, "%s: holds text the outliner left (%s), so it is kept as PNGs\n", target.c_str(),
+                     (*read.drawing).skipped_summary().c_str());
+        rasters += target + "\n";
         bool saved = true;
         for (int density = 1; density <= 2 && saved; ++density) {
             const std::string file = "book-" + stem + "@" + std::to_string(density) + "x.png";
@@ -298,7 +316,15 @@ int run(const std::filesystem::path &text_path, const std::filesystem::path &out
             ++failed;
     }
     std::size_t book_rendered = 0U;
-    failed += render_book_figures(text_path, out, listing, book_rendered);
+    std::string rasters;
+    failed += render_book_figures(text_path, out, listing, rasters, book_rendered);
+    std::ofstream raster_list(out / "raster_figures.txt", std::ios::binary | std::ios::trunc);
+    raster_list << rasters;
+    raster_list.close();
+    if (raster_list.fail()) {
+        std::fprintf(stderr, "cannot write %s\n", (out / "raster_figures.txt").string().c_str());
+        return 1;
+    }
     std::ofstream list(out / "figures.txt", std::ios::binary | std::ios::trunc);
     list << listing;
     list.close();

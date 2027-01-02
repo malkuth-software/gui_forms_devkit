@@ -76,7 +76,8 @@ struct ReferenceContent final {
     ReferenceRecordIds records;
     // The pack's figures, then those its pages name and it does not hold.
     std::vector<ReferenceFigureName> figures;
-    // The figures' PNGs at each density, moved out of the book.
+    // The figures (PNGs at each density, and drawings), moved out of the
+    // book.
     std::vector<FigureImage> figure_images;
     // Sorted by record.
     std::vector<ReferencePageSource> sources;
