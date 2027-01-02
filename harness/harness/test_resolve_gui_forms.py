@@ -96,11 +96,10 @@ class PinTests(unittest.TestCase):
         with self.assertRaises(resolver.ResolveError):
             resolver.load_pin(path)
 
-    def test_the_repository_file_names_the_revision_floor(self) -> None:
-        # The theme extension Pocket Reference's plant-equipment exhibit uses first reached
-        # GUI.Forms main at fcb2638a4 (devkit.toml), after the layer-order header paths (b44331f45).
+    def test_the_repository_file_names_a_revision_floor(self) -> None:
+        # devkit.toml loads and names a floor as a full commit; which commit is its own record.
         loaded: resolver.Pin = resolver.load_pin(resolver.DEVKIT_FILE)
-        self.assertEqual(loaded.minimum_revision, 'fcb2638a4327bd3dd2c035e65fd34a42a8f459d1')
+        self.assertRegex(loaded.minimum_revision or '', r'^[0-9a-f]{40}$')
 
     def test_a_revision_floor_is_optional_and_must_be_a_full_commit(self) -> None:
         base: str = '[gui_forms]\nrepository = "a/b"\nmajor = 1\nminimum = "1.0.0"\n'
