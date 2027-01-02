@@ -544,6 +544,25 @@ if(POCKET_REFERENCE_DOCS)
     VERBATIM)
   add_custom_target(pocket-reference-pack-file DEPENDS "${pocket_reference_pack}")
   add_dependencies(pocket-reference pocket-reference-pack-file)
+  # The built pack's figures: every drawing decodes, reads without text and
+  # paints at 1x and 2x; no book figure is held as PNGs while its outlined
+  # SVG exists (unless the figures tool listed it in raster_figures.txt);
+  # every book figure the text names is held. The devkit registers it with
+  # CTest (tests/programs_tests.cmake); this folder built alone does below.
+  if(POCKET_REFERENCE_TESTS)
+    add_executable(pocket-reference-pack-tests tests/reference_pack_tests.cpp src/reference_document.cpp)
+    target_include_directories(pocket-reference-pack-tests PRIVATE src)
+    target_compile_definitions(pocket-reference-pack-tests PRIVATE
+                               POCKET_REFERENCE_PACK="${pocket_reference_pack}"
+                               POCKET_REFERENCE_TEXT="${pocket_reference_text}"
+                               POCKET_REFERENCE_FIGURES="${pocket_reference_figures}")
+    target_link_libraries(pocket-reference-pack-tests PRIVATE GUIForms::Application pocket_reference_coder)
+    add_dependencies(pocket-reference-pack-tests pocket-reference-pack-file)
+    gui_forms_use_library_allocator(pocket-reference-pack-tests)
+    if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+      add_test(NAME pocket_reference_pack_tests COMMAND pocket-reference-pack-tests)
+    endif()
+  endif()
   if(APPLE)
     set(pocket_reference_pack_destination "$<TARGET_BUNDLE_CONTENT_DIR:pocket-reference>/Resources")
   else()

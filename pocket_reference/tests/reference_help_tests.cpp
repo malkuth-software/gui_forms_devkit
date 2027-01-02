@@ -19,6 +19,8 @@
 //
 // No window, no host, no pack.
 #include "reference_document.hpp"
+#include "../pack_coder/lz_coder.hpp"
+#include "../pack_coder/sha256.hpp"
 #include "reference_help.hpp"
 #include "reference_index.hpp"
 
@@ -30,10 +32,12 @@
 #include <cstdint>
 #include <cstdlib>
 #include <exception>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <memory>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -264,6 +268,70 @@ std::string marked_book() {
     return text;
 }
 
+// A pack file as tools/pack_main.cpp writes it: the header, the code, and an empty figures
+// section, with `stated` in place of the text's length.
+void put_word(std::vector<std::uint8_t> &pack, std::uint32_t value) {
+    for (int k = 0; k < 4; ++k)
+        pack.push_back(static_cast<std::uint8_t>(value >> (8 * k)));
+}
+
+std::vector<std::uint8_t> pack_of(const std::string &text, std::uint32_t stated) {
+    const std::span<const std::uint8_t> bytes(reinterpret_cast<const std::uint8_t *>(text.data()), text.size());
+    std::vector<std::uint8_t> code;
+    pl::lz_encode(bytes, code);
+    std::vector<std::uint8_t> pack = {'P', 'R', 'P', 'K'};
+    put_word(pack, pocket_reference::pack_format);
+    put_word(pack, stated);
+    put_word(pack, static_cast<std::uint32_t>(code.size()));
+    const pl::Sha256Digest digest = pl::sha256(bytes);
+    pack.insert(pack.end(), digest.begin(), digest.end());
+    pack.insert(pack.end(), code.begin(), code.end());
+    // No figures: the drawings' base (text and code lengths 0), no images, no names.
+    const std::vector<std::uint8_t> figures(16U, 0U);
+    put_word(pack, static_cast<std::uint32_t>(figures.size()));
+    const pl::Sha256Digest figures_digest = pl::sha256(figures);
+    pack.insert(pack.end(), figures_digest.begin(), figures_digest.end());
+    pack.insert(pack.end(), figures.begin(), figures.end());
+    return pack;
+}
+
+bool pack_opens(const std::filesystem::path &folder, const std::vector<std::uint8_t> &pack, const char *name) {
+    const std::filesystem::path path = folder / name;
+    {
+        std::ofstream out(path, std::ios::binary | std::ios::trunc);
+        out.write(reinterpret_cast<const char *>(pack.data()), static_cast<std::streamsize>(pack.size()));
+    }
+    try {
+        static_cast<void>(Book::open(path));
+        return true;
+    } catch (const std::runtime_error &) {
+        return false;
+    }
+}
+
+// Admission at the reader, the class: a number the pack states about itself (a text length, a
+// contents depth) is admitted where it is read. The negative controls are the honest pack and
+// the book's own tree, which open.
+void admits_what_it_reads() {
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "pocket-reference-admission";
+    std::filesystem::create_directories(folder);
+    const std::string text = marked_book();
+    check(pack_opens(folder, pack_of(text, static_cast<std::uint32_t>(text.size())), "honest.pack"),
+          "an honest pack opens (control)");
+    check(!pack_opens(folder, pack_of(text, 0xFFFFFFFFU), "four-gigabytes.pack"),
+          "a pack that states more text than its code can hold is refused");
+    check(!pack_opens(folder, pack_of(text, static_cast<std::uint32_t>(text.size()) + 1U), "one-more.pack"),
+          "a pack whose code runs out before its stated length is refused");
+    bool skipped = false;
+    try {
+        static_cast<void>(Book::from_text("@@pack\t1\tx\n@@tree\n0\tx/Top\tTop\troot\n999999999\tx/Deep\tDeep\tpage\n"));
+    } catch (const std::runtime_error &) {
+        skipped = true;
+    }
+    check(skipped, "a contents row more than one level below the row before it is refused");
+    std::filesystem::remove_all(folder);
+}
+
 void record_ids() {
     check(pocket_reference::reference_record_id("gui_forms::LiveSurface::create-2") == "gui-forms.livesurface.create-2",
           "a C++ name is made a stable ID");
@@ -278,6 +346,7 @@ void record_ids() {
 int main() {
     try {
         record_ids();
+        admits_what_it_reads();
         const std::string fixtures = POCKET_REFERENCE_FIXTURES;
         // The content lets its book go; the checks read their own copy.
         const std::string fixture_text = read_file(fixtures + "/reference_fixture.txt");
@@ -289,8 +358,8 @@ int main() {
         imports_the_book(Book::from_text(marked_book()), *marked, "marked");
         // The same book from a pack that holds every figure it names.
         const std::vector<pocket_reference::FigureImage> figures{
-            pocket_reference::FigureImage{"art/[a]_b.svg", 1U, {}},
-            pocket_reference::FigureImage{"no_caption", 1U, {}}};
+            pocket_reference::FigureImage{"art/[a]_b.svg", 1U, {}, {}, 0U, {}},
+            pocket_reference::FigureImage{"no_caption", 1U, {}, {}, 0U, {}}};
         const std::shared_ptr<const ReferenceContent> figured =
             pocket_reference::make_reference_content(Book::from_text(marked_book(), figures));
         imports_the_book(Book::from_text(marked_book()), *figured, "marked, with its figures");

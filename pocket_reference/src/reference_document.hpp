@@ -11,10 +11,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
+
+namespace pl {
+class LzBase;
+} // namespace pl
 
 namespace pocket_reference {
 
@@ -66,12 +71,29 @@ struct Block final {
     std::string target;
 };
 
-// A figure's PNG at one density, from the pack.
+// A figure from the pack (tools/pack_main.cpp): a PNG at one density (1 or
+// 2), or a drawing, held at density 0: its outlined SVG, kept as its LZ code
+// (`svg_code`, `svg_length` bytes once decoded, coded after the pack's glyph
+// base `svg_base`, which every drawing shares) until a page shows it
+// (figure_svg).
 struct FigureImage final {
     std::string id;
     std::uint32_t density{};
     std::vector<std::uint8_t> png;
+    std::vector<std::uint8_t> svg_code;
+    std::size_t svg_length{};
+    std::shared_ptr<const pl::LzBase> svg_base;
+    [[nodiscard]] bool drawing() const noexcept { return density == 0U; }
 };
+
+// The pack format Book::open reads; a pack of any other is refused.
+inline constexpr std::uint32_t pack_format = 3U;
+// The largest outlined SVG a drawing figure may decode to.
+inline constexpr std::size_t maximum_figure_svg_bytes = static_cast<std::size_t>(16) * 1024U * 1024U;
+
+// A drawing figure's outlined SVG, decoded; empty for a PNG figure or a code
+// that does not decode.
+[[nodiscard]] std::string figure_svg(const FigureImage &figure);
 
 struct Crumb final {
     std::string id;
@@ -144,7 +166,8 @@ class Book final {
     [[nodiscard]] std::string_view title_of(std::string_view id) const noexcept;
     // The page `id`, parsed; a page saying it is missing when there is none.
     [[nodiscard]] Page page(std::string_view id) const;
-    // The figures' images: each control id at densities 1 and 2.
+    // The figures: each control id's PNG at densities 1 and 2, and each book
+    // figure's drawing (or, for one the outliner refused, its PNGs).
     [[nodiscard]] const std::vector<FigureImage> &figures() const noexcept { return figures_; }
     // Moves the figures' images out (make_reference_content keeps the
     // pixels when it lets the book go); figures() is empty after.

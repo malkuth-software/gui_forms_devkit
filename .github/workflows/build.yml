@@ -197,6 +197,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /CMakeLists.txt
+            /assets/fonts/
             /docs/api/
             /docs/user/
             /docs/dev/

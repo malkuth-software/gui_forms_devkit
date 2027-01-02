@@ -223,7 +223,7 @@ bool AudioSession::set_bypassed(std::uint64_t instance, bool bypassed) noexcept 
     return set;
 }
 
-bool AudioSession::answering() noexcept {
+bool AudioSession::answering() const noexcept {
     const bool safe = run_ == nullptr || (*run_).answering();
     return safe;
 }

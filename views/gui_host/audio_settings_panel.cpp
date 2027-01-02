@@ -112,6 +112,11 @@ std::string rate_text(std::uint32_t rate) {
 AudioSettingsPanel::AudioSettingsPanel(StableId stable_id) : Panel(std::move(stable_id)) {
     accessible_name = "Audio Settings";
     visual_role = ControlVisualRole::card;
+}
+
+// The panel's children: add_child needs a shared owner, so after
+// construction (make_control, initialize_tree_after_construction).
+void AudioSettingsPanel::initialize_control_tree() {
     const std::shared_ptr<FlexPanel> column = make_flex(StableId("gui-host.audio.column"), FlexDirection::column, 8.0,
                                                         Insets{18.0, 16.0, 18.0, 16.0});
     (*column).dock = DockStyle::fill;

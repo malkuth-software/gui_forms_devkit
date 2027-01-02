@@ -214,7 +214,9 @@ PatchReply Edit::port_of(JsonRef change, std::string_view name, PortDirection di
         const PortRecord& candidate = record.ports[index];
         const bool chosen = wanted.empty() ? candidate.direction == direction : candidate.name == wanted;
         if (chosen) {
-            port = PortRef{node, PortIndex{static_cast<std::uint32_t>(index)}};
+            // A node holds at most maximum_node_ports ports (the graph refuses
+            // more), which PortIndex's 16 bits hold.
+            port = PortRef{node, PortIndex{static_cast<std::uint16_t>(index)}};
             return PatchReply{};
         }
     }

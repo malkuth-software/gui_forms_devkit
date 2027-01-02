@@ -54,6 +54,11 @@ constexpr Insets panel_padding{18.0, 16.0, 18.0, 16.0};
 AddEffectPanel::AddEffectPanel(StableId stable_id) : Panel(std::move(stable_id)) {
     accessible_name = "Add effect";
     visual_role = ControlVisualRole::card;
+}
+
+// The panel's children: add_child needs a shared owner, so after
+// construction (make_control, initialize_tree_after_construction).
+void AddEffectPanel::initialize_control_tree() {
     const std::shared_ptr<FlexPanel> column =
         make_flex(StableId("gui-host.add.column"), FlexDirection::column, 10.0, panel_padding);
     (*column).dock = DockStyle::fill;
@@ -158,6 +163,11 @@ void AddEffectPanel::on_cancel() { cancel_asked_.emit(); }
 ParameterPanel::ParameterPanel(StableId stable_id) : Panel(std::move(stable_id)) {
     accessible_name = "Effect parameters";
     visual_role = ControlVisualRole::card;
+}
+
+// The panel's children: add_child needs a shared owner, so after
+// construction (make_control, initialize_tree_after_construction).
+void ParameterPanel::initialize_control_tree() {
     const std::shared_ptr<FlexPanel> column =
         make_flex(StableId("gui-host.parameters.column"), FlexDirection::column, 10.0, panel_padding);
     (*column).dock = DockStyle::fill;

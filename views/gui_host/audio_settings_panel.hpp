@@ -26,7 +26,10 @@ namespace gui_forms::gui_host {
 
 class AudioSettingsPanel final : public Panel {
 public:
+    static constexpr bool initialize_tree_after_construction = true;
     explicit AudioSettingsPanel(StableId stable_id);
+    // Adds the children once make_control holds the panel.
+    void initialize_control_tree();
 
     // Shows `settings` over the devices present now, and what the stream
     // says of itself (or that there is none) in `stream`.

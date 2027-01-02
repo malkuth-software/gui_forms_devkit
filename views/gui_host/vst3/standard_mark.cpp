@@ -23,7 +23,7 @@ constexpr std::string_view mark_family = "GUI.Forms ";
 // The VST3 category of an audio effect's processor.
 constexpr std::string_view effect_category = "Audio Module Class";
 
-[[nodiscard]] std::string quoted(std::string_view name) {
+[[nodiscard]] std::string in_quotes(std::string_view name) {
     std::string text("\xE2\x80\x9C");
     text.append(name);
     text.append("\xE2\x80\x9D");
@@ -34,7 +34,7 @@ constexpr std::string_view effect_category = "Audio Module Class";
     MarkCheck check{};
     check.refused = kind;
     check.name = std::move(name);
-    const std::string who = quoted(check.name);
+    const std::string who = in_quotes(check.name);
     switch (kind) {
     case RefusalKind::ordinary:
         check.sentence = who + " can't be used in GUI Host. GUI Host plays only effects made for it with the "

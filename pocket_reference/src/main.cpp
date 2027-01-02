@@ -340,13 +340,16 @@ int main(int argc, char **argv) {
         content_load.pack = options.pack;
         // Declared after content_load, which its entry borrows: joined first.
         stxlib::Thread content_worker = needs_content ? start_content_load(content_load) : stxlib::Thread{};
-        // The application: its theme is the windows-professional base with
-        // Pocket Reference's package, which may name the page's parts. A run
+        // The application: its theme is GUI.Theme in Color (PROPOSAL,
+        // claude/pr-control-bar-proposal: the browser bar's navigation keys
+        // are GUI.Theme's) with Pocket Reference's package, which may name
+        // the page's parts. A run
         // that draws off screen and exits (--screenshots, --capture) shows no
         // window, so it does not connect to the host.
         gf::ApplicationConfig config{};
         config.connect_host = options.screenshots.empty() && options.capture.empty();
-        config.theme.base = gf::ThemeBase::windows_professional;
+        config.theme.base = gf::ThemeBase::gui_theme;
+        config.theme.mode = gf::GuiThemeMode::color;
         config.theme.packages.push_back(pocket_reference::pocket_reference_theme());
         // The program's own control types: the plant-equipment exhibit's,
         // so the program's theme, and a user theme the program is started
