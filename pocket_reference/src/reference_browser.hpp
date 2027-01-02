@@ -114,6 +114,8 @@ class ReferenceBrowser final : public gui_forms::Component {
     [[nodiscard]] const std::shared_ptr<gui_forms::HelpBookViewer> &viewer() const noexcept { return viewer_; }
 
   private:
+    friend class FigureScaleWatch;
+
     void on_command(const gui_forms::CommandInvocation &invocation);
     // The window's title, in Pocket Reference's own window only.
     void set_title(std::string title);
