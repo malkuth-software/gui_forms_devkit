@@ -132,7 +132,7 @@ void LiquidSurfacePrimitive::derive(const gf::PrimitiveParameterBlock &parameter
 // Row by row: the row's colour is decided once (its band's shade and the
 // meniscus's lift), then the row is filled with it; the inner loop is a
 // store.
-void LiquidSurfacePrimitive::fill(const gf::PrimitiveParameterBlock &parameters, const gf::PrimitiveTarget &target,
+gf::FillOutcome LiquidSurfacePrimitive::fill(const gf::PrimitiveParameterBlock &parameters, const gf::PrimitiveTarget &target,
                                   std::span<const double> prepared, const gf::PartRasterView &destination) const noexcept {
     static_cast<void>(prepared);
     gf::Color colour = parameters.values[tint_parameter].colour;
@@ -167,6 +167,8 @@ void LiquidSurfacePrimitive::fill(const gf::PrimitiveParameterBlock &parameters,
         for (std::size_t column = 0U; column < row_pixels; ++column)
             std::copy(pixel.begin(), pixel.end(), start + column * bytes_per_pixel);
     }
+    // Every pixel as asked: it works in the raster it is given and allocates nothing.
+    return gf::FillOutcome::drawn;
 }
 
 const gf::PrimitiveDescriptor &LampGlowPrimitive::descriptor() const noexcept { return lamp_descriptor; }
@@ -217,7 +219,7 @@ void LampGlowPrimitive::derive(const gf::PrimitiveParameterBlock &parameters, co
 // The face as the material primitive draws it, then every premultiplied
 // byte scaled by the strength, as compositing the face at that opacity
 // scales it. A face the material does not draw leaves the raster clear.
-void LampGlowPrimitive::fill(const gf::PrimitiveParameterBlock &parameters, const gf::PrimitiveTarget &target,
+gf::FillOutcome LampGlowPrimitive::fill(const gf::PrimitiveParameterBlock &parameters, const gf::PrimitiveTarget &target,
                              std::span<const double> prepared, const gf::PartRasterView &destination) const noexcept {
     static_cast<void>(prepared);
     const gf::EnginePrimitive &material = face_material();
@@ -240,6 +242,8 @@ void LampGlowPrimitive::fill(const gf::PrimitiveParameterBlock &parameters, cons
         for (std::uint8_t &byte : bytes)
             byte = scaled[byte];
     }
+    // Every pixel as asked: it works in the raster it is given and allocates nothing.
+    return gf::FillOutcome::drawn;
 }
 
 const gf::PrimitiveRegistry &plant_primitive_registry() {

@@ -56,7 +56,7 @@ class LiquidSurfacePrimitive final : public gui_forms::EnginePrimitive {
   private:
     void derive(const gui_forms::PrimitiveParameterBlock &parameters, const gui_forms::PrimitiveTarget &target,
                 std::span<double> values) const noexcept override;
-    void fill(const gui_forms::PrimitiveParameterBlock &parameters, const gui_forms::PrimitiveTarget &target,
+    gui_forms::FillOutcome fill(const gui_forms::PrimitiveParameterBlock &parameters, const gui_forms::PrimitiveTarget &target,
               std::span<const double> prepared, const gui_forms::PartRasterView &destination) const noexcept override;
 };
 
@@ -80,7 +80,7 @@ class LampGlowPrimitive final : public gui_forms::EnginePrimitive {
   private:
     void derive(const gui_forms::PrimitiveParameterBlock &parameters, const gui_forms::PrimitiveTarget &target,
                 std::span<double> values) const noexcept override;
-    void fill(const gui_forms::PrimitiveParameterBlock &parameters, const gui_forms::PrimitiveTarget &target,
+    gui_forms::FillOutcome fill(const gui_forms::PrimitiveParameterBlock &parameters, const gui_forms::PrimitiveTarget &target,
               std::span<const double> prepared, const gui_forms::PartRasterView &destination) const noexcept override;
 };
 
