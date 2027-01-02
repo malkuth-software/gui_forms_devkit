@@ -280,13 +280,14 @@ std::vector<std::uint8_t> pack_of(const std::string &text, std::uint32_t stated)
     std::vector<std::uint8_t> code;
     pl::lz_encode(bytes, code);
     std::vector<std::uint8_t> pack = {'P', 'R', 'P', 'K'};
-    put_word(pack, 2U);
+    put_word(pack, pocket_reference::pack_format);
     put_word(pack, stated);
     put_word(pack, static_cast<std::uint32_t>(code.size()));
     const pl::Sha256Digest digest = pl::sha256(bytes);
     pack.insert(pack.end(), digest.begin(), digest.end());
     pack.insert(pack.end(), code.begin(), code.end());
-    const std::vector<std::uint8_t> figures(4U, 0U);
+    // No figures: the drawings' base (text and code lengths 0), no images, no names.
+    const std::vector<std::uint8_t> figures(16U, 0U);
     put_word(pack, static_cast<std::uint32_t>(figures.size()));
     const pl::Sha256Digest figures_digest = pl::sha256(figures);
     pack.insert(pack.end(), figures_digest.begin(), figures_digest.end());

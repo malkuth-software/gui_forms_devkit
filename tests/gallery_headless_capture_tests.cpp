@@ -96,12 +96,17 @@ void test_options() {
 // actual window, including the distinction between the user's input
 // and the chart colour that supplies the surface hues.
 void test_theme_override() {
-    // Every theme the registry offers takes the staged accent.
+    // The house theme takes the staged accent; every other theme the
+    // registry offers refuses one (Color and Depth are the house theme's).
     for (const BuiltInTheme& row : built_in_themes()) {
         const std::string_view id = row.id;
         std::vector<std::string> arguments{"gallery", "--page", "control-spectrum", "--accent", "#Dc376a",
                                            "--familiar-theme", std::string(id), "--scheme", "dark"};
         const std::optional<demo::ProgramOptions> options = parsed(arguments);
+        if (id != "gui-theme") {
+            require(!options.has_value(), "an accent belongs to the house theme only");
+            continue;
+        }
         require(options.has_value(), "a mixed-case hex accent can precede its theme");
         if (!options) {
             continue;

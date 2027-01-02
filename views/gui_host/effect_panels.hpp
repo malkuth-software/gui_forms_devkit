@@ -30,7 +30,10 @@ inline constexpr std::chrono::milliseconds step_join{600};
 
 class AddEffectPanel final : public Panel {
 public:
+    static constexpr bool initialize_tree_after_construction = true;
     explicit AddEffectPanel(StableId stable_id);
+    // Adds the children once make_control holds the panel.
+    void initialize_control_tree();
 
     // The effects found so far; the chosen one stays chosen.
     void show_effects(std::vector<EffectDescription> effects);
@@ -69,7 +72,10 @@ private:
 
 class ParameterPanel final : public Panel {
 public:
+    static constexpr bool initialize_tree_after_construction = true;
     explicit ParameterPanel(StableId stable_id);
+    // Adds the children once make_control holds the panel.
+    void initialize_control_tree();
 
     // Shows the parameters of `effect`, the copy behind the node `key`,
     // which is kept until close_effect.
